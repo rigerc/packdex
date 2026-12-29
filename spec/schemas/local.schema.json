@@ -14,6 +14,34 @@
     "server": {
       "type": "string",
       "description": "Absolute path of the server folder. Default: run/server."
+    },
+    "launcher": {
+      "type": "object",
+      "description": "The launcher instance packdex play uses on this computer.",
+      "properties": {
+        "name": {
+          "enum": [
+            "prism",
+            "pandora",
+            "cmd-launcher"
+          ]
+        },
+        "instance": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Instance ID or folder name in the launcher."
+        },
+        "managed": {
+          "type": "boolean",
+          "default": false,
+          "description": "True when packdex created the instance and may change its versions."
+        }
+      },
+      "required": [
+        "name",
+        "instance"
+      ],
+      "additionalProperties": false
     }
   },
   "required": [

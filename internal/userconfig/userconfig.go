@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"unicode"
 
 	"github.com/pelletier/go-toml/v2"
 
@@ -28,6 +29,16 @@ type Credentials struct {
 	GitHubToken      string `toml:"github_token,omitempty"`
 }
 
+// LauncherConfig is the [launchers.<name>] table: how to start a launcher
+// program and where its data folder is.
+type LauncherConfig struct {
+	// Command is the program and leading arguments. Empty finds the default on
+	// PATH.
+	Command []string `toml:"command,omitempty"`
+	// Dir is the launcher's data folder. Empty uses the platform default.
+	Dir string `toml:"dir,omitempty"`
+}
+
 // Config is the content of config.toml.
 type Config struct {
 	Format      int         `toml:"format"`
@@ -40,6 +51,8 @@ type Config struct {
 	// AcceptEULA accepts Minecraft's EULA for `run server`. Only the user's own
 	// config can; a pack cannot.
 	AcceptEULA bool `toml:"accept_eula,omitempty"`
+	// Launchers holds per-launcher settings keyed by launcher name.
+	Launchers map[string]LauncherConfig `toml:"launchers,omitempty"`
 }
 
 // Path returns config.toml inside the user's config folder.
@@ -121,6 +134,35 @@ func (c Config) check(in written) error {
 		return invalid("config.toml: cache_dir must be an absolute path", nil)
 	case slices.ContainsFunc(c.JavaPaths, relative):
 		return invalid("config.toml: java_paths must be absolute paths", nil)
+	}
+	for name, lc := range c.Launchers {
+		if !IsLauncherName(name) {
+			return invalid("config.toml: launchers."+name+" is not a launcher name", nil)
+		}
+		if lc.Dir != "" && !filepath.IsAbs(lc.Dir) {
+			return invalid("config.toml: launchers."+name+".dir must be an absolute path", nil)
+		}
+		if err := CheckCommand(lc.Command); err != nil {
+			return invalid("config.toml: launchers."+name+".command "+err.Error(), nil)
+		}
+	}
+	return nil
+}
+
+// IsLauncherName reports whether name is a launcher packdex knows.
+func IsLauncherName(name string) bool {
+	return slices.Contains(model.LauncherNames(), model.LauncherName(name))
+}
+
+// CheckCommand checks a launcher command list from config.toml.
+func CheckCommand(command []string) error {
+	for _, arg := range command {
+		switch {
+		case arg == "":
+			return errors.New("has an empty argument")
+		case strings.ContainsFunc(arg, unicode.IsControl):
+			return errors.New("has an invalid argument")
+		}
 	}
 	return nil
 }

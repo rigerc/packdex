@@ -2,8 +2,11 @@ package install
 
 import (
 	"bytes"
+	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 
 	"github.com/pelletier/go-toml/v2"
 
@@ -17,9 +20,18 @@ const (
 
 // Local is <pack>/.packdex/local.toml: the game folders of this computer.
 type Local struct {
-	Format int    `toml:"format"`
-	Client string `toml:"client,omitempty"`
-	Server string `toml:"server,omitempty"`
+	Format   int       `toml:"format"`
+	Client   string    `toml:"client,omitempty"`
+	Server   string    `toml:"server,omitempty"`
+	Launcher *Launcher `toml:"launcher,omitempty"`
+}
+
+// Launcher is the [launcher] table: the instance `packdex play` uses on this
+// computer. Managed is true when packdex created the instance.
+type Launcher struct {
+	Name     string `toml:"name"`
+	Instance string `toml:"instance"`
+	Managed  bool   `toml:"managed,omitempty"`
 }
 
 // Get returns the remembered folder of a side, or "".
@@ -85,11 +97,34 @@ func readLocal(packDir string, git GitOptions) (Local, error) {
 			return bad(nil, "has a relative game folder")
 		}
 	}
+	if l.Launcher != nil {
+		if err := checkLauncher(*l.Launcher); err != nil {
+			return bad(err, err.Error())
+		}
+	}
 	return l, nil
+}
+
+func checkLauncher(l Launcher) error {
+	if !slices.Contains(model.LauncherNames(), model.LauncherName(l.Name)) {
+		return fmt.Errorf("has an unknown launcher %q", l.Name)
+	}
+	if l.Instance == "" {
+		return errors.New("has no launcher instance")
+	}
+	if err := model.CheckFilename(l.Instance); err != nil {
+		return fmt.Errorf("has an unsafe launcher instance name: %v", err)
+	}
+	return nil
 }
 
 // WriteLocal replaces the file, creating .packdex when needed.
 func WriteLocal(packDir string, l Local) error {
+	if l.Launcher != nil {
+		if err := checkLauncher(*l.Launcher); err != nil {
+			return fail(model.CodeManifestInvalid, "Fix the launcher link", err, "local.toml %s", err.Error())
+		}
+	}
 	l.Format = localFormat
 	data, err := toml.Marshal(l)
 	if err != nil {

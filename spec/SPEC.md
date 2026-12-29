@@ -237,9 +237,6 @@ Optional entries follow `default`. Per-player selection is not in format 1.
 
 ### 4.4 Launchers
 
-**Planned, not implemented yet:** this whole section, including the commands `packdex launcher list`,
-`launcher link`, `launcher create` and `play`.
-
 `packdex play` installs the client side into a launcher's instance and asks that launcher to start it.
 The launcher keeps the account, Java and the game process; packdex never handles a Minecraft sign-in.
 
@@ -255,8 +252,9 @@ Instances are in `instances/` below the data folder. Prism's setting `InstanceDi
 
 1. Find the linked launcher and instance (section 7). None: exit 2 and name `packdex launcher link`.
 2. Refuse if the instance is running. If the launcher cannot say, warn and continue.
-3. Compare Minecraft and NeoForge versions with the lock. If they differ, update an instance that
-   packdex created, with the launcher closed; for any other instance, stop and say what to change.
+3. Compare Minecraft and NeoForge versions with the versions the pack needs. If they differ, update an
+   instance that packdex created, with the launcher closed; for any other instance, stop and say what
+   to change. With `--frozen`, a stale lock is refused before changing the instance.
 4. Install as in 4.3, with the game folder as the target.
 5. Start. `prism` and `pandora` return once the launcher has accepted the request; `cmd-launcher` stays
    in the foreground until the game ends.
@@ -267,6 +265,9 @@ Rules:
   options (`--offline`, `--username`).
 - `launcher create` MUST NOT reuse or overwrite an existing instance folder.
 - Arguments are passed as a list, never through a shell.
+- **Prism** has no command to ask whether an instance is running. A Java process using its game folder
+  proves it is running; otherwise the state is unknown. Prism holds instance settings in memory, so
+  versions are changed only while Prism is closed.
 - **Pandora** moves `mods/` to `original_mods/` in the instance folder while the game runs. If that folder
   exists, treat the instance as running. Its file syncing can replace `options.txt` or link folders
   out of the instance, so `create` sets `disable_file_syncing`, and `link` warns when it is off.
@@ -429,8 +430,9 @@ checked for files up to 1 MiB.
 
 ### 7.1 `local.toml`
 
-`local.toml` holds `format = 1`, and `client` and `server`: absolute game folder paths. `install --to`
-inside a pack folder writes the path of its side.
+`local.toml` holds `format = 1`, `client` and `server`: absolute game folder paths, and
+`[launcher]`: the linked launcher instance. `install --to` inside a pack folder writes the path of its
+side.
 
 `local.toml` MUST NOT hold commands or program paths, and MUST be refused if Git tracks it. Otherwise a
 cloned pack could choose a program to run or a folder to write to. **[code]**
@@ -442,9 +444,8 @@ cloned pack could choose a program to run or a folder to write to. **[code]**
   to be untracked. Without a `.git` in the pack folder or above it, or without the file, Git is not run.
 - The repository's configuration MUST NOT be able to run a program during this check.
 
-**Planned, not implemented yet:** `launcher link` and `launcher create` also write `[launcher]`: `name`,
-`instance`, and `managed`, which is true when packdex created it. Today `[launcher]` is an unknown field
-and so an error. The [local schema](schemas/local.schema.json) gains the table when the feature lands.
+`launcher link` and `launcher create` write `[launcher]`: `name`, `instance`, and `managed`, which is
+true when packdex created it. The [local schema](schemas/local.schema.json) includes the table.
 
 ### 7.2 `config.toml` and the cache
 
@@ -468,8 +469,8 @@ defaults. `packdex config path` prints where it is.
 | `credentials.moddex_token` | | ModDex token |
 | `credentials.github_token` | | GitHub token |
 | `java_paths` | empty | Extra Java programs to consider for `run server`, tried first |
-| `launchers.<name>.command` | found on `PATH` | **Planned, not implemented yet.** List: program and leading arguments, such as `["flatpak", "run", "org.prismlauncher.PrismLauncher"]` |
-| `launchers.<name>.dir` | see 4.4 | **Planned, not implemented yet.** The launcher's data folder |
+| `launchers.<name>.command` | found on `PATH` | List: program and leading arguments, such as `["flatpak", "run", "org.prismlauncher.PrismLauncher"]` |
+| `launchers.<name>.dir` | see 4.4 | The launcher's data folder |
 
 Unknown fields are errors. The [config schema](schemas/config.schema.json) lists the
 fields that are implemented.

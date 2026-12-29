@@ -1,6 +1,6 @@
 const commands = [
   'init', 'import', 'add', 'rm', 'update', 'pin', 'pair', 'search', 'info', 'why', 'ls', 'audit', 'diff',
-  'install', 'capture', 'export', 'config', 'completion',
+  'install', 'play', 'launcher', 'capture', 'export', 'config', 'completion',
 ];
 
 const sidebar = [

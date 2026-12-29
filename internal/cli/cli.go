@@ -129,6 +129,7 @@ func (r *runner) root() *cobra.Command {
 	root.AddCommand(r.packCommands()...)
 	root.AddCommand(r.editCommands()...)
 	root.AddCommand(r.runCommand())
+	root.AddCommand(r.launcherCommand(), r.playCommand())
 	return root
 }
 

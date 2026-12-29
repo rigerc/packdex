@@ -51,6 +51,19 @@ exec packdex config set accept_eula ''
 exec packdex config get accept_eula
 stdout '^false$'
 
+# launcher settings: a data folder and a command list.
+exec packdex config set launchers.prism.command -- /opt/prism --data
+exec packdex config get launchers.prism.command
+stdout '/opt/prism[:;].*--data'
+grep 'command = .*opt/prism.*--data' user/config.toml
+exec packdex config set launchers.prism.dir $WORK/prism
+exec packdex config list
+stdout '^launchers.prism.dir = .*prism$'
+fails 2 packdex config set launchers.other.command prismlauncher
+fails 2 packdex config set launchers.prism.dir relative
+exec packdex config set launchers.prism.command ''
+exec packdex config set launchers.prism.dir ''
+
 exec packdex config set github_token ''
 exec packdex config get github_token
 ! stdout set

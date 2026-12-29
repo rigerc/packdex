@@ -15,6 +15,7 @@ import (
 	"github.com/rigerc/packdex/internal/catalog/moddex"
 	"github.com/rigerc/packdex/internal/fetch"
 	"github.com/rigerc/packdex/internal/httpx"
+	"github.com/rigerc/packdex/internal/launcher"
 	"github.com/rigerc/packdex/internal/model"
 	"github.com/rigerc/packdex/internal/platform"
 	"github.com/rigerc/packdex/internal/platform/curseforge"
@@ -49,6 +50,9 @@ type Deps struct {
 
 	files    *httpx.Client
 	cacheDir string
+	// launchers overrides the launcher registry in tests; nil uses the real
+	// adapters.
+	launchers *launcher.Registry
 }
 
 // NewDeps wires the real clients.

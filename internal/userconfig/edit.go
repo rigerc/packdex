@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"errors"
 	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -22,10 +23,25 @@ const credentialsTable = "credentials"
 // Keys lists the settings in the order they are shown. Credentials carry their
 // table name; Lookup also accepts them without it.
 func Keys() []string {
-	return []string{
-		"catalog", "cache_dir", "concurrency", "java_paths", "accept_eula",
-		"credentials.curseforge_api_key", "credentials.moddex_token", "credentials.github_token",
+	keys := []string{"catalog", "cache_dir", "concurrency", "java_paths", "accept_eula"}
+	for _, name := range model.LauncherNames() {
+		keys = append(keys, "launchers."+string(name)+".command", "launchers."+string(name)+".dir")
 	}
+	return append(keys,
+		"credentials.curseforge_api_key", "credentials.moddex_token", "credentials.github_token")
+}
+
+// launcherKey splits launchers.<name>.<field>; ok is false for other keys.
+func launcherKey(key string) (name, field string, ok bool) {
+	rest, found := strings.CutPrefix(key, "launchers.")
+	if !found {
+		return "", "", false
+	}
+	name, field, found = strings.Cut(rest, ".")
+	if !found || !IsLauncherName(name) || field != "command" && field != "dir" {
+		return "", "", false
+	}
+	return name, field, true
 }
 
 // Lookup returns the canonical form of key and whether its value is a secret.
@@ -65,6 +81,13 @@ func (c Config) Value(key string) string {
 		return c.Credentials.ModDexToken
 	case "credentials.github_token":
 		return c.Credentials.GitHubToken
+	}
+	if name, field, ok := launcherKey(key); ok {
+		lc := c.Launchers[name]
+		if field == "command" {
+			return strings.Join(lc.Command, string(os.PathListSeparator))
+		}
+		return lc.Dir
 	}
 	return ""
 }
@@ -132,7 +155,49 @@ func (c Config) with(key, value string) (Config, string, error) {
 	case "credentials.github_token":
 		c.Credentials.GitHubToken = value
 	default:
-		return bad("unknown setting")
+		name, field, ok := launcherKey(key)
+		if !ok {
+			return bad("unknown setting")
+		}
+		next := maps.Clone(c.Launchers)
+		if next == nil {
+			next = map[string]LauncherConfig{}
+		}
+		lc := next[name]
+		switch field {
+		case "command":
+			lc.Command, literal = nil, ""
+			if value != "" {
+				args := filepath.SplitList(value)
+				if len(args) == 0 || slices.ContainsFunc(args, func(a string) bool { return a == "" }) {
+					return bad(key + " needs one or more non-empty arguments")
+				}
+				if err := CheckCommand(args); err != nil {
+					return bad(key + " " + err.Error())
+				}
+				lc.Command = args
+				data, err := toml.Marshal(map[string][]string{"v": args})
+				if err != nil {
+					return bad(key + ": the value cannot be written")
+				}
+				literal = strings.TrimPrefix(strings.TrimSpace(string(data)), "v = ")
+			}
+		case "dir":
+			if value != "" && !filepath.IsAbs(value) {
+				return bad("launchers." + name + ".dir must be an absolute path")
+			}
+			lc.Dir = value
+		}
+		if len(lc.Command) == 0 && lc.Dir == "" {
+			delete(next, name)
+		} else {
+			next[name] = lc
+		}
+		if len(next) == 0 {
+			c.Launchers = nil
+		} else {
+			c.Launchers = next
+		}
 	}
 	return c, literal, nil
 }
@@ -164,9 +229,9 @@ func Set(path, key, value string) error {
 	if err != nil {
 		return invalid("cannot read config.toml", err)
 	}
-	table, name, found := strings.Cut(key, ".")
-	if !found {
-		table, name = "", key
+	table, name := "", key
+	if i := strings.LastIndex(key, "."); i >= 0 {
+		table, name = key[:i], key[i+1:]
 	}
 	edited := editLines(string(data), table, name, literal)
 	var got Config

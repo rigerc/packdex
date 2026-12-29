@@ -69,7 +69,7 @@ internal/fetch/             parallel verified downloads, shared cache
 internal/install/           plan, apply, transaction, state, local.toml, Git source
 internal/pkgio/             importers and exporters
 internal/license/           bundling decision
-internal/launcher/          planned (1.16): Launcher interface; prism/, pandora/, cmdlauncher/
+internal/launcher/          Launcher interface, registry and helpers; prism/ (1.16); pandora/ and cmdlauncher/ (1.17-1.18)
 internal/server/            Java choice, NeoForge install, EULA, start and watch
 ```
 
@@ -110,7 +110,7 @@ func resolve.PairBySize(file model.FileRef, version string, published time.Time,
     cs catalog.Candidates, minecraft, loader string) (model.Pairing, *catalog.Candidate)
 func install.PlanInstall(want Wanted, state State, disk Disk) []Action
 
-// Planned (1.16). launcher: another program that owns the account and starts the game.
+// launcher: another program that owns the account and starts the game.
 type Launcher interface {
     Name() model.LauncherName
     Instances(ctx context.Context) ([]Instance, error)
@@ -201,9 +201,9 @@ on `github`, `url` and `local` entries is an error; exports ask the catalog for 
 | 1.13 | `install` into a folder, state, transaction (§4.3) | L | 1.9 | done | Every row of the §4.3 table is tested; kill at each step recovers |
 | 1.14 | `init`, `ls`, `capture`, `config set`, `--json`, exit codes | M | 1.13 | partly | One pack of each format imports and launches |
 | 1.15 | `run server`, `--check`, `--accept-eula` (§4.5) | M | 1.13 | done | A real pack's server starts; a pack with a missing dependency exits 8; a wrong default Java is not used; `--yes` never accepts the EULA |
-| 1.16 | `launcher list`, `link`, `create`; `play`; Prism (§4.4) | M | 1.13 | no | A created instance launches the pack; a running or mismatched instance is refused |
-| 1.17 | Pandora | S | 1.16 | no | Same tests, with a build that has `list` and one that does not |
-| 1.18 | cmd-launcher | S | 1.16 | no | Same tests; game exit is reported |
+| 1.16 | `launcher list`, `link`, `create`; `play`; Prism (§4.4) | M | 1.13 | partly | A created instance launches the pack; a running or mismatched instance is refused |
+| 1.17 | Pandora | S | 1.16 | done | Same tests, with a build that has `list` and one that does not |
+| 1.18 | cmd-launcher | S | 1.16 | done | Same tests; game exit is reported |
 
 `url` and `local` sources are read by 1.10 and installed by 1.13.
 
@@ -214,6 +214,9 @@ on `github`, `url` and `local` entries is an error; exports ask the catalog for 
 - 1.11 and 1.12: tested only with packs built by the tests. For 1.10, a real 80-mod Modrinth pack was
   imported and exported again by hand with matching hashes on 2026-12-29.
 - 1.14: the commands work in tests. No imported pack has been launched in a game or launcher.
+- 1.16: Prism support and the launcher settings are implemented and covered by tests with fake
+  launcher programs that record their arguments. No copy of Prism Launcher was present in the test
+  environment, so a real created instance has not started a pack yet.
 
 **Task 1.15.** Implemented config `java_paths` and `accept_eula` (§7.2), and exit codes 7 (EULA) and 8
 (§8). Installing NeoForge 21.1.269 took about 21 s and 184 MB. Real test servers for Minecraft 1.21.1
@@ -222,14 +225,21 @@ exits 8 and reports the cause from its crash report. The default Java 17 was ref
 was chosen through `java_paths`. Tests use a fake Java and a fake server. The real 1.20.1 run was by hand
 and is not yet a nightly check.
 
-**Tasks 1.16 to 1.18.** Planned settings: `[launcher]` in `local.toml`, refused when Git tracks the
-file (§7.1), and `launchers.<name>.command` and `.dir` in `config.toml` (§7.2). Add them to the
-schemas. Findings, checked on 2026-12-29 and not rechecked:
+**Task 1.16.** Implemented the launcher core, Prism adapter and the commands `launcher list`, `link`,
+`create` and `play` (§4.4), the `[launcher]` table in `local.toml` (§7.1, still refused when Git tracks
+the file), and `launchers.<name>.command` and `.dir` in `config.toml` (§7.2), with their schemas and
+tests. The tests use fake launcher programs that record their arguments and check that credentials are
+removed from the environment.
 
-- *Prism:* options and file layout read from its source; no instance was started. It has no command to
-  ask whether an instance runs. Look for a Java process using the game folder; otherwise answer
+- *Prism:* options and file layout were read from its source; no instance was started. It has no command
+  to ask whether an instance runs. Look for a Java process using the game folder; otherwise answer
   "unknown". If Prism is open it holds instance settings in memory, so change versions only while it is
   closed.
+
+**Tasks 1.17 and 1.18.** Implemented the Pandora and cmd-launcher adapters on the 1.16 core; the
+`[launcher]` local setting and `launchers.<name>` config settings accept their names. The tests use
+fake launcher programs, including one that knows `list --json` and one that does not, and one whose
+start command exits with a failure. Findings, checked on 2026-12-29 and not rechecked:
 - *Pandora:* read from the user's fork's source and `--help`. `list --json`, `kill`, `--world`,
   `--server` and `--account` are on the fork's branch `feat/expand-cli-options`, not in upstream, which
   has only `--run-instance`. Without `list`, read `instances/*/info_v1.json`. `list --json` returns no
@@ -339,10 +349,8 @@ in CI with longer runs nightly.
 
 ## 5. Next
 
-1. `launcher`, `play` and Prism (1.16).
-2. Pandora (1.17).
-3. cmd-launcher (1.18).
-5. Pairing check, once a CurseForge key exists (0.1).
-6. Review the drafts: docs, CI, `Makefile`, `justfile`, release config, scripts and live tests.
-7. License (0.2). Send the request now; it waits on someone else.
-8. Terms and the name (5.5).
+1. Check `play` with real Prism, Pandora and cmd-launcher installations (the rest of 1.16, 1.17 and 1.18).
+4. Pairing check, once a CurseForge key exists (0.1).
+5. Review the drafts: docs, CI, `Makefile`, `justfile`, release config, scripts and live tests.
+6. License (0.2). Send the request now; it waits on someone else.
+7. Terms and the name (5.5).

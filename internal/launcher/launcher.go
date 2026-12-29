@@ -70,24 +70,42 @@ type Launcher interface {
 	Start(ctx context.Context, i Instance, j Join) error
 }
 
-// DefaultDataDir is the launcher data folder when Options.Dir is empty:
-// $XDG_DATA_HOME/<name>, else ~/.local/share/<name> on Linux, and the usual
+// DefaultDataDir is the launcher data folder when Options.Dir is empty
+// (SPEC section 4.4): PrismLauncher and PandoraLauncher below XDG_DATA_HOME or
+// ~/.local/share on Linux, and cmd-launcher's ~/.minecraft, with the usual
 // per-platform application data folders elsewhere.
 func DefaultDataDir(name model.LauncherName) (string, error) {
-	if runtime.GOOS == "windows" {
-		if dir := os.Getenv("APPDATA"); dir != "" {
-			return filepath.Join(dir, string(name)), nil
-		}
-	}
 	home, err := os.UserHomeDir()
 	if err != nil {
 		return "", &model.Error{Code: model.CodeInternal, Message: "cannot find the user's home folder", Hint: "", Entries: nil, Err: err}
 	}
+	folder := string(name)
+	switch name {
+	case model.LauncherPrism:
+		folder = "PrismLauncher"
+	case model.LauncherPandora:
+		folder = "PandoraLauncher"
+	case model.LauncherCmdLauncher:
+		if runtime.GOOS == "windows" {
+			if dir := os.Getenv("APPDATA"); dir != "" {
+				return filepath.Join(dir, ".minecraft"), nil
+			}
+		}
+		if runtime.GOOS == "darwin" {
+			return filepath.Join(home, "Library", "Application Support", "minecraft"), nil
+		}
+		return filepath.Join(home, ".minecraft"), nil
+	}
+	if runtime.GOOS == "windows" {
+		if dir := os.Getenv("APPDATA"); dir != "" {
+			return filepath.Join(dir, folder), nil
+		}
+	}
 	if runtime.GOOS == "darwin" {
-		return filepath.Join(home, "Library", "Application Support", string(name)), nil
+		return filepath.Join(home, "Library", "Application Support", folder), nil
 	}
 	if dir := os.Getenv("XDG_DATA_HOME"); dir != "" && filepath.IsAbs(dir) {
-		return filepath.Join(dir, string(name)), nil
+		return filepath.Join(dir, folder), nil
 	}
-	return filepath.Join(home, ".local", "share", string(name)), nil
+	return filepath.Join(home, ".local", "share", folder), nil
 }

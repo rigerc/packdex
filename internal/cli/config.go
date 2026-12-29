@@ -37,12 +37,12 @@ func (r *runner) configSet() *cobra.Command {
 		Short: `Change a setting; "" removes it`,
 		Long: "Change a setting. Leave out the value of a credential to type it at a hidden\n" +
 			"prompt or pipe it in, which keeps it out of the shell history.\n" +
-			"For java_paths, give one path per argument.",
+			"For java_paths and launchers.<name>.command, give one item per argument.",
 		// Not cobra.RangeArgs: its message would be fine, but an unquoted secret
 		// with spaces must not be echoed either.
 		Args: func(_ *cobra.Command, args []string) error {
-			// java_paths is a list, one path per argument.
-			if len(args) < 1 || len(args) > 2 && args[0] != "java_paths" {
+			// List settings take one item per argument.
+			if len(args) < 1 || len(args) > 2 && !isListItem(args[0]) {
 				return errors.New("config set takes a key and at most one value")
 			}
 			return nil
@@ -72,6 +72,15 @@ func (r *runner) configSet() *cobra.Command {
 			})
 		},
 	}
+}
+
+// isListItem reports whether a setting's value is a list, one item per argument.
+func isListItem(key string) bool {
+	if key == "java_paths" {
+		return true
+	}
+	canonical, _, err := userconfig.Lookup(key)
+	return err == nil && strings.HasPrefix(canonical, "launchers.") && strings.HasSuffix(canonical, ".command")
 }
 
 // configValue returns the value argument, or reads a credential.
