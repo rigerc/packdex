@@ -417,8 +417,8 @@ the fallback list, fuzzing for path checks, and a nightly live check of the API 
 | Audience | Public open source, non-commercial |
 | Name | `packdex` |
 | License | MIT intended, **unresolved**: see below |
-| Base | Started from a Go CLI template; its demo is to be removed. Module `github.com/rigerc/packdex` |
-| Go | 1.27.5, for standard library security fixes; `go.mod` still says 1.26.10 |
+| Base | Started from a Go CLI template; its demo has been removed. Module `github.com/rigerc/packdex` |
+| Go | 1.27.5, for standard library security fixes |
 | Format | Own manifest and lock, with packwiz import |
 | API clients | Our own Modrinth, CurseForge, GitHub, HTTP and download code: it is written and tested, and the libraries looked at are young or incomplete |
 | CurseForge key | Each user's own, optional |

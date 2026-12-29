@@ -8,23 +8,6 @@ PACKAGE_CMD := "./cmd/" + PACKAGE
 VERSION := `git describe --tags --always --dirty 2>/dev/null || echo dev`
 LDFLAGS := "-X main.version=" + VERSION
 
-cli_docs := "bin/go-cli-docs"
-cli_pack := "bin/go-cli-package"
-
-_install-docs:
-	@if [ ! -f ./bin/go-cli-docs ]; then \
-		echo "📥 Installing go-cli-docs..."; \
-		GOBIN="{{justfile_directory()}}/bin" "$(go env GOROOT)/bin/go" install github.com/imdevan/go-cli-docs/cmd/go-cli-docs@latest; \
-	fi
-
-_install-pack:
-	@if [ ! -f ./bin/go-cli-package ]; then \
-		echo "📥 Installing go-cli-package..."; \
-		GOBIN="{{justfile_directory()}}/bin" "$(go env GOROOT)/bin/go" install github.com/imdevan/go-cli-package/cmd/go-cli-package@latest; \
-	fi
-
-
-
 # Build
 # ================================================================================
 
@@ -62,15 +45,7 @@ clean:
 # Documentation
 # ================================================================================
 
-# docs-init and docs-generate belong to the template demo: they rewrite
-# docs/config.mjs, docs/sidebar.mjs and pages from internal/package/package.toml
-# and cmd/, over the hand-written packdex pages. Nothing else runs them.
-docs-init args="": _install-docs
-	{{cli_docs}} init {{args}}
-
-docs-generate args="":  _install-docs
-	{{cli_docs}} generate {{args}}
-
+# The pages in docs/src/content/docs are written by hand; Astro builds them.
 docs-dev:
 	cd docs && bun install && bun run dev
 
@@ -84,66 +59,7 @@ docs-preview:
 
 docs-clean:
 	@echo "🧹 Cleaning documentation build artifacts..."
-	rm -rf docs/dist docs/.astro docs/node_modules docs/src/content/docs/api
-
-# Package management
-# ================================================================================
-
-# Rename template based on internal/package/package.toml or pass --package 
-sync args="": _install-pack
-  {{cli_pack}} sync {{args}}
-
-# Github tag management
-
-tag-list: build _install-pack
-	{{cli_pack}} tag list
-
-tag version="": build _install-pack
-	{{cli_pack}} tag create {{version}}
-
-tag-delete version="": build _install-pack
-	{{cli_pack}} tag delete {{version}}
-
-# Github release (calls tag)
-
-release version="": build _install-pack
-	{{cli_pack}} release {{version}}
-
-# Pipeline init
-
-init-homebrew: build _install-pack
-	{{cli_pack}} init homebrew
-
-init-aur: build _install-pack
-	{{cli_pack}} init aur
-
-init: build _install-pack
-	{{cli_pack}} init all
-
-# Package updates
-
-update-homebrew version="": build _install-pack
-	{{cli_pack}} update homebrew {{version}}
-
-update-aur version="": build _install-pack
-	{{cli_pack}} update aur {{version}}
-
-update version="": build _install-pack
-	{{cli_pack}} update all {{version}}
-
-
-# Publish
-
-publish-homebrew version="": build
-	{{cli_pack}} publish homebrew {{version}}
-
-publish-aur version="": build
-	{{cli_pack}} publish aur {{version}}
-
-publish version="": build
-	{{cli_pack}} publish all {{version}}
-
-
+	rm -rf docs/dist docs/.astro docs/node_modules
 
 # Agent-friendly verification (see Makefile for pinned linter/coverage tooling)
 # ================================================================================

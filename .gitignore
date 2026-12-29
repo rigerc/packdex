@@ -6,12 +6,8 @@ dist
 docs/node_modules/
 docs/dist/
 docs/.astro/
-docs/src/content/docs/api/
 
-gh_pages_docs
-
-
-# Agentic quality tooling and local environment
+# Quality tooling and local environment
 .env
 *.local
 *.log

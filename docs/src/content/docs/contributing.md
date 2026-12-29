@@ -47,8 +47,9 @@ go run ./scripts/paircheck -n 200
 ## Documentation site
 
 The pages are in `docs/src/content/docs` and are written by hand.
-`just docs-dev` serves them and `just docs-build` builds them. Do not run
-`just docs-generate`: it belongs to the template demo and overwrites pages.
+`just docs-dev` serves them and `just docs-build` builds them with Astro
+(needs [Bun](https://bun.sh/)). No pages are generated from the code, so update
+them when a command or flag changes.
 
 ## Submitting changes
 

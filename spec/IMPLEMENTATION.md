@@ -6,9 +6,8 @@ each other. Status was checked against the code and tests on 2026-12-29.
 
 ## 1. Foundations
 
-**Go** 1.26.10 in `go.mod` today. It moves to **1.27.5** (task 0.3, not done). On 2026-12-29,
-`govulncheck` with Go 1.27.3 reported five standard library vulnerabilities that affect the code. All
-are fixed by 1.27.5.
+**Go** 1.27.5 in `go.mod`. It fixes the five standard library vulnerabilities that `govulncheck`
+reported with Go 1.27.3 on 2026-12-29.
 Module path: `github.com/rigerc/packdex`.
 
 ### Libraries
@@ -26,9 +25,7 @@ What packdex itself uses, from `go.mod`:
 | Schema tests | `santhosh-tekuri/jsonschema/v6` + `dlclark/regexp2` | 6.0.3, 1.12.0 | Tests only. Go's own regex engine cannot compile the path patterns |
 | Everything else | Standard library | | `net/http`, `encoding/json`, `archive/zip`, `os/exec` for Git |
 
-`go.mod` also lists `atotto/clipboard` and the Charm modules (`bubbles`, `bubbletea`, `huh`,
-`lipgloss`). Only the template code uses them, so task 1.0 removes them. packdex prompts with plain
-lines on stderr.
+packdex prompts with plain lines on stderr, so it needs no TUI library.
 
 **Decision: the Modrinth, CurseForge, GitHub, ModDex, HTTP and download code is our own.** It is
 written and tested, and the third-party libraries looked at are young or incomplete. Replacing it
@@ -79,14 +76,8 @@ internal/server/            planned (1.15): Java choice, NeoForge install, EULA,
 Imports point downwards only: `cli` → `app` → the rest → `model`. No global state and no `init`
 registration. Dependencies are passed in through `app.Deps` and `cli.Env`.
 
-**Template code.** These packages are in the module but not in
-`go list -deps ./cmd/packdex`, and task 1.0 removes them:
-
-| Used by the demo `cmd/go-cli-template` | Imported by no command |
-|---|---|
-| `internal/config`, `domain`, `greeting`, `logging`, `runtimeconfig`, `package`, `ui`, `utils`, `adapters/editor` | `internal/adapters/clipboard`, `adapters/icon`, `adapters/shell`, `adapters/tty`, `errors`, `testutil`, `workflow` |
-
-`scripts/paircheck` is also outside that list, but it is packdex's own.
+`scripts/paircheck` and `tests/live/` are tools beside the program: no package of the command imports
+them.
 
 ### Core interfaces
 
@@ -141,9 +132,7 @@ codes (§8).
 minimum for each listed package, and a build. Add each new package to `COVERED_PACKAGES` in the
 `Makefile`.
 
-**It does not pass today:** the coverage step fails for `internal/app` (58.1%), `internal/cli` (79.9%)
-and `internal/userconfig` (71.6%). The `Makefile` is an unreviewed draft; either the tests or the gate
-must change.
+It passes since 2026-12-29, on Linux.
 
 A new command or flag updates `README.md`, the docs and tests. A change to a file format updates
 [SPEC.md](SPEC.md), its schema and the docs.
@@ -165,8 +154,8 @@ Limits that apply to every "done":
 |---|---|---|---|---|
 | 0.1 | Script: sample ~200 less popular NeoForge mods on both platforms, apply §5.3, compare with CurseForge sha1 | S | partly | Report shows correct, wrong, `pending` and `none` counts |
 | 0.2 | Settle the license of the template code | S | no | Written permission or an upstream license, or that code replaced |
-| 0.3 | Raise Go to 1.27.5 in `go.mod`, `AGENTS.md`, `README.md`, `INSTALL.md`, `CONTRIBUTING.md` and the docs | S | no | `govulncheck ./...` is clean and the checks pass |
-| 0.4 | Close the gaps between code and spec listed below | S | no | Each has a test |
+| 0.3 | Raise Go to 1.27.5 in `go.mod`, `AGENTS.md`, `README.md`, `INSTALL.md`, `CONTRIBUTING.md` and the docs | S | done | `govulncheck ./...` is clean and the checks pass |
+| 0.4 | Close the gaps between code and spec found on 2026-12-29 | S | done | Each has a test |
 
 **0.1:** [the script](../scripts/paircheck/main.go) and its tests exist. It has never run, because it
 needs a CurseForge key. **Gate for 2.5 and 3.3:** any wrong match means tightening §5.3 and rerunning.
@@ -178,7 +167,8 @@ MIT is unresolved. This blocks any public release, and it waits on someone else,
 The other template, `go-agentic-template`, is BSD-2-Clause; keep its notice in `third_party/`.
 
 No packdex Go package comes from the template: they were added afterwards, and `internal/app` replaced
-a ten-line stub. After 1.0, these files still derive from the templates and need review:
+a ten-line stub. The template demo is removed (1.0), but these files still derive from the templates
+and need review:
 
 - From `go-cli-template`, according to `MERGE_NOTES.md`: `justfile`, the docs site scaffolding in
   `docs/` (configuration, styles, assets, some page text), `.github/workflows/docs.yml` and
@@ -187,20 +177,15 @@ a ten-line stub. After 1.0, these files still derive from the templates and need
   lint setup.
 - Origin not recorded: `.gitignore`, `.editorconfig`, `.golangci.yml`, `.custom-gcl.yml`.
 
-**0.4:** where the code does less than [SPEC.md](SPEC.md) says:
-
-- **`local.toml` tracked by Git is trusted.** A cloned pack that commits it can choose the folder `install`
-  writes to (`internal/install/local.go`). Refuse it (§7.1). Do this one first.
-- A `pin` on a `github`, `url` or `local` entry is silently ignored (`internal/resolve/source.go`). Reject it.
-- The bundling license lookup stops at Modrinth; §6.3 also names ModDex.
-- `config.toml` typed by hand may leave out `format`, use `concurrency = 0` or a relative `cache_dir`
-  (`internal/userconfig/userconfig.go`). §7.2 forbids all three.
+**0.4** closed these: a `local.toml` that Git tracks is refused, and so are links at `run/` and `dist/`; `pin`
+on `github`, `url` and `local` entries is an error; exports ask the catalog for a missing license;
+`config.toml` is checked in full. Tests ran on Linux only.
 
 ### M1: Import and local install
 
 | # | Task | Size | Needs | Status | Done when |
 |---|---|---|---|---|---|
-| 1.0 | Remove the template demo | S | | partly | Checks pass; no `go-cli-template` left outside `third_party/` and history notes |
+| 1.0 | Remove the template demo | S | | done | Checks pass; no `go-cli-template` left outside `third_party/` and history notes |
 | 1.1 | CLI shell, `--version`, CI on Linux, macOS and Windows, lint | S | | partly | CI passes on all three |
 | 1.2 | `model`: keys, paths, enums (§1) | S | 1.1 | done | Path cases pass; fuzzing finds no escape |
 | 1.3 | `manifest`: strict read, validate, comment-safe `Set` and `Delete` (§2) | M | 1.2 | done | Editing changes only the intended bytes |
@@ -224,11 +209,6 @@ a ten-line stub. After 1.0, these files still derive from the templates and need
 
 **Notes on partly done tasks:**
 
-- 1.0: `cmd/packdex` and its packages exist beside the demo. Left: delete the template packages listed
-  under [Packages](#packages), `cmd/go-cli-template`, `example-config.toml`, `tests/config/`, the demo
-  lines in `sample.env`, `README.md`, `CONFIG.md` and `AGENTS.md`, the demo docs pages and `just`
-  recipes, the three demo entries in `COVERED_PACKAGES`, and the unused modules (`go mod tidy`).
-  `AGENTS.md` asks for the existing UI packages; update that rule when `internal/ui` goes.
 - 1.1: the commands, exit codes and `--json` are tested in `internal/cli/testdata/script/`. The CI
   workflow is an unreviewed draft. It runs tests on macOS and Windows but has not been seen to pass.
 - 1.11 and 1.12: tested only with packs built by the tests. For 1.10, a real 80-mod Modrinth pack was
@@ -350,20 +330,18 @@ in CI with longer runs nightly.
 | A launcher changes its files or options | One package each; check `--help` and file versions, refuse what is unknown |
 | Installing into a running game | Refuse when known, warn when unknown; keep the §4.3 transaction |
 | Atomic replace differs on Windows, or a running server holds jars open | Transaction log, Windows CI, clear "stop the server first" error |
-| The template's author does not grant a license | 0.2 early; after 1.0 the affected files are build and docs setup, which can be rewritten |
+| The template's author does not grant a license | 0.2 early; the affected files are build and docs setup, which can be rewritten |
 | ModDex terms or objection to the name | 5.5 early; `direct` catalog works alone |
 | CurseForge terms on stored data and the HTTP cache | Lock keeps IDs and hashes, no CurseForge URLs; confirm in 5.5 |
 | Unknown licenses are bundled by default | Warning, `bundled.md`, `--strict` |
 
 ## 5. Next
 
-1. Raise Go to 1.27.5 (0.3), close the spec gaps (0.4) and bring the coverage gate back to passing.
-2. Remove the template demo (1.0).
-3. `run server` (1.15).
-4. `launcher`, `play` and Prism (1.16).
-5. Pandora (1.17).
-6. cmd-launcher (1.18).
-7. Pairing check, once a CurseForge key exists (0.1).
-8. Review the drafts: docs, CI, `Makefile`, `justfile`, release config, scripts and live tests.
-9. License (0.2). Send the request now; it waits on someone else.
-10. Terms and the name (5.5).
+1. `run server` (1.15).
+2. `launcher`, `play` and Prism (1.16).
+3. Pandora (1.17).
+4. cmd-launcher (1.18).
+5. Pairing check, once a CurseForge key exists (0.1).
+6. Review the drafts: docs, CI, `Makefile`, `justfile`, release config, scripts and live tests.
+7. License (0.2). Send the request now; it waits on someone else.
+8. Terms and the name (5.5).

@@ -15,13 +15,11 @@ LINT_PROCS ?= 4
 # Group the output of parallel jobs where make supports it (not macOS make 3.81).
 SYNC := $(if $(filter output-sync,$(.FEATURES)),--output-sync=target)
 FUZZTIME ?= 10s
-# Each of these packages needs COVERAGE_MIN on its own. The template's CLI/TUI
-# packages retain their tests without a retrospective coverage bar.
-COVERED_PACKAGES := ./internal/runtimeconfig/... ./internal/logging/... ./internal/greeting/... \
-	./internal/app/... ./internal/cli/... ./internal/model/... ./internal/platform/... \
-	./internal/catalog/... ./internal/manifest/... ./internal/lock/... ./internal/httpx/... \
-	./internal/jar/... ./internal/fetch/... ./internal/license/... ./internal/resolve/... \
-	./internal/install/... ./internal/pkgio/... ./internal/userconfig/...
+# Each of these packages needs COVERAGE_MIN on its own.
+COVERED_PACKAGES := ./internal/app/... ./internal/cli/... ./internal/model/... \
+	./internal/platform/... ./internal/catalog/... ./internal/manifest/... ./internal/lock/... \
+	./internal/httpx/... ./internal/jar/... ./internal/fetch/... ./internal/license/... \
+	./internal/resolve/... ./internal/install/... ./internal/pkgio/... ./internal/userconfig/...
 GO_DIRS := cmd internal scripts tests
 
 .PHONY: check fix format format-check vet lint lint-custom test test-coverage fuzz build run audit hooks-install clean

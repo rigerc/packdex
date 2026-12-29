@@ -49,8 +49,3 @@ The file's [JSON Schema](spec/schemas/config.schema.json) helps editors.
 `.packdex/local.toml` in a pack folder remembers the game folders given with
 `install --to`. It is not for Git. See the
 [schema](spec/schemas/local.schema.json).
-
-## The template demo
-
-`go-cli-template`, the demo program in this repository, has separate settings.
-See `example-config.toml` and `sample.env`. packdex does not read them.

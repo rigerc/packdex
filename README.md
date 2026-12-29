@@ -81,9 +81,7 @@ directly.
 
 See [CONTRIBUTING.md](CONTRIBUTING.md). `make check` runs every check.
 
-The repository began as a CLI template. The template's demo program,
-`cmd/go-cli-template`, is still here and is not part of packdex. Its quality
-tooling was adapted from
+The repository began as a CLI template. Its quality tooling was adapted from
 [`rigerc/go-agentic-template`](https://github.com/rigerc/go-agentic-template);
 that BSD-2-Clause license is kept in
 [`third_party/go-agentic-template/LICENSE`](third_party/go-agentic-template/LICENSE).
