@@ -1,0 +1,47 @@
+---
+title: Exporting a pack
+description: Build files for Modrinth, CurseForge and servers
+---
+
+```sh
+packdex export modrinth      # .mrpack
+packdex export curseforge    # CurseForge modpack zip
+packdex export server        # zip with mods and server files
+packdex export modrinth --check   # report only, write nothing
+```
+
+Files go to `dist/` in the pack folder, named
+`<name>-<version>-<target>`. The same input gives the same bytes. The lock must
+be up to date; run `packdex install` if it is not.
+
+## Bundled files
+
+A file that the target platform cannot reference has to be put inside the
+export, which means you redistribute it. packdex decides per entry:
+
+| Condition | Result |
+|---|---|
+| `redistribute = false` | Stop |
+| `redistribute = true` | Bundle |
+| CurseForge does not allow third-party distribution | Stop |
+| Local jar | Bundle, warn |
+| All rights reserved | Stop |
+| OSI-approved license, CC0, CC-BY or CC-BY-SA | Bundle |
+| Anything else, or unknown license | Bundle, warn |
+
+The first matching row wins. A stopped export lists every blocked entry and
+writes nothing. `--strict` also stops on warnings. `dist/bundled.md` lists each
+bundled file with its license and project link. This is a helper, not legal
+advice: checking licenses is your job.
+
+A CurseForge zip leaves out server-only entries. A server zip holds `mods/`,
+`files/common`, `files/server` and `bundled.md`. It does not contain NeoForge.
+Every jar in it is redistributed, so the table applies to all of them.
+
+## Before you publish
+
+- packdex warns about pairs that were matched by size only, or not yet looked
+  up. Those two files may differ.
+- The CurseForge loader ID for Minecraft 1.20.1 is unverified.
+- Exports have not yet been checked by launching them in the launchers. Test
+  yours.

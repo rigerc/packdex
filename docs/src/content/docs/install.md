@@ -1,52 +1,37 @@
 ---
 title: Installation
-description: Installation instructions for go-cli-template
+description: How to install packdex
 ---
 
+packdex has no published packages or releases yet. Build it from source with Go
+1.26.10 or newer.
 
-This template is currently setup to build and deploy to homebrew and AUR. 
+## From a clone
 
-Because that is what I use so that that is what I have capacity to test at the moment. 
-
-This package `go-cli-template` is built and actually deployed to homebrew and aur to demonstrate the usage of the deployment scripts. 
-
-## Homebrew
-```bash
-brew install imdevan/go-cli-template/go-cli-template
+```sh
+git clone https://github.com/rigerc/packdex
+cd packdex
+make build        # writes dist/packdex, with the version from Git
 ```
 
-## Arch (AUR)
-```bash
-yay -S go-cli-template
+Copy `dist/packdex` to a folder on your `PATH`. With
+[Just](https://just.systems/), `just build` writes `bin/packdex` and
+`sudo just install` copies it to `/usr/local/bin`.
+
+On Windows, without Make:
+
+```sh
+go build -o packdex.exe ./cmd/packdex
 ```
 
-## GitHub Release
+## Shell completion
 
-Download the latest binary for your platform from the [releases page](https://github.com/imdevan/go-cli-template/releases).
-
-```bash
-# Linux (amd64)
-curl -L https://github.com/imdevan/go-cli-template/releases/latest/download/go-cli-template-linux-amd64.tar.gz | tar -xz
-sudo mv go-cli-template-linux-amd64 /usr/local/bin/go-cli-template
+```sh
+packdex completion bash|zsh|fish|powershell
 ```
 
-```bash
-# macOS (Apple Silicon)
-curl -L https://github.com/imdevan/go-cli-template/releases/latest/download/go-cli-template-darwin-arm64.tar.gz | tar -xz
-sudo mv go-cli-template-darwin-arm64 /usr/local/bin/go-cli-template
-```
+Run `packdex completion <shell> --help` to see how to load it.
 
-```bash
-# macOS (Intel)
-curl -L https://github.com/imdevan/go-cli-template/releases/latest/download/go-cli-template-darwin-amd64.tar.gz | tar -xz
-sudo mv go-cli-template-darwin-amd64 /usr/local/bin/go-cli-template
-```
+## Git
 
-## Manual
-```bash
-gh repo clone imdevan/go-cli-template
-cd go-cli-template
-just build
-sudo just install
-```
-
+`install` from a Git URL and `diff` need `git` on your `PATH`.

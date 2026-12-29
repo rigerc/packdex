@@ -37,6 +37,31 @@ jobs:
           install-only: true
       - name: Verify all application checks
         run: make check
+      - name: Fuzz briefly
+        run: make fuzz FUZZTIME=20s
+
+  portability:
+    name: Vet and test on ${{ matrix.os }}
+    if: github.event_name != 'schedule'
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: Set up Go
+        uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7
+        with:
+          go-version-file: go.mod
+      - name: Vet
+        run: go vet ./...
+      - name: Test
+        run: go test ./...
 
   dependency_review:
     name: New dependency vulnerability review
@@ -102,19 +127,20 @@ jobs:
   ci_result:
     name: CI result
     if: always()
-    needs: [quality, dependency_review, vulnerability_report, workflow_security]
+    needs: [quality, portability, dependency_review, vulnerability_report, workflow_security]
     runs-on: ubuntu-latest
     steps:
       - name: Require successful applicable checks
         env:
           QUALITY: ${{ needs.quality.result }}
+          PORTABILITY: ${{ needs.portability.result }}
           DEPENDENCY: ${{ needs.dependency_review.result }}
           VULNERABILITY: ${{ needs.vulnerability_report.result }}
           WORKFLOWS: ${{ needs.workflow_security.result }}
         shell: bash
         run: |
           set -euo pipefail
-          for result in "$QUALITY" "$DEPENDENCY" "$VULNERABILITY" "$WORKFLOWS"; do
+          for result in "$QUALITY" "$PORTABILITY" "$DEPENDENCY" "$VULNERABILITY" "$WORKFLOWS"; do
             case "$result" in
               success|skipped) ;;
               *) echo "::error::Applicable CI job finished with $result"; exit 1 ;;

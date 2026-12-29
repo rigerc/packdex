@@ -3,6 +3,8 @@ title: greet
 description: Demonstrate validated runtime settings and structured logging
 ---
 
+> This page is about `go-cli-template`, the template demo in this repository. It is not part of packdex.
+
 Emit a greeting through the agentic starter's testable application boundary.
 
 ## Usage

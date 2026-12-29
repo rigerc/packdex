@@ -1,0 +1,50 @@
+# yaml-language-server: $schema=https://goreleaser.com/static/schema.json
+# Builds release archives only. Nothing here publishes: the release workflow
+# runs `goreleaser release --snapshot`, and publishing is disabled below.
+version: 2
+
+project_name: packdex
+
+before:
+  hooks:
+    - sh scripts/completions.sh
+
+builds:
+  - id: packdex
+    main: ./cmd/packdex
+    binary: packdex
+    env:
+      - CGO_ENABLED=0
+    flags:
+      - -trimpath
+    ldflags:
+      - -s -w -X main.version={{ .Version }}
+    mod_timestamp: '{{ .CommitTimestamp }}'
+    goos:
+      - linux
+      - darwin
+      - windows
+    goarch:
+      - amd64
+      - arm64
+
+archives:
+  - id: packdex
+    formats: [tar.gz]
+    format_overrides:
+      - goos: windows
+        formats: [zip]
+    name_template: '{{ .ProjectName }}_{{ .Version }}_{{ .Os }}_{{ .Arch }}'
+    files:
+      - LICENSE
+      - README.md
+      - completions/*
+
+checksum:
+  name_template: checksums.txt
+
+snapshot:
+  version_template: '{{ .Version }}-snapshot'
+
+release:
+  disable: true

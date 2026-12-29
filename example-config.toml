@@ -1,3 +1,5 @@
+# Settings of the go-cli-template demo. packdex has its own config.toml.
+
 # General
 editor = "nvim"
 
