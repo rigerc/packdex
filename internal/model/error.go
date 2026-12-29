@@ -7,33 +7,34 @@ type Code string
 
 // Error codes. internal/cli alone maps them to exit codes (SPEC section 8).
 const (
-	CodeInternal        Code = "internal"          // exit 1
-	CodeUsage           Code = "usage"             // exit 2
-	CodePackNotFound    Code = "pack_not_found"    // exit 3
-	CodeManifestInvalid Code = "manifest_invalid"  // exit 3
-	CodeLockInvalid     Code = "lock_invalid"      // exit 3
-	CodeLockStale       Code = "lock_stale"        // exit 3
-	CodeFormatTooNew    Code = "format_too_new"    // exit 3
-	CodeStateInvalid    Code = "state_invalid"     // exit 3
-	CodeImportInvalid   Code = "import_invalid"    // exit 3
-	CodeNoVersion       Code = "no_version"        // exit 4
-	CodeConflict        Code = "conflict"          // exit 4
-	CodeAmbiguous       Code = "ambiguous"         // exit 4
-	CodeNotFound        Code = "not_found"         // exit 4
-	CodeNetwork         Code = "network"           // exit 5
-	CodePlatform        Code = "platform"          // exit 5
-	CodeUnauthorized    Code = "unauthorized"      // exit 5
-	CodeRateLimited     Code = "rate_limited"      // exit 5
-	CodeKeyMissing      Code = "key_missing"       // exit 5
-	CodeManualDownload  Code = "manual_download"   // exit 5
-	CodeIntegrity       Code = "integrity"         // exit 6
-	CodeUnsafePath      Code = "unsafe_path"       // exit 6
-	CodeBundleBlocked   Code = "bundle_blocked"    // exit 7
-	CodeStrict          Code = "strict"            // exit 7
-	CodeUpdatesFound    Code = "updates_available" // exit 7
-	CodeEULA            Code = "eula_not_accepted" // exit 7
-	CodeServerFailed    Code = "server_failed"     // exit 8
-	CodeJavaMissing     Code = "java_missing"      // exit 1
+	CodeInternal          Code = "internal"           // exit 1
+	CodeUsage             Code = "usage"              // exit 2
+	CodePackNotFound      Code = "pack_not_found"     // exit 3
+	CodeManifestInvalid   Code = "manifest_invalid"   // exit 3
+	CodeLockInvalid       Code = "lock_invalid"       // exit 3
+	CodeLockStale         Code = "lock_stale"         // exit 3
+	CodeFormatTooNew      Code = "format_too_new"     // exit 3
+	CodeStateInvalid      Code = "state_invalid"      // exit 3
+	CodeImportInvalid     Code = "import_invalid"     // exit 3
+	CodeNoVersion         Code = "no_version"         // exit 4
+	CodeConflict          Code = "conflict"           // exit 4
+	CodeAmbiguous         Code = "ambiguous"          // exit 4
+	CodeNotFound          Code = "not_found"          // exit 4
+	CodeLoaderUnsatisfied Code = "loader_unsatisfied" // exit 4
+	CodeNetwork           Code = "network"            // exit 5
+	CodePlatform          Code = "platform"           // exit 5
+	CodeUnauthorized      Code = "unauthorized"       // exit 5
+	CodeRateLimited       Code = "rate_limited"       // exit 5
+	CodeKeyMissing        Code = "key_missing"        // exit 5
+	CodeManualDownload    Code = "manual_download"    // exit 5
+	CodeIntegrity         Code = "integrity"          // exit 6
+	CodeUnsafePath        Code = "unsafe_path"        // exit 6
+	CodeBundleBlocked     Code = "bundle_blocked"     // exit 7
+	CodeStrict            Code = "strict"             // exit 7
+	CodeUpdatesFound      Code = "updates_available"  // exit 7
+	CodeEULA              Code = "eula_not_accepted"  // exit 7
+	CodeServerFailed      Code = "server_failed"      // exit 8
+	CodeJavaMissing       Code = "java_missing"       // exit 1
 )
 
 // Error is the one structured error type shared by every package. Message and

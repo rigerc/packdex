@@ -1,0 +1,184 @@
+package loader
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"net/http"
+	"slices"
+	"strings"
+
+	"github.com/rigerc/packdex/internal/httpx"
+	"github.com/rigerc/packdex/internal/model"
+)
+
+// mavenURL is the NeoForge maven's JSON list of released versions. 1.20.1 is
+// under the forge artifact; every later line is under neoforge.
+const mavenURL = "https://maven.neoforged.net/api/maven/versions/releases/net/neoforged/"
+
+// Client reads version lists from the NeoForge maven.
+type Client struct {
+	http *httpx.Client
+	base string // "" is mavenURL
+}
+
+// New builds a Client. base overrides the maven URL in tests.
+func New(h *httpx.Client, base string) *Client {
+	return &Client{http: h, base: base}
+}
+
+func (c *Client) url(artifact string) string {
+	base := c.base
+	if base == "" {
+		base = mavenURL
+	}
+	return base + artifact
+}
+
+// Latest returns the newest release of the Minecraft version's NeoForge
+// line. When the line has releases only as betas, the error names them.
+func (c *Client) Latest(ctx context.Context, minecraft string) (string, error) {
+	line, err := model.LoaderLine(minecraft)
+	if err != nil {
+		return "", err
+	}
+	artifact, prefix := listingFor(minecraft)
+	req := httpx.Request{Method: http.MethodGet, URL: c.url(artifact)}
+	list, err := httpx.DoJSON[struct {
+		Versions []string `json:"versions"`
+	}](ctx, c.http, req)
+	if err != nil {
+		return "", lookupError(err, "cannot read the NeoForge version list")
+	}
+
+	releases, betas := []version{}, []version{}
+	for _, entry := range list.Versions {
+		v, ok := parseVersion(strings.TrimPrefix(entry, prefix))
+		if !ok || !sameLine(v, line) {
+			continue
+		}
+		if v.prerelease {
+			betas = append(betas, v)
+		} else {
+			releases = append(releases, v)
+		}
+	}
+	if len(releases) == 0 {
+		e := &model.Error{
+			Code:    model.CodeNoVersion,
+			Message: fmt.Sprintf("the NeoForge %s line has no release for Minecraft %s", line, minecraft),
+			Hint:    "Pin a version with --loader-version",
+			Entries: nil, Err: nil,
+		}
+		if len(betas) > 0 {
+			slices.SortFunc(betas, compareVersion)
+			names := make([]string, 0, len(betas))
+			for i := len(betas) - 1; i >= 0 && len(names) < 5; i-- {
+				names = append(names, betas[i].text)
+			}
+			e.Message += "; the newest betas are " + strings.Join(names, ", ")
+		}
+		return "", e
+	}
+	slices.SortFunc(releases, compareVersion)
+	return releases[len(releases)-1].text, nil
+}
+
+func lookupError(err error, what string) error {
+	var coded *model.Error
+	if errors.As(err, &coded) {
+		return &model.Error{Code: coded.Code, Message: what, Hint: "Try again later", Entries: nil, Err: err}
+	}
+	return &model.Error{Code: model.CodePlatform, Message: what + " failed", Hint: "Try again later", Entries: nil, Err: err}
+}
+
+// version is a NeoForge version split into its numeric components, with any
+// "-beta" or "+..." suffix kept as text.
+type version struct {
+	components []int
+	prerelease bool
+	text       string
+}
+
+// parseVersion accepts what NeoForge publishes, such as 21.1.269,
+// 20.4.80-beta or 26.1.0.0-alpha.2+snapshot-3, and rejects anything else.
+func parseVersion(text string) (version, bool) {
+	v := version{text: text}
+	base := text
+	if cut := strings.IndexAny(base, "-+"); cut >= 0 {
+		base, v.prerelease = base[:cut], true
+	}
+	components, ok := parseComponents(base)
+	if !ok {
+		return version{}, false
+	}
+	v.components = components
+	return v, true
+}
+
+// parseComponents reads a version's numeric components, one to four of them,
+// before any suffix.
+func parseComponents(base string) ([]int, bool) {
+	parts := strings.Split(base, ".")
+	if len(parts) < 1 || len(parts) > 4 {
+		return nil, false
+	}
+	out := make([]int, len(parts))
+	for i, part := range parts {
+		n, err := parseUint(part)
+		if err != nil {
+			return nil, false
+		}
+		out[i] = n
+	}
+	return out, true
+}
+
+func parseUint(s string) (int, error) {
+	if s == "" {
+		return 0, errors.New("empty")
+	}
+	n := 0
+	for i := 0; i < len(s); i++ {
+		if s[i] < '0' || s[i] > '9' {
+			return 0, errors.New("not a number")
+		}
+		n = n*10 + int(s[i]-'0')
+		if n > (1 << 30) {
+			return 0, errors.New("too large")
+		}
+	}
+	return n, nil
+}
+
+// sameLine reports whether the version's first two components are line.
+func sameLine(v version, line string) bool {
+	parts := strings.Split(line, ".")
+	if len(parts) != 2 || len(v.components) < 2 {
+		return false
+	}
+	for i, part := range parts {
+		n, err := parseUint(part)
+		if err != nil || v.components[i] != n {
+			return false
+		}
+	}
+	return true
+}
+
+// compareVersion orders versions by their numeric components, smaller first.
+func compareVersion(a, b version) int {
+	for i := range max(len(a.components), len(b.components)) {
+		x, y := 0, 0
+		if i < len(a.components) {
+			x = a.components[i]
+		}
+		if i < len(b.components) {
+			y = b.components[i]
+		}
+		if x != y {
+			return x - y
+		}
+	}
+	return 0
+}

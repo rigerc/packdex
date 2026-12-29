@@ -128,7 +128,8 @@ type world struct {
 	ids      []catalog.Identity
 	partial  bool // candidate lists are incomplete
 	catErr   error
-	modIDs   map[string][]string // by project ID
+	modIDs   map[string][]string            // by project ID
+	requires map[string]map[string][]string // by project ID
 	fetchErr error
 	mu       sync.Mutex
 	fetched  []string
@@ -139,7 +140,7 @@ func newWorld(t *testing.T) *world {
 	mk := func(s model.Source) *fake {
 		return &fake{source: s, mu: sync.Mutex{}, projects: map[string]platform.Project{}, releases: map[string][]platform.Release{}, err: nil, hashErr: nil, calls: 0}
 	}
-	return &world{t: t, mr: mk(mr), cf: mk(cf), ids: nil, partial: false, catErr: nil, modIDs: map[string][]string{}, fetchErr: nil, mu: sync.Mutex{}, fetched: nil}
+	return &world{t: t, mr: mk(mr), cf: mk(cf), ids: nil, partial: false, catErr: nil, modIDs: map[string][]string{}, requires: map[string]map[string][]string{}, fetchErr: nil, mu: sync.Mutex{}, fetched: nil}
 }
 
 func (w *world) on(s model.Source) *fake {
@@ -235,9 +236,10 @@ func (w *world) fetch(_ context.Context, _ string, f model.FileRef) (Download, e
 		return Download{}, w.fetchErr
 	}
 	return Download{
-		Hashes: model.Hashes{SHA1: "sha1-" + f.Filename, SHA512: "sha512-" + f.Filename, Fingerprint: crc32.ChecksumIEEE([]byte(f.Filename))},
-		Size:   42,
-		ModIDs: w.modIDs[f.ProjectID],
+		Hashes:   model.Hashes{SHA1: "sha1-" + f.Filename, SHA512: "sha512-" + f.Filename, Fingerprint: crc32.ChecksumIEEE([]byte(f.Filename))},
+		Size:     42,
+		ModIDs:   w.modIDs[f.ProjectID],
+		Requires: w.requires[f.ProjectID],
 	}, nil
 }
 

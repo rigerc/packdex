@@ -30,6 +30,10 @@ type Entry struct {
 	License      string
 	Pairing      model.Pairing
 	Files        map[model.Source]model.FileRef
+	// Requirements holds the version ranges the jar's required dependencies
+	// declare, keyed by mod ID: only minecraft, neoforge and forge, which the
+	// loader check reads. Absent when the jar declares nothing checkable.
+	Requirements map[string][]string
 }
 
 // File returns the record that is installed.

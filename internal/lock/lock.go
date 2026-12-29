@@ -81,7 +81,7 @@ func decodeEntry(key string, raw entryJSON) (Entry, error) {
 		Type: model.Type(raw.Type), Name: raw.Name, Version: raw.Version,
 		Side: model.Side(raw.Side), Source: model.Source(raw.Source), Request: nil,
 		Dependencies: raw.Dependencies, ModDexID: 0, ModIDs: raw.ModIDs, License: "",
-		Pairing: model.Pairing(raw.Pairing), Files: map[model.Source]model.FileRef{},
+		Pairing: model.Pairing(raw.Pairing), Requirements: raw.Requirements, Files: map[model.Source]model.FileRef{},
 	}
 	if raw.Dependencies == nil {
 		return e, invalid(key+": dependencies is required", key)
@@ -229,7 +229,8 @@ func encodeEntry(key string, e Entry) (entryJSON, error) {
 		Dependencies: sortedSet(e.Dependencies), Files: filesJSON{CurseForge: nil, GitHub: nil, Local: nil, Modrinth: nil, URL: nil},
 		License: optional(e.License), ModIDs: sortedSet(e.ModIDs), ModDexID: nil,
 		Name: e.Name, Pairing: string(e.Pairing), Request: nil,
-		Side: string(e.Side), Source: string(e.Source), Type: string(e.Type), Version: e.Version,
+		Requirements: e.Requirements,
+		Side:         string(e.Side), Source: string(e.Source), Type: string(e.Type), Version: e.Version,
 	}
 	if e.ModDexID != 0 {
 		out.ModDexID = &e.ModDexID

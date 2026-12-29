@@ -30,18 +30,19 @@ type loaderJSON struct {
 }
 
 type entryJSON struct {
-	Dependencies []string     `json:"dependencies"`
-	Files        filesJSON    `json:"files"`
-	License      *string      `json:"license,omitempty"`
-	ModIDs       []string     `json:"mod_ids,omitempty"`
-	ModDexID     *int64       `json:"moddex_id,omitempty"`
-	Name         string       `json:"name"`
-	Pairing      string       `json:"pairing"`
-	Request      *requestJSON `json:"request,omitempty"`
-	Side         string       `json:"side"`
-	Source       string       `json:"source"`
-	Type         string       `json:"type"`
-	Version      string       `json:"version"`
+	Dependencies []string            `json:"dependencies"`
+	Files        filesJSON           `json:"files"`
+	License      *string             `json:"license,omitempty"`
+	ModIDs       []string            `json:"mod_ids,omitempty"`
+	ModDexID     *int64              `json:"moddex_id,omitempty"`
+	Name         string              `json:"name"`
+	Pairing      string              `json:"pairing"`
+	Request      *requestJSON        `json:"request,omitempty"`
+	Requirements map[string][]string `json:"requirements,omitempty"`
+	Side         string              `json:"side"`
+	Source       string              `json:"source"`
+	Type         string              `json:"type"`
+	Version      string              `json:"version"`
 }
 
 type requestJSON struct {

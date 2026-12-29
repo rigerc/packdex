@@ -95,7 +95,7 @@ func TestExitCodes(t *testing.T) {
 		1: {model.CodeInternal},
 		2: {model.CodeUsage},
 		3: {model.CodePackNotFound, model.CodeManifestInvalid, model.CodeLockInvalid, model.CodeLockStale, model.CodeStateInvalid, model.CodeFormatTooNew, model.CodeImportInvalid},
-		4: {model.CodeNoVersion, model.CodeConflict, model.CodeAmbiguous, model.CodeNotFound},
+		4: {model.CodeNoVersion, model.CodeConflict, model.CodeAmbiguous, model.CodeNotFound, model.CodeLoaderUnsatisfied},
 		5: {model.CodeNetwork, model.CodePlatform, model.CodeUnauthorized, model.CodeRateLimited, model.CodeKeyMissing, model.CodeManualDownload},
 		6: {model.CodeIntegrity, model.CodeUnsafePath},
 		7: {model.CodeBundleBlocked, model.CodeStrict, model.CodeUpdatesFound, model.CodeEULA},

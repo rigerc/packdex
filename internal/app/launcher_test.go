@@ -302,7 +302,7 @@ func TestPlayVersionMismatch(t *testing.T) {
 	})
 	t.Run("frozen stale lock stops before changing the instance", func(t *testing.T) {
 		s := newLauncherSetup(t, &install.Launcher{Name: "prism", Instance: "inst", Managed: true})
-		old := &lock.Lock{Minecraft: "1.20.1", Loader: model.Loader{Name: model.LoaderNeoForge, Version: "21.1.1"}, Entries: map[string]lock.Entry{}}
+		old := &lock.Lock{Minecraft: "1.20.1", Loader: model.Loader{Name: model.LoaderNeoForge, Version: "47.1.106"}, Entries: map[string]lock.Entry{}}
 		data, err := lock.Encode(old)
 		if err != nil {
 			t.Fatal(err)
@@ -310,7 +310,7 @@ func TestPlayVersionMismatch(t *testing.T) {
 		if err := os.WriteFile(filepath.Join(s.pack, lock.Filename), data, 0o600); err != nil {
 			t.Fatal(err)
 		}
-		s.fake.instances[0].Minecraft, s.fake.instances[0].LoaderVersion = "1.20.1", "21.1.1"
+		s.fake.instances[0].Minecraft, s.fake.instances[0].LoaderVersion = "1.20.1", "47.1.106"
 		_, _, err = s.d.Play(context.Background(), PlayRequest{WorkDir: s.pack, Frozen: true})
 		wantCode(t, err, model.CodeLockStale)
 		if slices.Contains(s.fake.calls, "set") || slices.Contains(s.fake.calls, "start") {
@@ -319,7 +319,7 @@ func TestPlayVersionMismatch(t *testing.T) {
 	})
 	t.Run("stale lock uses the manifest versions", func(t *testing.T) {
 		s := newLauncherSetup(t, &install.Launcher{Name: "prism", Instance: "inst", Managed: true})
-		old := &lock.Lock{Minecraft: "1.20.1", Loader: model.Loader{Name: model.LoaderNeoForge, Version: "21.1.1"}, Entries: map[string]lock.Entry{}}
+		old := &lock.Lock{Minecraft: "1.20.1", Loader: model.Loader{Name: model.LoaderNeoForge, Version: "47.1.106"}, Entries: map[string]lock.Entry{}}
 		data, err := lock.Encode(old)
 		if err != nil {
 			t.Fatal(err)
@@ -327,7 +327,7 @@ func TestPlayVersionMismatch(t *testing.T) {
 		if err := os.WriteFile(filepath.Join(s.pack, lock.Filename), data, 0o600); err != nil {
 			t.Fatal(err)
 		}
-		s.fake.instances[0].Minecraft, s.fake.instances[0].LoaderVersion = "1.20.1", "21.1.1"
+		s.fake.instances[0].Minecraft, s.fake.instances[0].LoaderVersion = "1.20.1", "47.1.106"
 		res, _, err := s.d.Play(context.Background(), PlayRequest{WorkDir: s.pack})
 		if err != nil {
 			t.Fatal(err)

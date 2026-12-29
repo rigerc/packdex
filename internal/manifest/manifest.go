@@ -139,6 +139,9 @@ func (c checker) manifest(raw rawManifest) (*Manifest, error) {
 	if raw.Loader.Version == "" {
 		return nil, c.fail([]string{"loader", "version"}, "is required")
 	}
+	if err := loader.CheckLine(raw.Loader.Name, raw.Minecraft, raw.Loader.Version); err != nil {
+		return nil, c.fail([]string{"loader", "version"}, err.Error())
+	}
 	targets, err := c.platforms(raw.Targets, "targets")
 	if err != nil {
 		return nil, err

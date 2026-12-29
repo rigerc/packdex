@@ -262,3 +262,76 @@ func CheckMinecraft(version string) error {
 	}
 	return bad
 }
+
+// LoaderLine returns the first two components that a NeoForge version for the
+// Minecraft version starts with: "47.1" for 1.20.1, whose NeoForge descends
+// from Forge, otherwise the Minecraft version's own last two parts ("21.1"
+// for 1.21.1, "26.1" for 26.1). Loader versions after 1.21.8 carry a third
+// and fourth component, which this does not name.
+func LoaderLine(minecraft string) (string, error) {
+	if err := CheckMinecraft(minecraft); err != nil {
+		return "", err
+	}
+	parts := strings.Split(minecraft, ".")
+	var n [3]int
+	for i, part := range parts {
+		v, err := strconv.ParseUint(part, 10, 16)
+		if err != nil {
+			return "", badMinecraft(minecraft)
+		}
+		n[i] = int(v)
+	}
+	switch {
+	case n[0] == 1 && n[1] == 20 && n[2] == 1:
+		return "47.1", nil
+	case n[0] == 1 && n[1] == 20:
+		return "20." + strconv.Itoa(n[2]), nil
+	case n[0] == 1:
+		return strconv.Itoa(n[1]) + "." + strconv.Itoa(n[2]), nil
+	default:
+		return strconv.Itoa(n[0]) + "." + strconv.Itoa(n[1]), nil
+	}
+}
+
+func badMinecraft(version string) *Error {
+	return &Error{
+		Code: CodeManifestInvalid, Message: fmt.Sprintf("unsupported Minecraft version %q", version),
+		Hint: "Use an exact release, 1.20.1 or later, such as 1.21.1 or 26.1", Entries: nil, Err: nil,
+	}
+}
+
+// CheckLoaderVersion accepts a NeoForge version of the Minecraft version's
+// line, as LoaderLine names it. A "-beta" or "+..." suffix is allowed; the
+// components before it must all be numbers.
+func CheckLoaderVersion(minecraft, loader string) error {
+	line, err := LoaderLine(minecraft)
+	if err != nil {
+		return err
+	}
+	base := loader
+	if cut := strings.IndexAny(base, "-+"); cut >= 0 {
+		base = base[:cut]
+	}
+	components := strings.Split(base, ".")
+	if len(components) < 3 || len(components) > 4 {
+		return badLoader(minecraft, loader, line)
+	}
+	for _, component := range components {
+		if _, err := strconv.ParseUint(component, 10, 32); err != nil {
+			return badLoader(minecraft, loader, line)
+		}
+	}
+	if !strings.HasPrefix(base, line+".") {
+		return badLoader(minecraft, loader, line)
+	}
+	return nil
+}
+
+func badLoader(minecraft, loader, line string) error {
+	return &Error{
+		Code:    CodeManifestInvalid,
+		Message: fmt.Sprintf("NeoForge %q is not a version for Minecraft %q, which needs the %s line", loader, minecraft, line),
+		Hint:    "Use a NeoForge version of the " + line + " line, such as " + line + ".1",
+		Entries: nil, Err: nil,
+	}
+}

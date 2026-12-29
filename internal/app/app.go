@@ -16,6 +16,7 @@ import (
 	"github.com/rigerc/packdex/internal/fetch"
 	"github.com/rigerc/packdex/internal/httpx"
 	"github.com/rigerc/packdex/internal/launcher"
+	"github.com/rigerc/packdex/internal/loader"
 	"github.com/rigerc/packdex/internal/model"
 	"github.com/rigerc/packdex/internal/platform"
 	"github.com/rigerc/packdex/internal/platform/curseforge"
@@ -30,6 +31,7 @@ type Endpoints struct {
 	Modrinth   string
 	CurseForge string
 	GitHub     string
+	NeoForge   string
 	// Transport replaces the HTTP transport of every client; nil is the default.
 	Transport http.RoundTripper
 }
@@ -46,7 +48,10 @@ type Deps struct {
 	CurseForge *curseforge.Client
 	GitHub     *github.Client
 	Catalog    *catalog.Auto
-	Now        func() time.Time
+	// Loader reads NeoForge version lists from the maven; nil uses the
+	// built-in table only.
+	Loader *loader.Client
+	Now    func() time.Time
 
 	files    *httpx.Client
 	cacheDir string
@@ -89,7 +94,8 @@ func NewDeps(version string, cfg userconfig.Config, configPath string, ep Endpoi
 
 	return &Deps{
 		Version: version, Config: cfg, ConfigPath: configPath, Platforms: platforms, CurseForge: cf,
-		GitHub: github.New(client("github", 0), ep.GitHub, cfg.Credentials.GitHubToken), Catalog: auto, Now: time.Now,
+		GitHub: github.New(client("github", 0), ep.GitHub, cfg.Credentials.GitHubToken), Catalog: auto,
+		Loader: loader.New(client("", 0), ep.NeoForge), Now: time.Now,
 		files: client("", 0), cacheDir: cache,
 	}, nil
 }

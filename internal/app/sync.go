@@ -42,7 +42,13 @@ func (d *Deps) Sync(ctx context.Context, p *Pack, keys []string, force bool) ([]
 				broken[key] = model.Warning{Code: model.CodeIntegrity, Message: key + ": cannot read the mod metadata in " + f.Filename + ": " + err.Error(), Entries: []string{key}}
 				mu.Unlock()
 			}
-			return resolve.Download{Hashes: got.Hashes, Size: got.Size, ModIDs: own}, nil
+			requires, err := jar.Requirements(got.Path)
+			if err != nil {
+				mu.Lock()
+				broken[key] = model.Warning{Code: model.CodeIntegrity, Message: key + ": cannot read the mod metadata in " + f.Filename + ": " + err.Error(), Entries: []string{key}}
+				mu.Unlock()
+			}
+			return resolve.Download{Hashes: got.Hashes, Size: got.Size, ModIDs: own, Requires: requires}, nil
 		},
 	}
 	// A nil pointer in an interface would not compare equal to nil.

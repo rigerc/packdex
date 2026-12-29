@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -12,6 +13,7 @@ import (
 	"sync"
 
 	"github.com/rigerc/packdex/internal/install"
+	"github.com/rigerc/packdex/internal/loader"
 	"github.com/rigerc/packdex/internal/lock"
 	"github.com/rigerc/packdex/internal/manifest"
 	"github.com/rigerc/packdex/internal/model"
@@ -188,6 +190,11 @@ func (d *Deps) install(ctx context.Context, q InstallRequest, hold installHold) 
 		return res, warnings, err
 	}
 	warnings = append(warnings, loaderWarning(target.Dir, want.Minecraft, want.Loader.Version)...)
+	// A pack the user works in was just re-resolved, which checks the
+	// requirements; only a pack installed exactly as locked needs this.
+	if !src.local {
+		warnings = append(warnings, requirementWarnings(p.Lock)...)
+	}
 	if src.local && q.To != "" && !q.DryRun && !hold.forget {
 		if err := install.WriteLocal(packDir, local.Set(res.Side, target.Dir)); err != nil {
 			return res, warnings, err
@@ -289,6 +296,36 @@ func installedSide(q InstallRequest, src packSource) model.Side {
 		}
 	}
 	return model.SideClient
+}
+
+// requirementWarnings reports the locked jars whose stored requirements the
+// pack itself does not satisfy. Resolution rejects those, so this fires only
+// when a lock was made with --force or by an older packdex, and for packs
+// installed exactly as locked, which are never re-resolved.
+func requirementWarnings(l *lock.Lock) []model.Warning {
+	var out []model.Warning
+	for _, key := range slices.Sorted(maps.Keys(l.Entries)) {
+		e := l.Entries[key]
+		if e.Type != model.TypeMod || len(e.Requirements) == 0 {
+			continue
+		}
+		for _, id := range slices.Sorted(maps.Keys(e.Requirements)) {
+			want := l.Loader.Version
+			if id == "minecraft" {
+				want = l.Minecraft
+			}
+			bad := loader.Unsatisfied(want, e.Requirements[id])
+			if len(bad) == 0 {
+				continue
+			}
+			out = append(out, model.Warning{
+				Code:    model.CodeLoaderUnsatisfied,
+				Message: fmt.Sprintf("%s needs %s %s, but the pack has %s", key, id, strings.Join(bad, " or "), want),
+				Entries: []string{key},
+			})
+		}
+	}
+	return out
 }
 
 // loaderWarning compares the NeoForge a server or launcher folder has with the

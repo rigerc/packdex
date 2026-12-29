@@ -286,6 +286,7 @@ func soft(ctx context.Context, err error) bool {
 func cloneEntry(e lock.Entry) lock.Entry {
 	e.Dependencies = slices.Clone(e.Dependencies)
 	e.ModIDs = slices.Clone(e.ModIDs)
+	e.Requirements = maps.Clone(e.Requirements)
 	e.Files = maps.Clone(e.Files)
 	if e.Files == nil {
 		e.Files = map[model.Source]model.FileRef{}

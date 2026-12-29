@@ -53,6 +53,9 @@ func InstallLoader(ctx context.Context, q LoaderQuery) (Loader, error) {
 	if !l.ValidVersion(q.Version) {
 		return none, badVersion()
 	}
+	if err := loader.CheckLine(q.Loader, q.Minecraft, q.Version); err != nil {
+		return none, err
+	}
 	serverInstall, ok := l.(loader.ServerInstaller)
 	if !ok {
 		return none, &model.Error{

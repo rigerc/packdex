@@ -190,6 +190,7 @@ func TestInstallLoaderFailures(t *testing.T) {
 		{"path in version", nil, func(q *LoaderQuery, _ *javaTestSource) { q.Version = "../x" }, model.CodeManifestInvalid, ""},
 		{"dots in version", nil, func(q *LoaderQuery, _ *javaTestSource) { q.Version = "21.1..2" }, model.CodeManifestInvalid, ""},
 		{"query in version", nil, func(q *LoaderQuery, _ *javaTestSource) { q.Version = "21.1.1?x=1" }, model.CodeManifestInvalid, ""},
+		{"other line", nil, func(q *LoaderQuery, _ *javaTestSource) { q.Version = "20.6.88" }, model.CodeManifestInvalid, "21.1 line"},
 		{"path in minecraft", nil, func(q *LoaderQuery, _ *javaTestSource) { q.Minecraft = "../x" }, model.CodeManifestInvalid, ""},
 		{"no folder", nil, func(q *LoaderQuery, _ *javaTestSource) { q.Dir = "" }, model.CodeInternal, ""},
 	} {

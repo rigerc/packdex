@@ -80,7 +80,13 @@ func mod(filename string, deps ...string) Entry {
 }
 
 func pack(entries map[string]Entry) *Lock {
-	return &Lock{Minecraft: "1.21.1", Loader: model.Loader{Name: "neoforge", Version: "1"}, Entries: entries}
+	return &Lock{Minecraft: "1.21.1", Loader: model.Loader{Name: "neoforge", Version: "21.1.200"}, Entries: entries}
+}
+
+func requiring(id, rng string) Entry {
+	e := mod("a.jar")
+	e.Requirements = map[string][]string{id: {rng}}
+	return e
 }
 
 func dependency(e Entry) Entry {
@@ -120,6 +126,9 @@ func TestValidate(t *testing.T) {
 		{"split detected sides", map[string]Entry{"a": modIDs(mod("a.jar"), model.SideClient, "x"), "b": modIDs(mod("a.jar"), model.SideServer, "x")}, nil, ""},
 		{"curseforge needs sha512", map[string]Entry{"c": curse}, nil, "sha512"},
 		{"record source", map[string]Entry{"a": wrongSource}, nil, "record says"},
+		{"requirements are fine", map[string]Entry{"a": requiring("neoforge", "[21.1.65,)")}, nil, ""},
+		{"unknown requirement", map[string]Entry{"a": requiring("sodium", "[1,)")}, nil, "mod id"},
+		{"empty requirement", map[string]Entry{"a": requiring("neoforge", "")}, nil, "non-empty range"},
 	}
 	for _, tt := range tests {
 		err := Validate(pack(tt.entries), tt.m)
@@ -155,6 +164,31 @@ func TestEncode(t *testing.T) {
 	bad.Files = map[model.Source]model.FileRef{model.CurseForge: {ProjectID: "x", FileID: "1"}}
 	if _, err := Encode(pack(map[string]Entry{"a": bad})); model.CodeOf(err) != model.CodeLockInvalid {
 		t.Errorf("non-integer id: %v", err)
+	}
+}
+
+func TestRequirementsRoundTrip(t *testing.T) {
+	e := requiring("neoforge", "[21.1.65,)")
+	e.Requirements["minecraft"] = []string{"[1.21,1.22)", "[1.20,)"}
+	data, err := Encode(pack(map[string]Entry{"a": e}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(data), `"requirements"`) {
+		t.Fatalf("requirements not written:\n%s", data)
+	}
+	l, err := Parse(data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := l.Entries["a"].Requirements
+	if !reflect.DeepEqual(got, e.Requirements) {
+		t.Fatalf("round trip = %+v, want %+v", got, e.Requirements)
+	}
+	// Absent requirements stay absent.
+	plain, err := Encode(pack(map[string]Entry{"a": mod("a.jar")}))
+	if err != nil || strings.Contains(string(plain), "requirements") {
+		t.Fatalf("plain: %v %s", err, plain)
 	}
 }
 

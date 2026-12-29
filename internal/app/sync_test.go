@@ -1,6 +1,8 @@
 package app
 
 import (
+	"archive/zip"
+	"bytes"
 	"context"
 	"errors"
 	"os"
@@ -46,6 +48,88 @@ func TestSyncWarnsOnBrokenMetadata(t *testing.T) {
 		}
 	}
 	t.Fatalf("no metadata warning in %v", warnings)
+}
+
+// requirementJar is a jar whose metadata declares a required version range
+// for the loader.
+func requirementJar(t *testing.T, modID, rng string) []byte {
+	t.Helper()
+	var buf bytes.Buffer
+	w := zip.NewWriter(&buf)
+	out, err := w.Create("META-INF/neoforge.mods.toml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	body := "[[mods]]\nmodId = \"" + modID + "\"\n[[dependencies." + modID + "]]\nmodId = \"neoforge\"\ntype = \"required\"\nversionRange = \"" + rng + "\"\n"
+	if _, err := out.Write([]byte(body)); err != nil {
+		t.Fatal(err)
+	}
+	if err := w.Close(); err != nil {
+		t.Fatal(err)
+	}
+	return buf.Bytes()
+}
+
+func TestSyncChecksRequirements(t *testing.T) {
+	// The pack's loader is 21.1.200.
+	w := standard(t)
+	w.release(model.Modrinth, mrJEI, "1.0", requirementJar(t, "jeix", "[99,)"))
+
+	// A demanding jar is refused and the pack stays as it was.
+	w.write("packdex.toml", []byte(header+"jei = {}\n"))
+	p, err := OpenPack(w.dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	before := w.both()
+	if _, err := w.d.Sync(context.Background(), p, nil, false); model.CodeOf(err) != model.CodeLoaderUnsatisfied {
+		t.Fatalf("err = %v", err)
+	}
+	if w.both() != before {
+		t.Fatal("a refused sync changed the pack")
+	}
+
+	// With force the range is stored and accepted; nothing re-flags it while
+	// the pack stays as it is.
+	if _, err = w.d.Sync(context.Background(), p, nil, true); err != nil {
+		t.Fatal(err)
+	}
+	if got := p.Lock.Entries["jei"].Requirements; len(got["neoforge"]) != 1 || got["neoforge"][0] != "[99,)" {
+		t.Fatalf("requirements = %+v", got)
+	}
+	if err := p.Save(); err != nil {
+		t.Fatal(err)
+	}
+	if p, err = OpenPack(w.dir); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := w.d.Sync(context.Background(), p, nil, false); err != nil {
+		t.Fatalf("an accepted entry was re-flagged: %v", err)
+	}
+
+	// A loader version bump re-checks the stored range without a download.
+	w.write("packdex.toml", []byte(strings.Replace(header+"jei = {}\n", "21.1.200", "21.1.201", 1)))
+	if p, err = OpenPack(w.dir); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := w.d.Sync(context.Background(), p, nil, false); model.CodeOf(err) != model.CodeLoaderUnsatisfied {
+		t.Fatalf("re-check err = %v", err)
+	}
+
+	// A range the pack satisfies is fine and stored.
+	w = standard(t)
+	w.release(model.Modrinth, mrJEI, "1.0", requirementJar(t, "jeix", "[21.1,)"))
+	w.write("packdex.toml", []byte(header+"jei = {}\n"))
+	p, err = OpenPack(w.dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := w.d.Sync(context.Background(), p, nil, false); err != nil {
+		t.Fatal(err)
+	}
+	if got := p.Lock.Entries["jei"].Requirements; len(got["neoforge"]) != 1 || got["neoforge"][0] != "[21.1,)" {
+		t.Fatalf("requirements = %+v", got)
+	}
 }
 
 func TestSave(t *testing.T) {

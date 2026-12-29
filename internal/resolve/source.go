@@ -22,6 +22,28 @@ type Download struct {
 	Hashes model.Hashes // complete
 	Size   int64
 	ModIDs []string // the jar's own mod IDs, not those of nested jars
+	// Requires holds the version ranges of the jar's required dependencies,
+	// keyed by mod ID, as the loader metadata declares them.
+	Requires map[string][]string
+}
+
+// checkable are the dependency mod IDs whose version ranges a pack can check.
+var checkable = []string{"minecraft", model.LoaderNeoForge, "forge"}
+
+// lockRequirements keeps only what the pack check can use.
+func lockRequirements(requires map[string][]string) map[string][]string {
+	var out map[string][]string
+	for _, id := range checkable {
+		ranges := requires[id]
+		if len(ranges) == 0 {
+			continue
+		}
+		if out == nil {
+			out = map[string][]string{}
+		}
+		out[id] = slices.Clone(ranges)
+	}
+	return out
 }
 
 // GitHubPicker chooses the release asset for a github entry.
@@ -248,6 +270,7 @@ func (r *Resolver) fromPlatform(ctx context.Context, p pack, j job, c candidate)
 	e.Files[e.Source] = got
 	if needsIDs {
 		e.ModIDs = sortedIDs(d.ModIDs)
+		e.Requirements = lockRequirements(d.Requires)
 	}
 	return out, nil
 }
@@ -315,6 +338,7 @@ func (r *Resolver) fromGitHub(ctx context.Context, j job) (resolved, error) {
 	e := newEntry(j.typ, name, cmp.Or(rel.Version, file.Tag), file)
 	if j.typ == model.TypeMod {
 		e.ModIDs = sortedIDs(d.ModIDs)
+		e.Requirements = lockRequirements(d.Requires)
 	}
 	return resolved{entry: e, deps: nil, published: rel.Published, slug: "", hint: ""}, nil
 }
@@ -360,6 +384,7 @@ func (r *Resolver) fromFile(ctx context.Context, j job) (resolved, error) {
 	e := newEntry(j.typ, stem, stem, file)
 	if j.typ == model.TypeMod {
 		e.ModIDs = sortedIDs(d.ModIDs)
+		e.Requirements = lockRequirements(d.Requires)
 	}
 	return resolved{entry: e, deps: nil, published: time.Time{}, slug: "", hint: ""}, nil
 }

@@ -1,0 +1,111 @@
+package jar
+
+import (
+	"testing"
+)
+
+func TestRequirements(t *testing.T) {
+	neoforge := `modLoader="javafml"
+[[mods]]
+modId="main"
+[[dependencies.main]]
+modId="neoforge"
+type="required"
+versionRange="[21.1.65,)"
+[[dependencies.main]]
+modId="optionalFriend"
+type="optional"
+versionRange="[1,)"
+[[dependencies.main]]
+modId="built"
+type="embedded"
+versionRange="[1,)"
+`
+	forge := `[[mods]]
+modId="old"
+[[dependencies]]
+modId="forge"
+mandatory=true
+versionRange="[47,)"
+[[dependencies]]
+modId="friend"
+mandatory=false
+versionRange="[1,)"
+`
+	placeholder := `[[dependencies.main]]
+modId="neoforge"
+versionRange="[${neo_version},)"
+`
+	noRange := `[[dependencies.main]]
+modId="neoforge"
+type="required"
+`
+	tests := []struct {
+		name  string
+		files map[string]string
+		want  map[string][]string
+	}{
+		{name: "neoforge form", files: map[string]string{neoForgeToml: neoforge}, want: map[string][]string{"neoforge": {"[21.1.65,)"}}},
+		{name: "forge form", files: map[string]string{forgeToml: forge}, want: map[string][]string{"forge": {"[47,)"}}},
+		{name: "placeholder is dropped", files: map[string]string{neoForgeToml: placeholder}, want: map[string][]string{}},
+		{name: "no range is nothing", files: map[string]string{neoForgeToml: noRange}, want: map[string][]string{}},
+		{name: "no metadata", files: map[string]string{"a.class": "x"}, want: map[string][]string{}},
+		{
+			name: "several owners may demand differently",
+			files: map[string]string{neoForgeToml: `[[dependencies.one]]
+modId="neoforge"
+versionRange="[21.1,)"
+[[dependencies.two]]
+modId="neoforge"
+versionRange="[21.1.65,)"
+`},
+			want: map[string][]string{"neoforge": {"[21.1,)", "[21.1.65,)"}},
+		},
+	}
+	for _, tt := range tests {
+		path := writeJar(t, zipOf(t, tt.files))
+		got, err := Requirements(path)
+		if err != nil {
+			t.Errorf("%s: %v", tt.name, err)
+			continue
+		}
+		if len(got) != len(tt.want) {
+			t.Errorf("%s: got %v, want %v", tt.name, got, tt.want)
+			continue
+		}
+		for id, want := range tt.want {
+			if len(got[id]) != len(want) {
+				t.Errorf("%s: %s = %v, want %v", tt.name, id, got[id], want)
+			}
+			for i := range want {
+				if got[id][i] != want[i] {
+					t.Errorf("%s: %s = %v, want %v", tt.name, id, got[id], want)
+				}
+			}
+		}
+	}
+}
+
+func TestRequirementsBroken(t *testing.T) {
+	path := writeJar(t, "not a jar")
+	_, err := Requirements(path)
+	if err == nil {
+		t.Fatal("a broken jar must be reported")
+	}
+}
+
+func TestRequirementsTolerant(t *testing.T) {
+	// Loaders accept some TOML that is not strict; ranges still come out.
+	sloppy := `[[dependencies.main]]
+modId = 'neoforge'
+versionRange = "[21,)"] # comment
+`
+	path := writeJar(t, zipOf(t, map[string]string{neoForgeToml: sloppy}))
+	got, err := Requirements(path)
+	if err != nil {
+		t.Fatalf("%v", err)
+	}
+	if len(got["neoforge"]) != 1 || got["neoforge"][0] != "[21,)" {
+		t.Fatalf("got %v", got["neoforge"])
+	}
+}

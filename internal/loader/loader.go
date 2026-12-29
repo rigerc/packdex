@@ -1,14 +1,20 @@
 // Package loader describes mod loaders: how packdex names them, which platform
-// file tags count as a loader's files for a Minecraft version and what
-// installing the loader's server side needs. Its values only carry facts: no
-// method touches the network or the filesystem. Loaders know nothing about
-// launchers; a launcher adapter that needs a loader-specific identifier, such
-// as Prism's component uid, maps loader names itself.
+// file tags count as a loader's files for a Minecraft version, which loader
+// versions belong to a Minecraft version's line, and what installing the
+// loader's server side needs. Its values only carry facts: the registry and
+// the range parser read nothing but their arguments. The one exception is
+// Client (client.go), which reads version lists from the NeoForge maven for
+// init. Loaders know nothing about launchers; a launcher adapter that needs a
+// loader-specific identifier, such as Prism's component uid, maps loader names
+// itself.
 package loader
 
 import (
+	"fmt"
 	"strconv"
 	"strings"
+
+	"github.com/rigerc/packdex/internal/model"
 )
 
 // Loader describes one mod loader. Loaders are stateless: one value each, in
@@ -39,6 +45,33 @@ type ServerInstaller interface {
 	// and loader version, for a Go GOOS value. It is false when the loader has
 	// no server installer for them.
 	ServerInstall(minecraft, version, goos string) (ServerSpec, bool)
+}
+
+// LineChecker is the knowledge of which loader versions belong to a Minecraft
+// version: loaders that number their versions after the game line implement
+// it, and the manifest, lock and server-install checks run it after the shape
+// check.
+type LineChecker interface {
+	// CheckLine rejects a loader version that is not of the Minecraft
+	// version's line.
+	CheckLine(minecraft, version string) error
+}
+
+// CheckLine validates a loader version against the Minecraft version for the
+// named loader. Loaders without line knowledge accept every well-shaped
+// version; an unknown loader name is an error.
+func CheckLine(name, minecraft, version string) error {
+	l, ok := ByName(name)
+	if !ok {
+		return &model.Error{
+			Code: model.CodeManifestInvalid, Message: fmt.Sprintf("unsupported loader %q", name),
+			Hint: "Use " + Names(), Entries: nil, Err: nil,
+		}
+	}
+	if line, ok := l.(LineChecker); ok {
+		return line.CheckLine(minecraft, version)
+	}
+	return nil
 }
 
 // ServerSpec describes one server-side loader installation: which installer to

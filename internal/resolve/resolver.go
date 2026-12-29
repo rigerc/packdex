@@ -6,8 +6,10 @@ import (
 	"fmt"
 	"maps"
 	"slices"
+	"strings"
 	"sync"
 
+	"github.com/rigerc/packdex/internal/loader"
 	"github.com/rigerc/packdex/internal/lock"
 	"github.com/rigerc/packdex/internal/manifest"
 	"github.com/rigerc/packdex/internal/model"
@@ -39,8 +41,9 @@ type Result struct {
 }
 
 type pack struct {
-	minecraft string
-	loader    string
+	minecraft     string
+	loader        string
+	loaderVersion string
 }
 
 // Resolve re-resolves the named keys against the manifest and returns a new
@@ -188,6 +191,9 @@ func (s *session) finish(ctx context.Context) (Result, error) {
 	if err := s.incompatibilities(ctx, out); err != nil {
 		return Result{}, err
 	}
+	if err := s.requirements(out); err != nil {
+		return Result{}, err
+	}
 	// Pairing comes first: it can tell the side, which the next check needs.
 	if err := s.pair(ctx, out); err != nil {
 		return Result{}, err
@@ -225,6 +231,61 @@ func (s *session) warnUnstable(out *lock.Lock) {
 			Message: fmt.Sprintf("dependency %s has no release file for this pack; using %s %s", k, channel, e.Version),
 			Entries: []string{k},
 		})
+	}
+}
+
+// requirements checks the loader and Minecraft versions that the jars in the
+// result declare against the pack (PLAN-loader-version D4). Freshly resolved
+// entries are always checked; stored ranges are re-checked when the pack
+// versions changed, so a loader version bump needs no re-download. Entries
+// that were force-accepted once are not re-flagged on unrelated resolves.
+// With Force the failure is a warning.
+func (s *session) requirements(l *lock.Lock) error {
+	for _, k := range slices.Sorted(maps.Keys(l.Entries)) {
+		e, ok := l.Entries[k]
+		if !ok || e.Type != model.TypeMod || len(e.Requirements) == 0 {
+			continue
+		}
+		if _, resolved := s.found[k]; !resolved && !s.packChanged {
+			continue
+		}
+		for _, id := range slices.Sorted(maps.Keys(e.Requirements)) {
+			want := s.pack.loaderVersion
+			if id == "minecraft" {
+				want = s.pack.minecraft
+			}
+			bad := loader.Unsatisfied(want, e.Requirements[id])
+			if len(bad) == 0 {
+				continue
+			}
+			message := fmt.Sprintf("%s needs %s %s, but the pack has %s",
+				k, checkableName(id), strings.Join(bad, " or "), want)
+			if !s.resolver.Force {
+				return &model.Error{
+					Code:    model.CodeLoaderUnsatisfied,
+					Message: message,
+					Hint:    "Raise the loader.version in packdex.toml, or pin another file; --force on add, sync or update accepts it",
+					Entries: []string{k},
+					Err:     nil,
+				}
+			}
+			s.warnings = append(s.warnings, model.Warning{
+				Code: model.CodeLoaderUnsatisfied, Message: message, Entries: []string{k},
+			})
+		}
+	}
+	return nil
+}
+
+// checkableName says what a required mod ID means for a person.
+func checkableName(id string) string {
+	switch id {
+	case "minecraft":
+		return "Minecraft"
+	case model.LoaderNeoForge:
+		return "NeoForge"
+	default:
+		return "Forge"
 	}
 }
 
