@@ -1,0 +1,94 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "config.toml",
+  "description": "User configuration, in the OS config folder under packdex/.",
+  "type": "object",
+  "properties": {
+    "format": {
+      "const": 1
+    },
+    "catalog": {
+      "enum": [
+        "auto",
+        "moddex",
+        "direct"
+      ],
+      "default": "auto"
+    },
+    "cache_dir": {
+      "type": "string"
+    },
+    "concurrency": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 32,
+      "default": 8
+    },
+    "java_paths": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "accept_eula": {
+      "type": "boolean",
+      "default": false
+    },
+    "credentials": {
+      "type": "object",
+      "properties": {
+        "curseforge_api_key": {
+          "type": "string"
+        },
+        "moddex_token": {
+          "type": "string"
+        },
+        "github_token": {
+          "type": "string"
+        }
+      },
+      "required": [],
+      "additionalProperties": false
+    },
+    "launchers": {
+      "type": "object",
+      "description": "Per-launcher settings, keyed by launcher name.",
+      "properties": {
+        "prism": {
+          "$ref": "#/definitions/launcher"
+        },
+        "pandora": {
+          "$ref": "#/definitions/launcher"
+        },
+        "cmd-launcher": {
+          "$ref": "#/definitions/launcher"
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  "definitions": {
+    "launcher": {
+      "type": "object",
+      "properties": {
+        "command": {
+          "type": "array",
+          "description": "Program and leading arguments, for example [\"flatpak\", \"run\", \"org.prismlauncher.PrismLauncher\"].",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "dir": {
+          "type": "string",
+          "description": "The launcher's data folder, an absolute path."
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  "required": [
+    "format"
+  ],
+  "additionalProperties": false
+}

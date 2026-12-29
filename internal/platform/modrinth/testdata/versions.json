@@ -1,0 +1,60 @@
+[
+ {
+  "id": "npJ9iftz",
+  "project_id": "AANobbMI",
+  "name": "Sodium 0.8.15 for NeoForge 1.21.1",
+  "version_number": "mc1.21.1-0.8.15-neoforge",
+  "version_type": "release",
+  "date_published": "2026-12-08T16:07:21.200167Z",
+  "game_versions": [
+   "1.21.1"
+  ],
+  "loaders": [
+   "neoforge"
+  ],
+  "files": [
+   {
+    "id": "ZVYHhZXx",
+    "hashes": {
+     "sha1": "68c5a80d9b4d9a11ff585862cc2ad4b5d44f1d2e",
+     "sha512": "6908e26136de93527135ac8985e2db6908a44f4d6177caae384a435a9cc1ca5f8f9bea8caa074ccee683284c5ee3512d30129011ae990eebacdab7a5ef8715a4"
+    },
+    "url": "https://cdn.modrinth.com/data/AANobbMI/versions/npJ9iftz/sodium-neoforge-0.8.15%2Bmc1.21.1.jar",
+    "filename": "sodium-neoforge-0.8.15+mc1.21.1.jar",
+    "primary": true,
+    "size": 1298426,
+    "file_type": null
+   }
+  ],
+  "dependencies": []
+ },
+ {
+  "id": "EC6PqiQw",
+  "project_id": "AANobbMI",
+  "name": "Sodium 0.8.14 for NeoForge 1.21.1",
+  "version_number": "mc1.21.1-0.8.14-neoforge",
+  "version_type": "release",
+  "date_published": "2026-12-08T00:27:04.730604Z",
+  "game_versions": [
+   "1.21.1"
+  ],
+  "loaders": [
+   "neoforge"
+  ],
+  "files": [
+   {
+    "id": "K9AwRHpC",
+    "hashes": {
+     "sha1": "5d6abdfe878164349caf0d5686c5e26da61fd22a",
+     "sha512": "209e11980c8146f32cbda826baf74c441c39ec192fad56b7d435e0eda97aacede688bf980ad274d950e75d065cfbfd8f7ad7b919a61929fb8505ff21f2f1d948"
+    },
+    "url": "https://cdn.modrinth.com/data/AANobbMI/versions/EC6PqiQw/sodium-neoforge-0.8.14%2Bmc1.21.1.jar",
+    "filename": "sodium-neoforge-0.8.14+mc1.21.1.jar",
+    "primary": true,
+    "size": 1298422,
+    "file_type": null
+   }
+  ],
+  "dependencies": []
+ }
+]

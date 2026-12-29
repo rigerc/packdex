@@ -1,5 +1,2 @@
-* text=auto
-*.go text eol=lf
-*.md text eol=lf
-*.yml text eol=lf
-*.yaml text eol=lf
+# LF everywhere: tests compare bytes, also on Windows checkouts.
+* text=auto eol=lf

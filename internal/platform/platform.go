@@ -1,0 +1,98 @@
+// Package platform defines the interface to services that supply verifiable
+// files. Implementations live in the modrinth, curseforge and github
+// subpackages.
+package platform
+
+import (
+	"context"
+	"errors"
+	"io"
+	"time"
+
+	"github.com/rigerc/packdex/internal/model"
+)
+
+// ErrUnsupported is returned by methods a platform cannot implement.
+var ErrUnsupported = errors.New("not supported by this platform")
+
+// Project describes a project on one platform.
+type Project struct {
+	Source       model.Source
+	ID           string
+	Slug         string
+	Name         string
+	Summary      string
+	Type         model.Type
+	Side         model.Side // detected; "" when the platform does not say
+	License      string     // SPDX ID or LicenseRef-*; "" when unknown
+	PageURL      string
+	Downloads    int64
+	Archived     bool
+	Distribution *bool // CurseForge allowModDistribution; nil is unknown
+}
+
+// DependencyKind classifies a declared dependency.
+type DependencyKind string
+
+// Dependency kinds. Implementations drop every other kind.
+const (
+	DependencyRequired     DependencyKind = "required"
+	DependencyOptional     DependencyKind = "optional"
+	DependencyIncompatible DependencyKind = "incompatible"
+)
+
+// Dependency is a relation declared by a release, in the platform's own IDs.
+type Dependency struct {
+	Kind      DependencyKind
+	ProjectID string // may be empty when only VersionID is known
+	VersionID string // set when an exact version is named
+}
+
+// Release is one version of a project with its primary file.
+type Release struct {
+	File         model.FileRef
+	Name         string
+	Version      string // version number as shown to people
+	Channel      model.Channel
+	Published    time.Time
+	Minecraft    []string
+	Loaders      []string // lowercase
+	Dependencies []Dependency
+}
+
+// Filter restricts Releases. Zero fields do not filter. Loaders is ignored for
+// resource packs and shaders by leaving it empty.
+type Filter struct {
+	Minecraft string
+	Loaders   []string
+}
+
+// Query is a platform search.
+type Query struct {
+	Text      string
+	Type      model.Type
+	Minecraft string
+	Loader    string
+	Limit     int
+}
+
+// Platform can supply a file that can be verified. Errors are *model.Error
+// where a code applies: CodeNotFound, CodeNetwork, CodePlatform,
+// CodeRateLimited, CodeUnauthorized, CodeKeyMissing, CodeManualDownload.
+type Platform interface {
+	Name() model.Source
+	// Project accepts an ID or slug.
+	Project(ctx context.Context, ref string) (Project, error)
+	// Projects omits unknown IDs from the result.
+	Projects(ctx context.Context, ids []string) (map[string]Project, error)
+	Search(ctx context.Context, q Query) ([]Project, error)
+	// Releases returns every matching release, all pages, newest first.
+	Releases(ctx context.Context, projectID string, f Filter) ([]Release, error)
+	// Release returns one release by its version or file ID.
+	Release(ctx context.Context, projectID, fileID string) (Release, error)
+	// ByHash is keyed by the exact input value and omits misses. Modrinth
+	// matches SHA512 then SHA1; CurseForge matches Fingerprint.
+	ByHash(ctx context.Context, h []model.Hashes) (map[model.Hashes]Release, error)
+	// Open starts the download. The caller verifies the content.
+	Open(ctx context.Context, f model.FileRef) (io.ReadCloser, error)
+}

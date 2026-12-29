@@ -1,0 +1,65 @@
+name: Nightly
+
+on:
+  schedule:
+    - cron: '41 3 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nightly-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  fuzz:
+    name: Longer fuzzing
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - name: Fuzz every target
+        run: make fuzz FUZZTIME=5m
+
+  secrets:
+    name: Look for live test secrets
+    runs-on: ubuntu-latest
+    permissions: {}
+    outputs:
+      available: ${{ steps.look.outputs.available }}
+    steps:
+      - name: Check for a CurseForge key
+        id: look
+        env:
+          HAS_KEY: ${{ secrets.CURSEFORGE_API_KEY != '' }}
+        run: echo "available=$HAS_KEY" >>"$GITHUB_OUTPUT"
+
+  live:
+    name: Live contract tests
+    needs: secrets
+    if: needs.secrets.outputs.available == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - name: Call each service
+        env:
+          CURSEFORGE_API_KEY: ${{ secrets.CURSEFORGE_API_KEY }}
+          MODDEX_TOKEN: ${{ secrets.MODDEX_TOKEN }}
+          GITHUB_TOKEN: ${{ github.token }}
+        run: go test -count=1 -tags live -v ./tests/live

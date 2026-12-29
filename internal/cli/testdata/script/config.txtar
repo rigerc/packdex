@@ -1,0 +1,73 @@
+# config
+
+exec packdex config path
+stdout 'config.toml'
+exec packdex config list
+stdout '^catalog = auto$'
+
+exec packdex config set concurrency 4
+exec packdex config get concurrency
+stdout '^4$'
+
+stdin token
+exec packdex config set curseforge_api_key
+! stdout s3cret
+! stderr s3cret
+exec packdex config list
+stdout 'credentials.curseforge_api_key = set'
+! stdout s3cret
+exec packdex config get credentials.curseforge_api_key --json
+stdout '"value": "set"'
+! stdout s3cret
+exec packdex config set github_token s3cret-arg --json
+! stdout s3cret
+grep s3cret-arg user/config.toml
+
+env MODDEX_TOKEN=from-env
+exec packdex config list
+stdout 'moddex_token = set \(from the environment'
+! stdout from-env
+
+fails 2 packdex config set nope s3cret-nope
+! stderr s3cret
+fails 2 packdex config set concurrency 99
+fails 2 packdex config set concurrency
+fails 2 packdex config set github_token a b
+stdin empty
+fails 2 packdex config set github_token
+fails 2 packdex config bogus
+
+# java_paths takes one path per argument.
+exec packdex config set java_paths $WORK/jdk-a $WORK/jdk-b
+exec packdex config get java_paths
+stdout 'jdk-a[:;].*jdk-b'
+grep jdk-b user/config.toml
+fails 2 packdex config set java_paths relative
+exec packdex config set java_paths ''
+exec packdex config set accept_eula true
+exec packdex config list
+stdout '^accept_eula = true$'
+exec packdex config set accept_eula ''
+exec packdex config get accept_eula
+stdout '^false$'
+
+# launcher settings: a data folder and a command list.
+exec packdex config set launchers.prism.command -- /opt/prism --data
+exec packdex config get launchers.prism.command
+stdout '/opt/prism[:;].*--data'
+grep 'command = .*opt/prism.*--data' user/config.toml
+exec packdex config set launchers.prism.dir $WORK/prism
+exec packdex config list
+stdout '^launchers.prism.dir = .*prism$'
+fails 2 packdex config set launchers.other.command prismlauncher
+fails 2 packdex config set launchers.prism.dir relative
+exec packdex config set launchers.prism.command ''
+exec packdex config set launchers.prism.dir ''
+
+exec packdex config set github_token ''
+exec packdex config get github_token
+! stdout set
+
+-- token --
+s3cret
+-- empty --

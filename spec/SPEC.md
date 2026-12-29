@@ -1,0 +1,525 @@
+# packdex format specification
+
+Version 1, draft of 2026-12-29. This document is the authority for file formats; [PLAN.md](PLAN.md)
+holds the reasoning and [IMPLEMENTATION.md](IMPLEMENTATION.md) the build order.
+
+MUST, SHOULD and MAY have their usual RFC 2119 meanings.
+
+| File | Format | Written by | In Git | Schema |
+|---|---|---|---|---|
+| `packdex.toml` | TOML 1.0 | People, `add`, `rm`, `pin` | Yes | [manifest](schemas/manifest.schema.json) |
+| `packdex.lock` | JSON | Tool only | Yes | [lock](schemas/lock.schema.json) |
+| `.packdex/local.toml` | TOML | Tool or people | No | [local](schemas/local.schema.json) |
+| `<game>/.packdex/state.json` | JSON | Tool only | No | [state](schemas/state.schema.json) |
+| `<user config>/packdex/config.toml` (section 7) | TOML | People, `config set` | No | [config](schemas/config.schema.json) |
+
+Schemas are JSON Schema draft-07. TOML files are validated as their JSON equivalent. Schemas cover
+shape only; rules marked **[code]** need program checks. Complete examples are in
+[examples/](examples/).
+
+## 1. Common rules
+
+### 1.1 Keys
+
+Every mod, resource pack and shader has a **key**: `^[a-z0-9][a-z0-9_-]{0,63}$`.
+
+- A key MUST be unique across `[mods]`, `[resourcepacks]` and `[shaders]`. **[code]**
+- `add` derives it from the slug: lowercase, each run of other characters becomes `-`, trim `-`
+  and a leading `_`,
+  cut to 64. If it is taken, append `-2`, `-3`.
+- Keys are stable. A project renaming its slug does not change the key.
+- With no `modrinth` or `curseforge` field, the key is used as the slug on that platform.
+
+### 1.2 Paths
+
+All stored paths are relative and use `/`. A path MUST NOT:
+
+- be absolute, or contain `.` or `..` segments, `//`, `\`, a drive letter or control characters
+- **[code]** contain any of `: * ? " < > |`, or be longer than 400 characters
+- **[code]** contain a segment ending in a dot or space, or a Windows reserved name (`CON`, `NUL`, `COM1`...)
+- **[code]** match another installed path when compared case-insensitively
+- **[code]** begin with `.packdex/`
+- **[code]** pass through a symlink that leaves the target folder
+
+`run/`, `run/<side>` and `dist/` MUST NOT be links when packdex chooses them itself, since Git can store
+links and a cloned pack could send the output elsewhere. A folder named with `--to` may be one. **[code]**
+
+These apply to every path from the manifest, lock, imported archives and platform APIs. A violation
+is an error, never a silent skip.
+
+### 1.3 Hashes
+
+Lowercase hex. `sha512` is the integrity hash. `sha1` is used for matching and for `.mrpack`.
+`fingerprint` is CurseForge's 32-bit MurmurHash2 (seed 1) over the file without bytes 9, 10, 13
+and 32; it is for matching only and MUST NOT be used as an integrity check.
+
+### 1.4 Sides and folders
+
+| Type | Table | Folder |
+|---|---|---|
+| `mod` | `[mods]` | `mods/` |
+| `resourcepack` | `[resourcepacks]` | `resourcepacks/` |
+| `shader` | `[shaders]` | `shaderpacks/` |
+
+**Effective side** = manifest `side` if set, else lock `side`. Resource packs and shaders default to
+`client`. An entry is installed on a side when its effective side is that side or `both`.
+
+## 2. `packdex.toml`
+
+```toml
+format = 1
+name = "My Pack"
+version = "0.1.0"
+minecraft = "1.21.1"
+
+[loader]
+name = "neoforge"
+version = "21.1.269"
+
+[mods]
+sodium = {}
+jei = { pin = "19.76.1.484" }
+```
+
+### 2.1 Top level
+
+| Field | Type | Required | Default | Notes |
+|---|---|---|---|---|
+| `format` | integer | yes | | `1` |
+| `name`, `version` | string | yes | | Version is free text; used in export names |
+| `minecraft` | string | yes | | Exact release, 1.20.1 or later **[code]** |
+| `loader.name`, `loader.version` | string | yes | | Name is `neoforge` in format 1 |
+| `summary`, `authors`, `license` | | no | | Pack metadata |
+| `targets` | list | no | both platforms | What `export` and warnings consider |
+| `sources.prefer` | list | no | `["modrinth", "curseforge"]` | Order tried for new entries |
+| `mods`, `resourcepacks`, `shaders` | table | no | empty | Key to entry |
+
+For Minecraft 1.20.1, `loader.version` omits the prefix: `47.1.106`, not `1.20.1-47.1.106`.
+
+Unknown fields are errors, so a typo cannot be ignored.
+
+### 2.2 Entry
+
+`{}` means: newest release for this Minecraft version and loader, from the preferred source.
+
+**Resolution fields** decide which file is chosen. Changing one makes the lock stale.
+
+| Field | Meaning |
+|---|---|
+| `source` | `modrinth`, `curseforge`, `github`, `url` or `local`. Overrides `sources.prefer` |
+| `modrinth`, `curseforge` | Project ID or slug, when it differs from the key |
+| `pin` | Exact version number, Modrinth version ID or CurseForge file ID. MUST match exactly one file. An error with `source` `github` (use `tag`), `url` or `local` |
+| `channel` | Least stable type allowed: `release` (default), `beta`, `alpha` |
+| `repo`, `tag`, `asset` | GitHub. `asset` is a glob that MUST match one asset; without it the release MUST have one jar, ignoring `-sources`, `-dev` and `-javadoc` |
+| `url`, `sha512` | Direct HTTPS download. Both required |
+| `path` | Local file under `jars/` |
+| `ignore_dependencies` | Declared dependencies not to add |
+
+**Policy fields** decide how the file is used. Changing one does not make the lock stale.
+
+| Field | Default | Meaning |
+|---|---|---|
+| `side` | detected | `both`, `client`, `server` |
+| `optional` | `false` | Players may turn it off |
+| `default` | `true` | With `optional`: starts on |
+| `redistribute` | by license | `true` always allows bundling, `false` never does (section 6.3) |
+
+### 2.3 Editing
+
+Commands that change this file MUST keep comments, order and formatting of everything they do not
+change. New entries go at the end of their table. If a precise edit is impossible, the command fails
+and prints the line to add by hand.
+
+## 3. `packdex.lock`
+
+### 3.1 Encoding
+
+UTF-8, LF, two-space indent, one trailing newline, object keys sorted by byte order at every level,
+`<`, `>` and `&` not escaped. Absent values are omitted, never `null`. It contains no timestamps,
+machine paths, ratings or whole-file hash. The same content therefore always gives the same bytes,
+and two branches adding different mods usually merge cleanly.
+
+### 3.2 Entry
+
+| Field | Required | Meaning |
+|---|---|---|
+| `type`, `name`, `version` | yes | `version` is from the `source` file |
+| `side` | yes | Detected side |
+| `source` | yes | Which of `files` is installed |
+| `files` | yes | One record per place the same release exists |
+| `pairing` | yes | How the two platform files were matched (3.4) |
+| `dependencies` | yes | Sorted keys of required dependencies |
+| `request` | no | Resolution fields copied from the manifest. **Absent = only a dependency** |
+| `moddex_id`, `license`, `mod_ids` | no | Absent = unknown |
+
+Dependents are derived from `dependencies`; they are not stored.
+
+### 3.3 File records
+
+| Record | Required fields | Optional |
+|---|---|---|
+| `modrinth` | `project_id`, `version_id`, `filename`, `size`, `sha1`, `sha512`, `url` | |
+| `curseforge` | `project_id`, `file_id`, `filename`, `size` | `sha1`, `sha512`, `fingerprint`, `distribution` |
+| `github` | `repo`, `tag`, `filename`, `size`, `sha512`, `url` | |
+| `url` | `url`, `filename`, `size`, `sha512` | |
+| `local` | `path`, `filename`, `size`, `sha512` | |
+
+CurseForge records have no URL: it is requested at download time. A CurseForge record made without a
+key has no hash. If `source` is `curseforge`, `sha512` MUST be present, computed from the first
+verified download. **[code]**
+
+### 3.4 Pairing
+
+| Value | Evidence | Trust |
+|---|---|---|
+| `sha1` | Same sha1 on both platforms | Exact |
+| `fingerprint` | Jar's fingerprint matched on CurseForge | Exact |
+| `manual` | Chosen by the user with `pair` | User |
+| `size` | Section 5.3 | Probable |
+| `pending` | Not looked up, or ambiguous | One platform only |
+| `none` | Looked up, no counterpart, or not applicable (`github`, `url`, `local`) | One platform only |
+
+The first four require both platform records. The last two forbid having both. A lookup MAY replace a
+weaker value with a stronger one. It MUST NOT weaken or remove one while the file is unchanged.
+
+### 3.5 Validity and staleness
+
+The lock is **invalid** (error) if a dependency key is missing, an entry has no `request` and nothing
+depends on it, two entries that start on share a mod ID, or two entries install to the same
+path. The last two apply only to entries installed on a common side. **[code]**
+
+The lock is **stale** if any of these differ from the manifest: **[code]**
+
+- `minecraft` or `loader`
+- the set of manifest keys versus entries with a `request`
+- any entry's type or resolution fields versus its `request`
+
+`--frozen` fails on a stale lock. Other commands re-resolve only the entries that differ.
+
+## 4. Pack folder and game folder
+
+### 4.1 `files/`
+
+`files/common/`, `files/client/` and `files/server/` hold files copied as is. A path below them is
+the path in the game folder. `client` or `server` replaces the same path in `common`. A file here
+that has the same path as an installed entry is an error. Symlinks are an error. `.DS_Store`,
+`Thumbs.db` and `.gitkeep` are ignored.
+
+### 4.2 `state.json`
+
+Lists every file packdex installed with the hash it wrote, and where it came from
+(`{"entry": key}` or `{"file": pack path}`). Git URLs are stored without credentials.
+
+### 4.3 Install
+
+Let **S** = hash in state, **D** = hash on disk, **N** = hash wanted now.
+
+| Situation | Action |
+|---|---|
+| Not on disk, not in state | Write N |
+| Not on disk, in state | Mods and other entries: write N. `files/`: write only if N differs from S, since the user removed it |
+| D = N | Record it, no write |
+| D = S, N differs | Replace |
+| D differs from S and N, from `files/` | Keep D, write N as `<name>.new`, warn |
+| D differs from S and N, from an entry | Move D to `.packdex/backup/`, write N, warn |
+| In state, no longer wanted, D = S | Delete |
+| In state, no longer wanted, D differs | Keep, drop from state, warn |
+
+With no state entry, S counts as different from everything. When D is kept, state records N, so the
+same warning is not repeated until the pack changes the file again. `--overwrite` replaces instead
+of keeping. Files not in the state MUST NOT be deleted.
+
+Order: take the lock file, download and verify everything into `.packdex/staging/`, write
+`transaction.json`, apply, write `state.json`, remove the transaction. A later run that finds
+`transaction.json` MUST finish or undo it first. A download failure therefore changes nothing.
+
+Optional entries follow `default`. Per-player selection is not in format 1.
+
+### 4.4 Launchers
+
+`packdex play` installs the client side into a launcher's instance and asks that launcher to start it.
+The launcher keeps the account, Java and the game process; packdex never handles a Minecraft sign-in.
+
+| Launcher | Data folder on Linux | Game folder in an instance | Version settings | Start |
+|---|---|---|---|---|
+| `prism` | `~/.local/share/PrismLauncher` | `minecraft`, or `.minecraft` if only that exists | `mmc-pack.json`: `net.minecraft`, `net.neoforged` | `prismlauncher --launch <id>`, with `--world` or `--server` |
+| `pandora` | `~/.local/share/PandoraLauncher` | `.minecraft` | `info_v1.json`: `minecraft_version`, `loader`, `preferred_loader_version` | `pandora_launcher --run-instance <name>`, with `--world` or `--server` |
+| `cmd-launcher` | `~/.minecraft` | The instance folder itself | `instance.toml`: `game_version`, `mod_loader`, `mod_loader_version` | `cmd-launcher start <name>`, with `--world` or `--server` |
+
+Instances are in `instances/` below the data folder. Prism's setting `InstanceDir` can move them.
+
+`play` does this in order, and stops at the first failure without starting the game:
+
+1. Find the linked launcher and instance (section 7). None: exit 2 and name `packdex launcher link`.
+2. Refuse if the instance is running. If the launcher cannot say, warn and continue.
+3. Compare Minecraft and NeoForge versions with the versions the pack needs. If they differ, update an
+   instance that packdex created, with the launcher closed; for any other instance, stop and say what
+   to change. With `--frozen`, a stale lock is refused before changing the instance.
+4. Install as in 4.3, with the game folder as the target.
+5. Start. `prism` and `pandora` return once the launcher has accepted the request; `cmd-launcher` stays
+   in the foreground until the game ends.
+
+Rules:
+
+- packdex MUST NOT read, copy or write a launcher's account files, and MUST NOT use its offline-name
+  options (`--offline`, `--username`).
+- `launcher create` MUST NOT reuse or overwrite an existing instance folder.
+- Arguments are passed as a list, never through a shell.
+- **Prism** has no command to ask whether an instance is running. A Java process using its game folder
+  proves it is running; otherwise the state is unknown. Prism holds instance settings in memory, so
+  versions are changed only while Prism is closed.
+- **Pandora** moves `mods/` to `original_mods/` in the instance folder while the game runs. If that folder
+  exists, treat the instance as running. Its file syncing can replace `options.txt` or link folders
+  out of the instance, so `create` sets `disable_file_syncing`, and `link` warns when it is off.
+- **Pandora** releases may lack `list`, `--world` and `--server`. Check `--help` before using them. If an
+  option the user asked for is missing, stop and say so.
+
+### 4.5 `run server`
+
+`packdex run server` builds and starts a local test server in `run/server`:
+
+1. Install the server side as in 4.3.
+2. Choose Java. The major version comes from Mojang's version data (`javaVersion.majorVersion`: 17 for
+   1.20.1, 21 for 1.21.1). Try `java_paths`, `JAVA_HOME`, `PATH`, then the system's usual folders, and
+   check each one's real version. Prefer the exact version, accept a newer one with a warning, and
+   otherwise fail naming the version needed. Do not assume the `java` on `PATH` is right.
+3. Install NeoForge if this version is not there yet: download the installer from
+   `maven.neoforged.net`, verify it against the published `.sha512`, run it with `--install-server`.
+4. Check the EULA. If `eula.txt` does not accept it, show the link and ask, with "no" as the default.
+   `--accept-eula` answers it. `--yes` MUST NOT. Without a terminal or the flag, exit 7.
+5. Start Java directly with NeoForge's argument files (`unix_args.txt` or `win_args.txt`) and `--nogui`.
+   The console is passed through. Ctrl+C sends `stop`, then ends the process after 30 s.
+
+The server is ready when it logs `Done (<seconds>s)! For help, type "help"`. Nothing else counts:
+NeoForge exits with code 0 even when a mod fails to load. A server that ends before it is ready, in either
+mode, exits 8 with the reasons from the crash report, its path and the last log lines.
+
+`--check` is for CI. It uses its own folder, `run/check`, which it empties first except for NeoForge's
+`libraries/`, and a free port on 127.0.0.1. Once the server is ready it sends `stop` and exits 0. No result
+within `--timeout` (default 5 minutes) also exits 8. It proves that the server side loads, not that the
+client does. It MUST NOT empty a folder that packdex did not install into.
+
+Mods are untrusted code: the Java processes MUST NOT receive packdex's credential variables. While the
+server runs, packdex holds the folder's install lock, so another `install` cannot change it.
+
+`accept_eula = true` in `config.toml` also accepts the EULA, for people who have decided once. A pack
+cannot set it.
+
+## 5. Resolution
+
+### 5.1 Choosing a version
+
+1. Take the project's files for the exact Minecraft version and loader. For Minecraft 1.20.1 only,
+   files tagged `forge` are also accepted, after any tagged `neoforge`.
+   Resource packs and shaders are filtered by Minecraft version only.
+2. Drop types less stable than `channel`.
+3. If `pin` is set, keep only the match; it ignores `channel`. Zero or several matches is an error.
+4. Take the newest by publish date; break ties by higher file ID.
+
+If nothing is left, try the next source in `sources.prefer`, unless `source` is set. An
+update stays on the entry's current source. If all fail,
+list what exists for nearby versions.
+
+### 5.2 Dependencies
+
+Only `required` ones are added, repeatedly, until nothing is missing. Match each against the lock by
+platform ID, then counterpart ID, then mod ID, before adding it. Cycles are allowed. A dependency
+naming an exact version pins it for that resolution; conflicting exact versions are an error that
+names both parents. A dependency that is not in the manifest and has no `release` file uses the newest
+`beta`, else `alpha`, with a warning, since it has no `channel` to set. An entry another one declares
+`incompatible` is an error unless `--force`.
+
+After `rm`, entries without a `request` that nothing needs are removed.
+
+### 5.3 Pairing by size
+
+Used when hashes are unavailable. Candidates are the counterpart project's files for the same
+Minecraft version and loader.
+
+1. Keep candidates with exactly the same size. None: `none`.
+2. One left: accept, unless its normalised version clearly differs and its publish date is more than
+   7 days away. Then `pending`.
+3. Several left: keep those with the same filename, else the same normalised version, where
+   normalising drops the Minecraft version, loader name and separators.
+4. Exactly one left: `size`. Otherwise `pending`. Never guess.
+
+Step 3 matters in practice: MezzConfig 0.7.3 and 0.7.4 for NeoForge 1.21.1 are both 347,845 bytes
+on CurseForge.
+
+If the candidate list is incomplete, for example after an error on page two, the result is `pending`,
+not `none`.
+
+## 6. Import and export
+
+Exports MUST be reproducible: fixed zip timestamps (1980-01-01), sorted entries, no local paths.
+Default name: `dist/<slug of name>-<version>-<target>.<ext>`.
+
+### 6.1 Modrinth `.mrpack`
+
+`modrinth.index.json`, `formatVersion` 1:
+
+| Index field | From |
+|---|---|
+| `name`, `versionId`, `summary` | manifest |
+| `dependencies` | `minecraft`, and `neoforge` = `loader.version` |
+| `files[].path` | folder + filename |
+| `files[].hashes` | `sha1` and `sha512`; computed from the download if missing |
+| `files[].downloads` | Modrinth, GitHub or GitLab URL, RFC 3986 encoded |
+| `files[].env` | effective side: `required` or `unsupported`; `optional` when `optional = true` |
+
+`files/common`, `client`, `server` become `overrides`, `client-overrides`, `server-overrides`.
+Bundled entries go in the matching overrides folder.
+
+### 6.2 CurseForge zip
+
+`manifest.json`, `manifestType` `minecraftModpack`, `manifestVersion` 1:
+
+| Manifest field | From |
+|---|---|
+| `minecraft.version`, `modLoaders[0]` | `minecraft`; `neoforge-<loader.version>`, `primary: true` |
+| `files[]` | `projectID`, `fileID`; `required` is false only for optional entries that start off |
+| `overrides` | `"overrides"`: `common` + `client` + bundled |
+
+Server-only entries are left out. The loader ID for Minecraft 1.20.1 MUST be checked against a pack
+made by the CurseForge app before release; it is unverified. `modlist.html` is included.
+
+### 6.3 Bundling
+
+An entry with no record the target accepts must be bundled. First matching row wins:
+
+| Condition | Result |
+|---|---|
+| `redistribute = false` | Stop |
+| `redistribute = true` | Bundle |
+| CurseForge `distribution` is `false` | Stop |
+| `source` is `local` | Bundle, warn |
+| License forbids it (`LicenseRef-All-Rights-Reserved`) | Stop |
+| License is on the allowed list (OSI-approved SPDX IDs, CC0, CC-BY, CC-BY-SA) | Bundle |
+| Anything else, including no license | Bundle, warn |
+
+"Stop" lists every blocked entry at once and writes nothing. `--strict` turns warnings into stops.
+`bundled.md` lists each bundled file, license and project link.
+
+The license lookup uses Modrinth, then ModDex. Modrinth's answer is stored in the lock when the entry is
+resolved. For a file to be bundled from a platform that still has no license, `export` asks the catalog,
+which is ModDex, falling back to the platforms. This never fails the export and does not change the lock:
+without an answer there is no license. ModDex gives a license's display name, not an SPDX ID, so the name
+allows or forbids bundling only when it is such an ID or "All Rights Reserved"; otherwise the file is
+bundled with a warning.
+
+### 6.4 Server pack
+
+A zip of `mods/` for the server side, `files/common` + `files/server`, and `bundled.md`. It does not
+contain NeoForge. Every jar in it is redistributed, so 6.3 applies to all of them.
+
+### 6.5 Import
+
+| From | Mapping |
+|---|---|
+| `.mrpack` | Look up files by `sha1` on Modrinth. Unknown GitHub URLs become `github`, others `url`. Overrides map to `files/`; jars in overrides are looked up by hash, else become `local` |
+| CurseForge zip | `files[]` become `curseforge` entries pinned in the lock; overrides as above |
+| packwiz | `pack.toml` versions; each `.pw.toml` by its `[update]` table; `side`, `pin` and `option` map directly; other indexed files go to `files/common/` |
+
+Import keeps exact versions in the lock without writing `pin`, except for packwiz `pin = true`.
+Entries needed only by others still get a `request`, since imported packs do not say which mods were
+chosen on purpose. Another loader, or a Minecraft version below 1.20.1, is an error. Archives are
+limited to 100,000 files, 4 GB unpacked and a 200:1 ratio per file. The ratio is not
+checked for files up to 1 MiB.
+
+## 7. Local and user settings
+
+### 7.1 `local.toml`
+
+`local.toml` holds `format = 1`, `client` and `server`: absolute game folder paths, and
+`[launcher]`: the linked launcher instance. `install --to` inside a pack folder writes the path of its
+side.
+
+`local.toml` MUST NOT hold commands or program paths, and MUST be refused if Git tracks it. Otherwise a
+cloned pack could choose a program to run or a folder to write to. **[code]**
+
+- A file is tracked if the index of the repository around the pack folder holds it, changed or not, under
+  any spelling the file system treats as the same file. The error names the file and `git rm --cached`.
+- It is also refused if `.packdex` or `local.toml` is a symlink, or `.packdex` is itself a Git repository.
+- If there is a repository but Git is not installed or fails, the file is refused, since it cannot be shown
+  to be untracked. Without a `.git` in the pack folder or above it, or without the file, Git is not run.
+- The repository's configuration MUST NOT be able to run a program during this check.
+
+`launcher link` and `launcher create` write `[launcher]`: `name`, `instance`, and `managed`, which is
+true when packdex created it. The [local schema](schemas/local.schema.json) includes the table.
+
+### 7.2 `config.toml` and the cache
+
+| System | `config.toml` | Default cache |
+|---|---|---|
+| Linux and other Unix | `$XDG_CONFIG_HOME/packdex/config.toml`, else `~/.config/packdex/config.toml` | `$XDG_CACHE_HOME/packdex`, else `~/.cache/packdex` |
+| macOS | `~/Library/Application Support/packdex/config.toml` | `~/Library/Caches/packdex` |
+| Windows | `%AppData%\packdex\config.toml` | `%LocalAppData%\packdex` |
+
+A relative `XDG_CONFIG_HOME` or `XDG_CACHE_HOME` is an error. No option or environment variable names
+another config file. It MUST NOT be read from the pack, game or current folder. A missing file means the
+defaults. `packdex config path` prints where it is.
+
+| Field | Default | Meaning |
+|---|---|---|
+| `format` | | `1`, required |
+| `catalog` | `auto` | `auto`, `moddex` or `direct`. `--catalog` overrides it for one run |
+| `cache_dir` | see above | Shared download cache, an absolute path |
+| `concurrency` | `8` | Parallel downloads, 1 to 32 |
+| `credentials.curseforge_api_key` | | CurseForge API key |
+| `credentials.moddex_token` | | ModDex token |
+| `credentials.github_token` | | GitHub token |
+| `java_paths` | empty | Extra Java programs to consider for `run server`, tried first |
+| `launchers.<name>.command` | found on `PATH` | List: program and leading arguments, such as `["flatpak", "run", "org.prismlauncher.PrismLauncher"]` |
+| `launchers.<name>.dir` | see 4.4 | The launcher's data folder |
+
+Unknown fields are errors. The [config schema](schemas/config.schema.json) lists the
+fields that are implemented.
+
+`config set <key> [value]` changes one setting and `""` removes it. It keeps comments and order unless
+the file is written in a form it cannot edit by line. Leave out the value of a credential to type it at a
+hidden prompt or pipe it in, which keeps it out of the shell history. `config get` and `config list`
+show a credential only as `set`.
+
+Environment variables win over the file: `CURSEFORGE_API_KEY`, `MODDEX_TOKEN`, `GITHUB_TOKEN`. An empty
+one is ignored. `config.toml` MUST be created with mode 0600 where supported. Credentials MUST NOT appear
+in the manifest, lock, state, logs or errors, and MUST NOT be sent to any host but their own, including
+after a redirect.
+
+## 8. Command output
+
+With `--json`, stdout is exactly one object:
+
+```json
+{
+  "schema": 1,
+  "ok": false,
+  "degraded": true,
+  "data": {},
+  "warnings": [{ "code": "catalog_unavailable", "message": "ModDex is unavailable" }],
+  "error": { "code": "lock_stale", "message": "...", "hint": "Run packdex install", "entries": ["jei"] }
+}
+```
+
+`error` appears only when `ok` is false. Codes are stable; messages are not. Progress and logs go to
+stderr.
+
+| Exit | Meaning |
+|---|---|
+| 0 | Success, including with warnings |
+| 1 | Other failure |
+| 2 | Wrong usage, unknown command, or invalid `config.toml` |
+| 3 | Invalid or stale manifest or lock, or a file written for a newer packdex |
+| 4 | Could not resolve: no version, conflict, ambiguous |
+| 5 | Network or platform failure |
+| 6 | Integrity: hash or size mismatch, unsafe path |
+| 7 | Blocked by policy: bundling, `--strict`, `update --check` found updates, EULA not accepted |
+| 8 | `run server`: the server crashed or was not ready in time |
+
+## 9. Versioning
+
+Manifest `format`, `lock_version` and `state_version` change separately.
+
+- Adding an optional field also needs a new number, because unknown fields are errors.
+- A newer number than the tool knows: stop and say to upgrade. Never rewrite the file.
+- An older lock or state: migrate in memory, write on the next change.
+- An older manifest: read it; `packdex migrate` rewrites it (**planned**, needed once there is a format 2).

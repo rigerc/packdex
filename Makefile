@@ -1,56 +1,83 @@
 # Quality checks from go-agentic-template, adapted to the larger CLI codebase.
 GO ?= go
-BIN := dist/go-cli-template
+BIN := dist/packdex
 LINTER_BIN := ./custom-gcl
 COVERAGE_FILE := coverage.out
 COVERAGE_MIN ?= 80
-# The newly imported runtime packages have a strict coverage gate. The existing
-# CLI/TUI packages retain their own tests without a retrospective coverage bar.
-RUNTIME_PACKAGES := ./internal/runtimeconfig/... ./internal/logging/... ./internal/greeting/...
+TEST_LOG := dist/test.log
+VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
+LDFLAGS := -X main.version=$(VERSION)
+# Parallel jobs of `make check`, and the parallelism inside the two heavy ones,
+# kept low enough not to overload a developer machine.
+JOBS ?= 3
+TEST_PROCS ?= 4
+LINT_PROCS ?= 4
+# Group the output of parallel jobs where make supports it (not macOS make 3.81).
+SYNC := $(if $(filter output-sync,$(.FEATURES)),--output-sync=target)
+FUZZTIME ?= 10s
+# Each of these packages needs COVERAGE_MIN on its own.
+COVERED_PACKAGES := ./internal/app/... ./internal/cli/... ./internal/model/... \
+	./internal/platform/... ./internal/catalog/... ./internal/manifest/... ./internal/lock/... \
+	./internal/httpx/... ./internal/jar/... ./internal/fetch/... ./internal/license/... \
+	./internal/resolve/... ./internal/install/... ./internal/pkgio/... ./internal/userconfig/... \
+	./internal/launcher ./internal/launcher/prism ./internal/launcher/pandora \
+	./internal/launcher/cmdlauncher ./internal/server/...
+GO_DIRS := cmd internal scripts tests
 
-.PHONY: check fix format format-check lint test test-coverage build run audit hooks-install clean
+.PHONY: check fix format format-check vet lint lint-custom test test-coverage fuzz build run audit hooks-install clean
 
-check: format-check lint test-coverage build
+# The parts are independent. Tests run once: test-coverage is the race run.
+check:
+	@$(MAKE) --no-print-directory -j$(JOBS) $(SYNC) format-check vet lint-custom test-coverage build
 
 fix: format
 
 format:
-	@find cmd internal -type f -name '*.go' -exec gofmt -w {} +
+	@find $(GO_DIRS) -type f -name '*.go' -exec gofmt -w {} +
 
 format-check:
-	@unformatted="$$(find cmd internal -type f -name '*.go' -exec gofmt -l {} +)"; \
+	@unformatted="$$(find $(GO_DIRS) -type f -name '*.go' -exec gofmt -l {} +)"; \
 	if [ -n "$$unformatted" ]; then \
 	  printf 'Files need gofmt:\n%s\n' "$$unformatted"; exit 1; \
 	fi
 
 # Lint every package with the plugin-based anti-slop custom linter; go vet
-# covers the whole project as well, and all tests run with -race.
+# covers the whole project as well, and all tests run with -race. The live tag
+# adds the live tests to vet and lint without running them.
 $(LINTER_BIN): .custom-gcl.yml
 	@command -v golangci-lint >/dev/null 2>&1 || { \
 	  echo 'golangci-lint v2.15.0 is required for the custom linter'; exit 1; \
 	}
 	golangci-lint custom
 
-lint: $(LINTER_BIN)
-	$(GO) vet ./...
-	$(LINTER_BIN) run ./...
+vet:
+	$(GO) vet -tags live ./...
+
+lint-custom: $(LINTER_BIN)
+	$(LINTER_BIN) run --concurrency $(LINT_PROCS) --build-tags live ./...
+
+lint: vet lint-custom
 
 test:
 	$(GO) test -race ./...
 
 test-coverage:
-	$(GO) test -race ./...
-	$(GO) test -race -covermode=atomic -coverprofile=$(COVERAGE_FILE) $(RUNTIME_PACKAGES)
-	@$(GO) tool cover -func=$(COVERAGE_FILE) | awk -v min=$(COVERAGE_MIN) \
-	  '/^total:/ { gsub(/%/, "", $$3); printf "Runtime coverage: %.1f%% (minimum: %s%%)\n", $$3, min; found = 1; if ($$3 + 0 < min) exit 1 } \
-	   END { if (!found) { print "No coverage total found" > "/dev/stderr"; exit 1 } }'
+	@mkdir -p dist
+	@echo '$(GO) test -race -covermode=atomic ./...'
+	@$(GO) test -race -p $(TEST_PROCS) -covermode=atomic -coverprofile=$(COVERAGE_FILE) ./... >$(TEST_LOG) 2>&1; \
+	  status=$$?; cat $(TEST_LOG); exit $$status
+	@gated="$$($(GO) list $(COVERED_PACKAGES))" && \
+	  awk -v min=$(COVERAGE_MIN) -v gated="$$gated" -f scripts/covergate.awk $(TEST_LOG)
+
+fuzz:
+	sh scripts/fuzz.sh $(FUZZTIME)
 
 build:
 	@mkdir -p dist
-	$(GO) build -trimpath -o $(BIN) ./cmd/go-cli-template
+	$(GO) build -trimpath -ldflags '$(LDFLAGS)' -o $(BIN) ./cmd/packdex
 
 run:
-	$(GO) run ./cmd/go-cli-template
+	$(GO) run -ldflags '$(LDFLAGS)' ./cmd/packdex
 
 audit:
 	@command -v govulncheck >/dev/null 2>&1 || { \
@@ -62,4 +89,4 @@ hooks-install:
 	git config --local core.hooksPath .githooks
 
 clean:
-	rm -rf dist $(COVERAGE_FILE) $(LINTER_BIN)
+	rm -rf dist completions $(COVERAGE_FILE) $(LINTER_BIN)

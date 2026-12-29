@@ -1,0 +1,26 @@
+---
+title: packdex install
+description: Install or update a game folder
+---
+
+```sh
+packdex install
+packdex install --side server --to /srv/mc
+packdex install https://github.com/you/my-pack --ref v1.2.0
+```
+
+Inside a pack folder the target is `run/<side>`, or the folder last given with
+`--to`. With a Git URL or pack folder the current folder is the target, and a
+folder installed that way updates with no argument. In your own pack, changed
+entries are resolved first. NeoForge itself is not installed.
+
+| Flag | Meaning |
+|---|---|
+| `--side` | `client` or `server`. Default: as installed, else `client` |
+| `--to` | Game folder |
+| `--ref` | Tag, branch or commit of a Git source |
+| `--frozen` | Fail instead of updating a stale lock |
+| `--dry-run` | Show what would change |
+| `--overwrite` | Replace files you edited |
+
+See [servers](/packdex/guides/servers/) for how your edits are kept.

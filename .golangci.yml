@@ -31,4 +31,4 @@ linters:
             - fullstructcomp
           fullstructcomp-min: 3
           # errsemantics is left opt-in for projects that adopt error identity
-          # tests throughout; this starter also checks configuration messages.
+          # tests throughout; configuration messages are also checked here.

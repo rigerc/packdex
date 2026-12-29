@@ -1,10 +1,158 @@
-// Package app wires dependencies and exposes workflows to the CLI.
+// Package app has one function per packdex command. It wires the other packages
+// together and neither prints nor exits; internal/cli does that.
 package app
 
-// App wires dependencies and exposes workflows to the CLI.
-type App struct{}
+import (
+	"context"
+	"io"
+	"net/http"
+	"os"
+	"path/filepath"
+	"time"
 
-// New builds a new application container.
-func New() *App {
-	return &App{}
+	"github.com/rigerc/packdex/internal/catalog"
+	"github.com/rigerc/packdex/internal/catalog/direct"
+	"github.com/rigerc/packdex/internal/catalog/moddex"
+	"github.com/rigerc/packdex/internal/fetch"
+	"github.com/rigerc/packdex/internal/httpx"
+	"github.com/rigerc/packdex/internal/launcher"
+	"github.com/rigerc/packdex/internal/model"
+	"github.com/rigerc/packdex/internal/platform"
+	"github.com/rigerc/packdex/internal/platform/curseforge"
+	"github.com/rigerc/packdex/internal/platform/github"
+	"github.com/rigerc/packdex/internal/platform/modrinth"
+	"github.com/rigerc/packdex/internal/userconfig"
+)
+
+// Endpoints override the service base URLs in tests. "" means the real one.
+type Endpoints struct {
+	ModDex     string
+	Modrinth   string
+	CurseForge string
+	GitHub     string
+	// Transport replaces the HTTP transport of every client; nil is the default.
+	Transport http.RoundTripper
+}
+
+// Deps is everything a command needs from outside.
+type Deps struct {
+	Version string
+	Config  userconfig.Config
+	// ConfigPath is where config.toml lives.
+	ConfigPath string
+	// Platforms holds curseforge only when there is an API key.
+	Platforms map[model.Source]platform.Platform
+	// CurseForge is always set; without a key its calls fail with CodeKeyMissing.
+	CurseForge *curseforge.Client
+	GitHub     *github.Client
+	Catalog    *catalog.Auto
+	Now        func() time.Time
+
+	files    *httpx.Client
+	cacheDir string
+	// launchers overrides the launcher registry in tests; nil uses the real
+	// adapters.
+	launchers *launcher.Registry
+}
+
+// NewDeps wires the real clients.
+func NewDeps(version string, cfg userconfig.Config, configPath string, ep Endpoints) (*Deps, error) {
+	cache := cfg.CacheDir
+	if cache == "" {
+		dir, err := os.UserCacheDir()
+		if err != nil {
+			return nil, &model.Error{Code: model.CodeInternal, Message: "cannot find the user cache folder", Hint: "Set cache_dir with packdex config set", Entries: nil, Err: err}
+		}
+		cache = filepath.Join(dir, "packdex")
+	}
+	agent := "packdex/" + version
+	client := func(name string, retries int) *httpx.Client {
+		dir := ""
+		if name != "" {
+			dir = filepath.Join(cache, "http", name)
+		}
+		return httpx.New(httpx.Options{UserAgent: agent, Timeout: 0, Retries: retries, MaxRetryAfter: 0, PerMinute: 0, CacheDir: dir, Transport: ep.Transport, Sleep: nil, Now: nil})
+	}
+
+	mr := modrinth.New(client("modrinth", 0), ep.Modrinth)
+	cf := curseforge.New(client("curseforge", 0), ep.CurseForge, cfg.Credentials.CurseForgeAPIKey)
+	platforms := map[model.Source]platform.Platform{model.Modrinth: mr}
+	if cfg.Credentials.CurseForgeAPIKey != "" {
+		platforms[model.CurseForge] = cf
+	}
+
+	// Auto owns waiting and falling back, so this client must not retry.
+	md := moddex.New(client("moddex", -1), ep.ModDex, cfg.Credentials.ModDexToken)
+	md.Version = version
+	auto := catalog.NewAuto(md, direct.New(platforms, []model.Source{model.Modrinth, model.CurseForge}),
+		catalog.AutoOptions{Mode: catalog.Mode(cfg.Catalog), Timeout: 0, Sleep: nil})
+
+	return &Deps{
+		Version: version, Config: cfg, ConfigPath: configPath, Platforms: platforms, CurseForge: cf,
+		GitHub: github.New(client("github", 0), ep.GitHub, cfg.Credentials.GitHubToken), Catalog: auto, Now: time.Now,
+		files: client("", 0), cacheDir: cache,
+	}, nil
+}
+
+// Fetcher returns a downloader. packDir resolves local jars and may be "".
+func (d *Deps) Fetcher(packDir string) *fetch.Fetcher { return d.fetcher(packDir, nil) }
+
+func (d *Deps) fetcher(packDir string, other *fallback) *fetch.Fetcher {
+	manual := ""
+	if packDir != "" {
+		manual = filepath.Join(packDir, "jars")
+	}
+	openers := map[model.Source]fetch.Opener{
+		model.Modrinth: d.Platforms[model.Modrinth], model.CurseForge: d.CurseForge,
+		model.GitHub: d.GitHub, model.URL: urlOpener{d.files},
+	}
+	// Without a key Platforms has no CurseForge, and the client says so.
+	if p := d.Platforms[model.CurseForge]; p != nil {
+		openers[model.CurseForge] = p
+	}
+	if other != nil {
+		openers[model.Modrinth] = fallbackOpener{primary: openers[model.Modrinth], others: openers, fallback: other}
+		openers[model.CurseForge] = fallbackOpener{primary: openers[model.CurseForge], others: openers, fallback: other}
+	}
+	return fetch.New(fetch.Options{
+		CacheDir: d.cacheDir, Concurrency: d.Config.Concurrency, PackDir: packDir, ManualDir: manual,
+		Openers: openers,
+	})
+}
+
+// fallbackOpener tries the other platform's file when one platform is down.
+type fallbackOpener struct {
+	primary  fetch.Opener
+	others   map[model.Source]fetch.Opener
+	fallback *fallback
+}
+
+func (o fallbackOpener) Open(ctx context.Context, f model.FileRef) (io.ReadCloser, error) {
+	body, err := o.primary.Open(ctx, f)
+	if err == nil || !platformDown(err) {
+		return body, err
+	}
+	other, ok := o.fallback.others[f.Hashes.SHA512]
+	if !ok || other.ref.Source == f.Source {
+		return nil, err
+	}
+	// The map still holds the fallback openers; go to the platform itself.
+	next := o.others[other.ref.Source]
+	if wrapped, ok := next.(fallbackOpener); ok {
+		next = wrapped.primary
+	}
+	body, otherErr := next.Open(ctx, other.ref)
+	if otherErr != nil {
+		return nil, err
+	}
+	o.fallback.mu.Lock()
+	defer o.fallback.mu.Unlock()
+	o.fallback.used = append(o.fallback.used, other.key)
+	return body, nil
+}
+
+type urlOpener struct{ client *httpx.Client }
+
+func (o urlOpener) Open(ctx context.Context, f model.FileRef) (io.ReadCloser, error) {
+	return o.client.Stream(ctx, httpx.Request{URL: f.URL})
 }

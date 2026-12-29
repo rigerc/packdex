@@ -1,16 +1,11 @@
 ---
-title: completion
-description: Generate shell completion scripts
+title: packdex completion
+description: Shell completion
 ---
 
-Generate shell completion scripts
-
-## Usage
-
-```bash
-go-cli-template completion [bash|zsh|fish|powershell]
+```sh
+packdex completion bash|zsh|fish|powershell
 ```
 
-## Source
-
-See [completion.go](https://github.com/imdevan/go-cli-template/blob/main/cmd/go-cli-template/completion.go) for implementation details.
+Prints a completion script. `packdex completion <shell> --help` says how to load
+it.

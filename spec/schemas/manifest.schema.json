@@ -1,0 +1,439 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "packdex.toml",
+  "description": "Pack manifest, format 1. Edited by people.",
+  "type": "object",
+  "properties": {
+    "format": {
+      "const": 1
+    },
+    "name": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 100
+    },
+    "version": {
+      "type": "string",
+      "description": "Pack version.",
+      "minLength": 1,
+      "maxLength": 64
+    },
+    "summary": {
+      "type": "string",
+      "maxLength": 256
+    },
+    "authors": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "license": {
+      "type": "string",
+      "description": "License of the pack itself, as an SPDX ID."
+    },
+    "minecraft": {
+      "$ref": "#/definitions/minecraft"
+    },
+    "targets": {
+      "type": "array",
+      "items": {
+        "$ref": "#/definitions/platform"
+      },
+      "minItems": 1,
+      "uniqueItems": true,
+      "default": [
+        "modrinth",
+        "curseforge"
+      ]
+    },
+    "loader": {
+      "$ref": "#/definitions/loader"
+    },
+    "sources": {
+      "type": "object",
+      "properties": {
+        "prefer": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/platform"
+          },
+          "minItems": 1,
+          "uniqueItems": true,
+          "default": [
+            "modrinth",
+            "curseforge"
+          ]
+        }
+      },
+      "required": [],
+      "additionalProperties": false
+    },
+    "mods": {
+      "type": "object",
+      "description": "Goes to mods/.",
+      "propertyNames": {
+        "$ref": "#/definitions/key"
+      },
+      "additionalProperties": {
+        "$ref": "#/definitions/entry"
+      }
+    },
+    "resourcepacks": {
+      "type": "object",
+      "description": "Goes to resourcepacks/.",
+      "propertyNames": {
+        "$ref": "#/definitions/key"
+      },
+      "additionalProperties": {
+        "$ref": "#/definitions/entry"
+      }
+    },
+    "shaders": {
+      "type": "object",
+      "description": "Goes to shaderpacks/.",
+      "propertyNames": {
+        "$ref": "#/definitions/key"
+      },
+      "additionalProperties": {
+        "$ref": "#/definitions/entry"
+      }
+    }
+  },
+  "required": [
+    "format",
+    "name",
+    "version",
+    "minecraft",
+    "loader"
+  ],
+  "additionalProperties": false,
+  "definitions": {
+    "key": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$"
+    },
+    "platform": {
+      "enum": [
+        "modrinth",
+        "curseforge"
+      ]
+    },
+    "source": {
+      "enum": [
+        "modrinth",
+        "curseforge",
+        "github",
+        "url",
+        "local"
+      ]
+    },
+    "side": {
+      "enum": [
+        "both",
+        "client",
+        "server"
+      ]
+    },
+    "sha512": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{128}$"
+    },
+    "https": {
+      "type": "string",
+      "pattern": "^https://[^\\s]+$"
+    },
+    "repo": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9-]+/[A-Za-z0-9._-]+$"
+    },
+    "relpath": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 400,
+      "pattern": "^(?!/)(?!.*(^|/)\\.\\.?(/|$))(?!.*//)[^\\\\:*?\"<>|\\x00-\\x1f]+(?<!/)$",
+      "description": "Relative path with forward slashes. No '.', '..', drive letters or backslashes."
+    },
+    "loader": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "enum": [
+            "neoforge"
+          ],
+          "description": "Only NeoForge in format 1."
+        },
+        "version": {
+          "type": "string",
+          "description": "Exact loader version. For Minecraft 1.20.1, without the '1.20.1-' prefix.",
+          "minLength": 1
+        }
+      },
+      "required": [
+        "name",
+        "version"
+      ],
+      "additionalProperties": false
+    },
+    "minecraft": {
+      "type": "string",
+      "pattern": "^[0-9]+(\\.[0-9]+){1,2}$",
+      "description": "Exact release version, 1.20.1 or later."
+    },
+    "entry": {
+      "type": "object",
+      "properties": {
+        "source": {
+          "$ref": "#/definitions/source"
+        },
+        "modrinth": {
+          "type": "string",
+          "description": "Modrinth project ID or slug, when it differs from the key.",
+          "pattern": "^[^\\s/]{3,64}$"
+        },
+        "curseforge": {
+          "type": [
+            "integer",
+            "string"
+          ],
+          "minimum": 1,
+          "minLength": 1,
+          "description": "CurseForge project ID or slug, when it differs from the key."
+        },
+        "repo": {
+          "$ref": "#/definitions/repo"
+        },
+        "tag": {
+          "type": "string",
+          "description": "GitHub release tag. Without it, the newest release allowed by `channel`.",
+          "minLength": 1
+        },
+        "asset": {
+          "type": "string",
+          "description": "Glob that must match exactly one GitHub release asset.",
+          "minLength": 1
+        },
+        "url": {
+          "$ref": "#/definitions/https"
+        },
+        "sha512": {
+          "$ref": "#/definitions/sha512"
+        },
+        "path": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/relpath"
+            }
+          ],
+          "pattern": "^jars/",
+          "description": "Jar inside the pack's jars/ folder."
+        },
+        "pin": {
+          "type": "string",
+          "description": "Exact version number, or Modrinth version ID / CurseForge file ID.",
+          "minLength": 1
+        },
+        "channel": {
+          "enum": [
+            "release",
+            "beta",
+            "alpha"
+          ],
+          "description": "Least stable release type allowed. Default: release."
+        },
+        "ignore_dependencies": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/key"
+          },
+          "uniqueItems": true,
+          "description": "Lock keys or slugs of declared dependencies not to add."
+        },
+        "side": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/side"
+            }
+          ],
+          "description": "Overrides the detected side."
+        },
+        "optional": {
+          "type": "boolean",
+          "default": false,
+          "description": "Players may turn it off."
+        },
+        "default": {
+          "type": "boolean",
+          "default": true,
+          "description": "For optional entries: whether it starts turned on."
+        },
+        "redistribute": {
+          "type": "boolean",
+          "description": "true: always allow bundling. false: never bundle. Unset: decided by the license."
+        }
+      },
+      "required": [],
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "source": {
+                "const": "github"
+              }
+            },
+            "required": [
+              "source"
+            ]
+          },
+          "then": {
+            "required": [
+              "repo"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "source": {
+                "const": "url"
+              }
+            },
+            "required": [
+              "source"
+            ]
+          },
+          "then": {
+            "required": [
+              "url",
+              "sha512"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "source": {
+                "const": "local"
+              }
+            },
+            "required": [
+              "source"
+            ]
+          },
+          "then": {
+            "required": [
+              "path"
+            ]
+          }
+        },
+        {
+          "if": {
+            "anyOf": [
+              {
+                "required": [
+                  "repo"
+                ]
+              },
+              {
+                "required": [
+                  "tag"
+                ]
+              },
+              {
+                "required": [
+                  "asset"
+                ]
+              }
+            ]
+          },
+          "then": {
+            "properties": {
+              "source": {
+                "const": "github"
+              }
+            },
+            "required": [
+              "source"
+            ]
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "url"
+            ]
+          },
+          "then": {
+            "properties": {
+              "source": {
+                "const": "url"
+              }
+            },
+            "required": [
+              "source"
+            ]
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "path"
+            ]
+          },
+          "then": {
+            "properties": {
+              "source": {
+                "const": "local"
+              }
+            },
+            "required": [
+              "source"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "source": {
+                "enum": [
+                  "github",
+                  "url",
+                  "local"
+                ]
+              }
+            },
+            "required": [
+              "source"
+            ]
+          },
+          "then": {
+            "not": {
+              "required": [
+                "pin"
+              ]
+            }
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "default"
+            ]
+          },
+          "then": {
+            "properties": {
+              "optional": {
+                "const": true
+              }
+            },
+            "required": [
+              "optional"
+            ]
+          }
+        }
+      ]
+    }
+  }
+}

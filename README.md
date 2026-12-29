@@ -1,399 +1,100 @@
-# go-cli-template
+# packdex
 
-<img width="480" height="270" alt="screenshot-2026-02-23_16-30-13" src="https://github.com/user-attachments/assets/65386b56-f06f-47be-9063-5c947b30dc51" />
+packdex is a command line tool that builds and maintains **NeoForge** modpacks
+and exports them for Modrinth and CurseForge. A pack is a folder of plain files
+that you keep in Git.
 
-A generic CLI tool template built with Go, Cobra, and Bubble Tea. This template provides a foundation for building interactive command-line applications with a clean architecture and modern UI components.
+- `packdex.toml` lists what you want.
+- `packdex.lock` records the exact files, with their hashes.
+- `files/` holds configs and other files that are copied as they are.
 
-## Combined starter: CLI + agent-friendly Go architecture
-
-This repository merges the interactive Cobra/Bubble Tea CLI starter with the
-**application boundaries and quality tooling** of `go-agentic-template`.
-The latter is a starter for AI-assisted Go development, **not** an LLM agent
-framework. No language-model runtime has been added.
-
-The original CLI remains the primary executable and retains TOML settings,
-TUI components, shell completion, packaging recipes, and Astro documentation.
-The merged application also includes:
-
-- `internal/runtimeconfig/`: injectable, validated `APP_ENV` and `LOG_LEVEL`
-  settings, independent of the existing TOML configuration manager.
-- `internal/logging/`: `slog` logging with text output for development and
-  JSON for test/production.
-- `internal/greeting/`: testable sample business logic with injected logger.
-- `go-cli-template greet [name]`: a working, non-interactive CLI command that
-  composes the runtime settings, logger, and sample business logic.
-- `Makefile`, `just check`, GitHub Actions CI, Dependabot, opt-in git hooks,
-  and optional pinned anti-slop Go lint checks.
-
-### Try the integrated command
-
-Requires Go **1.26.10** (see `go.mod`). For the CLI/development tasks, use
-[Just](https://just.systems/); GNU Make is additionally needed for the
-agentic quality checks.
-
-```sh
-go mod download
-go run ./cmd/go-cli-template greet Ada
-APP_ENV=production go run ./cmd/go-cli-template greet Ada
-LOG_LEVEL=warn APP_ENV=production go run ./cmd/go-cli-template greet Ada
-just check
-```
-
-The first greeting is logged as structured text; the second is a JSON log
-record. The third intentionally produces no greeting event because the event
-is emitted at `info` level and the configured threshold is `warn`.
-
-`sample.env` documents the optional environment variables. `.env` is **not**
-automatically loaded; explicitly source it when desired:
-
-```sh
-cp sample.env .env
-set -a; . ./.env; set +a
-just build-run
-```
-
-The existing XDG/global/local TOML configuration and `--config` flag still
-control CLI presentation. They are separate from the runtime environment
-variables used by `greet`, so existing CLI configuration remains compatible.
-
-### Checks
-
-`just check` (or `make check`) runs `gofmt` verification, `go vet ./...`, the
-pinned custom `golangci-lint` with anti-slop rules for every package,
-`go test -race ./...`, **80% minimum coverage for the runtime packages**, and
-a compiled CLI binary. The coverage threshold does not apply
-retrospectively to the original CLI/TUI packages. To run optional vulnerability
-checks, install `govulncheck` and use `just audit`. To enable pre-commit hooks
-in an initialized Git repository, use `just hooks-install`.
-
-The quality-check tooling is inherited from the agentic starter and may
-require installing `golangci-lint` v2.15.0 and network access for its first
-custom plugin build. `just test` remains a quicker standard test command.
-
-### Source attribution
-
-The agentic runtime modules and selected repository tooling were adapted from
-[`rigerc/go-agentic-template`](https://github.com/rigerc/go-agentic-template).
-Its BSD-2-Clause license text is retained in
-[`third_party/go-agentic-template/LICENSE`](third_party/go-agentic-template/LICENSE).
-Other CLI files retain their original provenance; this merge does not assign a
-new license to them.
-
-## Features
-
-- Interactive list with filtering
-- [Built on go Cobra](https://github.com/spf13/cobra)
-- Configuration management with TOML
-- Styles, build scripts, and tests to get you started.
-- [Inline Bubble Tea v2 TUI components](https://github.com/charmbracelet/bubbletea)
-- Homebrew and aur package management with TOML too!
-- Automatic documentation with [gomarkdoc](https://github.com/princjef/gomarkdoc) and [astro starlight](https://starlight.astro.build/)
-  - With automated github deployment workflow
-- [Just](https://just.systems/) recipes to build and release to your favorite package manager
-  - homebrew tap, AUR, Github release, and manual download are currently supported
-- XDG Base Directory support
-- Utils for NerdFont, and Editor interaction
-- Integration and unit tested
-- Shell completion (bash, zsh, fish, powershell)
-
-## Author's Note
-
-This project was created by deconstructing another cli tool I created: [prompter-cli](https://devan.gg/prompter-cli), a cli tool to organize prompts and skills. I wanted a reusable way to create go cli tools that were fast and looked pretty.
-
-I then used this project to bootstrap [bookmark](https://devan.gg/bookmark), a go based approach to organize shell aliases. I then took what I learned building bookmark and incorporated those learnings back into this project. 
-
-If you're here; those projects may also interest you! :)
-
-
-## Requirements
-
-- [Go]([https://go.dev/]) for doing the thing.
-- [Just](https://just.systems/) for running scripts.
-- [Bun](https://bun.sh/) for docs generation. Easily sub for `npm` if preferred.
+It imports `.mrpack`, CurseForge zips and packwiz packs, installs into a client
+or server folder, updates that folder without overwriting your edits, and
+exports the pack again.
 
 ## Quick start
 
+You need Go 1.27.5 or newer to build it.
 
-```bash
-# Clone the repo
-gh repo clone imdevan/go-cli-template
-cd go-cli-template
-
-# Just build and run
-just build-run
+```sh
+git clone https://github.com/rigerc/packdex
+cd packdex
+make build                     # writes dist/packdex
 ```
 
-## Using this as a template
+Put `dist/packdex` on your `PATH`. Then start a pack:
 
-This project is designed to be forked and adapted. The single source of truth for all project metadata is `internal/package/package.toml`. 
-<br>
-Changing it and running `just sync` propagates your values everywhere.
-
-### Steps
-
-1. Fork or clone the repository.
-2. Edit `internal/package/package.toml` with your project details:
-
-```toml
-name        = "my-tool"
-module      = "github.com/you/my-tool"
-description = "What my tool does"
-version     = "0.1.0"
-repository  = "https://github.com/you/my-tool"
-docs_site   = "https://you.github.io"
-docs_base   = "/my-tool"
+```sh
+packdex init my-pack --minecraft 1.21.1 --loader-version 21.1.200
+cd my-pack
+packdex add jade               # by slug, ID or URL
+packdex install                # into run/client
+packdex export modrinth        # into dist/
 ```
 
-3. Run `just sync` to propagate changes.
-4. Review the diff with `git diff`.
-5. Build and verify: `just build && just test`
+Or start from a pack you already have:
 
-### What `just sync` updates
+```sh
+packdex import ~/Downloads/pack.mrpack --to my-pack
+```
 
-- Go module name in `go.mod` and all import paths throughout `internal/` and `cmd/`
-- Binary name in the justfile and build scripts
-- Config directory paths in `internal/utils/paths.go`
-- Shell completion examples
-- README description block
-- Version constant in `cmd/*/root.go`
+Play a pack through a supported launcher (Prism, Pandora or cmd-launcher):
 
-After syncing, add your own commands under `cmd/`, domain types under `internal/domain/`, and UI components under `internal/ui/`.
+```sh
+packdex launcher create prism my-pack   # or launcher link for an existing instance
+packdex play                            # install the client side and start it
+```
+
+## Limits
+
+- NeoForge only. Minecraft 1.20.1 or later. No Forge, Fabric or Quilt.
+- packdex does not download Minecraft or NeoForge for the client. `packdex play`
+  installs a pack into a launcher instance (Prism, Pandora or cmd-launcher) and
+  asks the launcher to fetch the game and start it. `run server` installs the
+  server's NeoForge for local testing.
+- Pairing a mod's Modrinth and CurseForge files by size is probable, not
+  proven. packdex says which entries are unproven. How often size pairing is
+  right has not been measured yet (see `scripts/paircheck`).
+- The CurseForge export for Minecraft 1.20.1 uses a loader ID that is not
+  verified against the CurseForge app.
+- Exports have not yet been checked by launching them in Prism, the Modrinth App
+  or the CurseForge App. Test a pack before you publish it.
+
+## CurseForge key
+
+A CurseForge API key is **optional**. packdex ships without one. To read files
+from CurseForge, get your own key from CurseForge and either set
+`CURSEFORGE_API_KEY` or run `packdex config set curseforge_api_key`. Never
+commit a key.
 
 ## Documentation
 
-Documentation is built with [Astro Starlight](https://starlight.astro.build/) and lives in `docs/`. Content is generated automatically from the Go source and project markdown files — you generally don't edit `docs/src/content/docs/` by hand.
+- [Configuration](CONFIG.md)
+- [Installation](INSTALL.md)
+- [Commands](docs/src/content/docs/commands)
+- Guides: [importing](docs/src/content/docs/guides/importing.md),
+  [exporting](docs/src/content/docs/guides/exporting.md),
+  [servers](docs/src/content/docs/guides/servers.md)
+- [Manifest reference](docs/src/content/docs/reference/manifest.md)
+- [Format specification](spec/SPEC.md) and [JSON Schemas](spec/schemas)
 
-However you can easily customize the look of your docs by editing the styles located in `docs/src/styles/custom.css`.
+## Credits
 
-### Go Docs
-
-Go docs are generated via [gomarkdoc](https://github.com/princjef/gomarkdoc)
-
-Into **API Reference**
-
-These docs are intended to be be seen only for the development of the project.
-
-They contain the documentation for the development of the project; they are not needed by users of the cli tool you are building.
-
-### readme, install, config, and contributing
-
-These pages are pulled whole sale from the markdown files in the project. 
-Frontmatter is added to play nice with Startlight.
-
-### Commands `cmd`
-
-These pages are generated from go doc comments from the `/cmd` folder which
-contains all commands a potential user of the cli tool would use. 
-
-As well as some bash scripting to pull out information on any flag params for a given command.
-
-### How docs are generated
-
-#### just docs-dev
-
-Build the docs and watch for changes.
-
-#### just docs-build
-
-Build docs for production.
-
-#### just docs-generate
-
-Running `just docs-generate` (or implicitly via `just docs-dev` / `just docs-build`) runs `go-cli-docs generate`, which:
-
-1. **Reads `internal/package/package.toml`** and writes `docs/config.mjs` and `docs/sidebar.mjs` with the current project name, description, repository URL, and base path.
-2. **Imports markdown files** from the repository root:
-   - `README.md` → `docs/src/content/docs/index.md`
-   - `INSTALL.md` → `docs/src/content/docs/install.md`
-   - `CONFIG.md` → `docs/src/content/docs/configuration.md`
-3. **Generates command pages** by parsing each `cmd/<name>/*.go` file for `Use`, `Short`, flags, and godoc comments — one page per command under `docs/src/content/docs/commands/`.
-4. **Generates API reference pages** using [gomarkdoc](https://github.com/princjef/gomarkdoc) for every package under `internal/` (including `internal/adapters/*`), outputting to `docs/src/content/docs/api/`.
-    - The API reference is only rendered in the side bar during development. 
-    - As it is internal and not pertinent to users of the cli tool, but still very helpful for maintainers
-
-### API Reference visibility
-
-The API Reference section is **internal** and only rendered in development by default. When you run `just docs-dev`, the sidebar includes all `internal/` package docs. In a production build (`NODE_ENV=production`), the API Reference is hidden — unless the project name is `go-cli-template`, in which case it is always shown as a live example.
-
-This means when you use this template for your own project, your production docs site will be clean and user-facing, while you still get the full API reference locally during development.
-
-```bash
-just docs-dev      # Serves docs at http://localhost:4321 with API reference visible
-just docs-build    # Builds production site — API reference hidden for non-template projects
-```
-
-## Architecture
-
-Items marked `*` are updated by `just sync`.
-
-```
-.
-├── go.mod                      # Go packages       *
-├── justfile                    # Just run commands *
-├── README.md                   # You are here      *
-│
-├── cmd/                        # CLI commands
-│   └── go-cli-template/        # Renamed with just sync      *
-│       ├── main.go             # Binary entry point
-│       ├── root.go             # Root command, config wiring, app init
-│       ├── config.go           # `config` subcommand
-│       ├── config_init.go      # `config init` subcommand
-│       └── completion.go       # Shell completion subcommand *
-│
-└── internal/
-    ├── package/
-    │   └── package.toml        # Source of truth — edit this, then run just sync
-    │
-    ├── app/                    # Application bootstrap
-    ├── config/                 # Loads and parses config.toml
-    ├── domain/                 # Core types and data models
-    ├── errors/                 # Shared error types
-    ├── workflow/               # Business logic layer
-    ├── ui/                     # Bubble Tea TUI components
-    │   ├── list.go             # Interactive filterable list
-    │   ├── theme.go            # Color/style definitions
-    │   ├── confirmation.go     # Yes/no prompt
-    │   ├── textarea.go         # Multi-line text input
-    │   ├── help.go             # Help bar
-    │   ├── container.go        # Layout helpers
-    │   ├── exit_message.go     # Post-exit message rendering
-    │   └── responsive.go       # Terminal size utilities
-    ├── adapters/               # Thin wrappers around external interactions
-    │   ├── editor/             # Opens files in the user's configured editor
-    │   ├── clipboard/          # Read/write system clipboard
-    │   ├── shell/              # Shell command execution
-    │   ├── tty/                # TTY detection
-    │   └── icon/               # Nerd Font icon helpers
-    ├── utils/                  # Stateless helpers
-    │   ├── paths.go            # XDG config/data/cache path resolution
-    │   └── time.go             # Time formatting helpers
-    ├── testutil/               # Shared test fixtures and helpers
-    └── package/                # Reads package.toml metadata at runtime
-```
-
-## Commands
-
-```bash
-go-cli-template                 # Root command (placeholder shows folder content)
-go-cli-template config          # View or edit configuration
-go-cli-template config init     # Generate default config file
-go-cli-template completion      # Generate shell completion scripts
-go-cli-template greet [name]    # Structured example greeting
-```
+packdex can use [ModDex](https://moddex.gg) to find projects and to link a mod's
+Modrinth and CurseForge pages. Ratings it shows are reviews from ModDex. packdex
+is an independent project and is not made or endorsed by ModDex, Modrinth,
+CurseForge or NeoForged. If ModDex is unavailable, packdex asks the platforms
+directly.
 
 ## Development
 
-### Build & Run
+See [CONTRIBUTING.md](CONTRIBUTING.md). `make check` runs every check.
 
-```bash
-just build           # Build the binary
-just build-run       # Build and run the binary
-just dev-build       # Build with debug symbols (disables optimizations)
-just watch           # Watch for changes and rebuild automatically
-just install         # Install binary to /usr/local/bin
-just uninstall       # Remove binary from /usr/local/bin
-just clean           # Remove build artifacts (bin/)
-```
+The repository began as a CLI template. Its quality tooling was adapted from
+[`rigerc/go-agentic-template`](https://github.com/rigerc/go-agentic-template);
+that BSD-2-Clause license is kept in
+[`third_party/go-agentic-template/LICENSE`](third_party/go-agentic-template/LICENSE).
 
-### Testing
+## License
 
-```bash
-just test            # Run all tests
-just check           # Go quality, race tests, runtime coverage, build
-just test-verbose    # Run tests with verbose output
-```
-
-### Project Sync
-
-```bash
-just sync            # Sync all project files from package.toml metadata
-```
-
-### Documentation
-
-```bash
-just docs-init       # Install documentation dependencies (bun install)
-just docs-generate   # Generate API docs and content pages from source
-just docs-dev        # Generate docs and start local dev server
-just docs-build      # Generate docs and build production site
-just docs-preview    # Preview the production build locally
-just docs-clean      # Remove generated docs and build artifacts
-```
-
-### Package Distribution
-
-```bash
-just init-homebrew-tap            # Initialize a Homebrew tap repository
-just init-aur-repo                # Initialize an AUR repository
-just update-homebrew-formula 1.0.0  # Update Homebrew formula to a version
-just update-aur-pkgbuild 1.0.0      # Update AUR PKGBUILD to a version
-```
-
-### Tags & Releases
-
-```bash
-just tag 1.0.0           # Create and push a git tag
-just tag-delete 1.0.0    # Delete a git tag locally and remotely
-just tag-list            # List recent tags
-just release 1.0.0       # Full release (build, tag, publish)
-just github-release 1.0.0   # Create a GitHub release with assets
-just deploy-aur 1.0.0       # Deploy to AUR
-just deploy-homebrew 1.0.0  # Deploy to Homebrew tap
-just deploy-all 1.0.0       # Deploy to all targets
-```
-
-## Configuration
-
-Configuration is stored at `$XDG_CONFIG_HOME/go-cli-template/config.toml` (typically `~/.config/go-cli-template/config.toml`).
-
-### Options
-
-| Option | Type | Default | Description |
-|--------|------|---------|-------------|
-| `editor` | string | `nvim` | Editor opened by `config` and other editor-aware commands |
-| `interactive_default` | bool | `false` | Start in interactive TUI mode when no arguments are given |
-| `list_spacing` | string | `space` | List density: `compact` (title only), `tight` (title + description), `space` (with margins) |
-| `headings` | string | `15` | Heading color |
-| `primary` | string | `02` | Primary accent color |
-| `secondary` | string | `06` | Secondary accent color |
-| `text` | string | `07` | Body text color |
-| `text_highlight` | string | `06` | Highlighted text color |
-| `description_highlight` | string | `05` | Highlighted description color |
-| `tags` | string | `13` | Tags color |
-| `flags` | string | `12` | Flags/key color |
-| `muted` | string | `08` | Muted/dimmed text color |
-| `border` | string | `08` | Border color |
-
-Colors accept named values, terminal palette indices, or hex strings (e.g. `7`, `"#ff8800"`).
-
-### How configuration flows through the project
-
-- `internal/config` loads and parses `config.toml` at startup, providing a `Config` struct available to all commands.
-- `internal/utils/paths.go` uses XDG paths derived from the project name to locate the config file.
-- `internal/ui` reads color and spacing values from config to build Bubble Tea styles — all theme colors come from the loaded config rather than hardcoded constants.
-- `internal/adapters/editor` uses the `editor` field to open files in the user's preferred editor.
-- The `interactive_default` flag controls whether the root command drops into the TUI automatically or requires an explicit argument.
-
-To generate a config file with defaults:
-
-```bash
-go-cli-template config init
-go-cli-template config init --force    # Overwrite existing
-go-cli-template config init --editor   # Create and open in editor
-```
-
-To edit the config directly:
-
-```bash
-go-cli-template config
-```
-
-See `CONFIG.md` for the full reference or `example-config.toml` for a ready-to-copy example.
-
-## Installation
-
-See `INSTALL.md` for installation options.
-
-# Thank you!
-
-This project was made by deconstructing another cli project of mine [Prompter](http://devan.gg/prompter-cli/). Check it out if you like fiddling with coding agents and want a more vim centric way of managing your prompting!
+MIT, see [LICENSE](LICENSE).

@@ -1,0 +1,185 @@
+package pkgio
+
+import (
+	"cmp"
+	"context"
+	"encoding/json"
+	"fmt"
+	"slices"
+	"strconv"
+	"strings"
+	"sync"
+
+	"github.com/rigerc/packdex/internal/model"
+	"github.com/rigerc/packdex/internal/platform"
+)
+
+// lookups is how many single-file requests run at once.
+const lookups = 8
+
+func (b *builder) curseForge(ctx context.Context) error {
+	data, err := b.src.bytes("manifest.json")
+	if err != nil {
+		return err
+	}
+	var m cfManifest
+	if err := json.Unmarshal(data, &m); err != nil {
+		e := invalid("manifest.json is not valid")
+		e.Err = err
+		return e
+	}
+	if m.ManifestType != "minecraftModpack" || m.ManifestVersion != 1 {
+		return invalid("only version 1 Minecraft modpack manifests are supported")
+	}
+	loader, err := cfNeoForge(m)
+	if err != nil {
+		return err
+	}
+	if err := b.setVersions(m.Name, m.Version, m.Minecraft.Version, loader); err != nil {
+		return err
+	}
+	if m.Author != "" {
+		b.out.Manifest.Authors = []string{m.Author}
+	}
+	if len(m.Files) > 0 {
+		if err := b.curseFiles(ctx, m.Files); err != nil {
+			return err
+		}
+	}
+	folder := m.Overrides
+	if folder == "" {
+		folder = "overrides"
+	}
+	if err := model.CheckRelPath(folder); err != nil {
+		return err
+	}
+	return b.overrides(ctx, []overrideDir{{prefix: folder, side: model.SideBoth}})
+}
+
+func cfNeoForge(m cfManifest) (string, error) {
+	version := ""
+	for _, l := range m.Minecraft.ModLoaders {
+		name, v, _ := strings.Cut(l.ID, "-")
+		if name != model.LoaderNeoForge {
+			return "", invalid("the pack needs %s; only NeoForge is supported", strconv.Quote(l.ID))
+		}
+		if version == "" || l.Primary {
+			version = strings.TrimPrefix(v, m.Minecraft.Version+"-")
+		}
+	}
+	return version, nil
+}
+
+func (b *builder) curseFiles(ctx context.Context, files []cfFile) error {
+	if b.opts.CurseForge == nil {
+		return failf(model.CodeKeyMissing, "Set CURSEFORGE_API_KEY", "importing a CurseForge pack needs a CurseForge API key")
+	}
+	if b.opts.Fetcher == nil {
+		return failf(model.CodeInternal, "", "no downloader to compute sha512")
+	}
+	if len(files) > b.src.limits.Files {
+		return invalid("the pack lists more than %d files", b.src.limits.Files)
+	}
+	releases, err := b.curseReleases(ctx, files)
+	if err != nil {
+		return err
+	}
+	ids := make([]string, len(files))
+	refs := map[string]model.FileRef{}
+	for i, f := range files {
+		ids[i] = strconv.FormatInt(f.ProjectID, 10)
+		ref := releases[i].File
+		ref.Source = model.CurseForge
+		refs[ids[i]+":"+strconv.FormatInt(f.FileID, 10)] = ref
+	}
+	projects, err := lookupProjects(ctx, b.opts.CurseForge, ids)
+	if err != nil {
+		return err
+	}
+	results, err := b.opts.Fetcher.FetchAll(ctx, refs)
+	if err != nil {
+		return fmt.Errorf("download files to compute sha512: %w", err)
+	}
+	order := make([]int, len(files))
+	for i := range order {
+		order[i] = i
+	}
+	// Sorting by ID keeps -2 suffixes the same whatever order the pack lists.
+	sortByIDs(order, files)
+	for _, i := range order {
+		f, release := files[i], releases[i]
+		id := strconv.FormatInt(f.ProjectID, 10)
+		project := projects[id]
+		result := results[id+":"+strconv.FormatInt(f.FileID, 10)]
+		ref := refs[id+":"+strconv.FormatInt(f.FileID, 10)]
+		ref.ProjectID, ref.FileID = id, strconv.FormatInt(f.FileID, 10)
+		ref.URL, ref.Size, ref.Hashes = "", result.Size, result.Hashes
+		if ref.Distribution == nil {
+			ref.Distribution = project.Distribution
+		}
+		typ := project.Type
+		if typ == "" {
+			// Without a platform type the file name is all there is.
+			typ = model.TypeMod
+			if strings.HasSuffix(strings.ToLower(ref.Filename), ".zip") {
+				typ = model.TypeResourcePack
+			}
+		}
+		slug := project.Slug
+		if slug == "" {
+			slug = stem(ref.Filename)
+		}
+		in := newIncoming(typ, slug, project.Name, release.Version, ref, project.Side, "")
+		in.entry.License, in.deps = project.License, release.Dependencies
+		if !f.Required {
+			off := false
+			in.rule.Optional, in.rule.Default = true, &off
+		}
+		if _, err := b.add(in); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// curseReleases looks up every file, a few at a time, in the given order.
+func (b *builder) curseReleases(ctx context.Context, files []cfFile) ([]platform.Release, error) {
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	releases := make([]platform.Release, len(files))
+	var (
+		wg    sync.WaitGroup
+		once  sync.Once
+		first error
+	)
+	slots := make(chan struct{}, lookups)
+	for i, f := range files {
+		slots <- struct{}{}
+		if ctx.Err() != nil {
+			break
+		}
+		wg.Go(func() {
+			defer func() { <-slots }()
+			r, err := b.opts.CurseForge.Release(ctx, strconv.FormatInt(f.ProjectID, 10), strconv.FormatInt(f.FileID, 10))
+			if err != nil {
+				once.Do(func() {
+					first = fmt.Errorf("look up CurseForge file %d of project %d: %w", f.FileID, f.ProjectID, err)
+					cancel()
+				})
+				return
+			}
+			releases[i] = r
+		})
+	}
+	wg.Wait()
+	if first == nil {
+		first = ctx.Err()
+	}
+	return releases, first
+}
+
+func sortByIDs(order []int, files []cfFile) {
+	slices.SortStableFunc(order, func(x, y int) int {
+		return cmp.Or(cmp.Compare(files[x].ProjectID, files[y].ProjectID), cmp.Compare(files[x].FileID, files[y].FileID))
+	})
+}

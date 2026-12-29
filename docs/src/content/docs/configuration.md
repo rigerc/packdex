@@ -1,99 +1,71 @@
 ---
 title: Configuration
-description: Configuration options for go-cli-template
+description: packdex settings
 ---
 
+packdex needs no configuration. Settings are per user, in `config.toml` in the
+`packdex` folder of your system's config folder:
 
-Configuration file location: `$XDG_CONFIG_HOME/go-cli-template/config.toml`
+| System | Usual path |
+|---|---|
+| Linux | `~/.config/packdex/config.toml` |
+| macOS | `~/Library/Application Support/packdex/config.toml` |
+| Windows | `%AppData%\packdex\config.toml` |
 
-## Configuration Options
-
-The following options can be set in your configuration file:
-
-### General Settings
-
-| Option | Type | Default | Description |
-|--------|------|---------|-------------|
-| `editor` | string | `nvim` | Editor to use for editing bookmarks and config files |
-| `interactive_default` | bool | `false` | Start in interactive mode by default when no arguments are provided |
-
-### Display Settings
-
-| Option | Type | Default | Description |
-|--------|------|---------|-------------|
-| `list_spacing` | string | `space` | List item spacing. Options: `compact` (title only), `tight` (title + description, no margin), `space` (default, with spacing) |
-
-### Colors
-
-Colors support named, numeric, or hex values (e.g., `7`, `13`, `"#ff8800"`).
-
-| Option | Type | Default | Description |
-|--------|------|---------|-------------|
-| `headings` | string | `15` | Color for headings |
-| `primary` | string | `02` | Primary color |
-| `secondary` | string | `06` | Secondary color |
-| `text` | string | `07` | Text color |
-| `text_highlight` | string | `06` | Highlighted text color |
-| `description_highlight` | string | `05` | Highlighted description color |
-| `tags` | string | `13` | Tags color |
-| `flags` | string | `12` | Flags color |
-| `muted` | string | `08` | Muted text color |
-| `border` | string | `08` | Border color |
-
-## Example Configuration
+`packdex config path` prints it.
 
 ```toml
-# General
-editor = "nvim"
+format = 1
+catalog = "auto"
+concurrency = 8
 
-# CLI behavior
-interactive_default = true
-
-# UI
-# list_spacing options: compact (title only), tight (title + description, no margin), space (default, with spacing)
-list_spacing = "space"
-
-# Colors
-# Colors support named, numeric, or hex values (ex: 7, 13, "#ff8800").
-headings = "15"
-primary = "02"
-secondary = "06"
-text = "07"
-text_highlight = "06"
-description_highlight = "05"
-tags = "13"
-flags = "12"
-muted = "08"
-border = "08"
+[credentials]
+curseforge_api_key = "your own key"
 ```
 
-## Initializing Configuration
+| Setting | Default | Meaning |
+|---|---|---|
+| `java_paths` | empty | Java programs to try first for `run server`, as absolute paths |
+| `accept_eula` | `false` | Accept Minecraft's EULA for `run server` without the flag |
+| `launchers.<name>.command` | on `PATH` | List: program and leading arguments for the launcher, such as `["flatpak", "run", "org.prismlauncher.PrismLauncher"]` |
+| `launchers.<name>.dir` | system launcher folder | Launcher data folder, an absolute path |
+| `catalog` | `auto` | Where to look projects up: `auto` uses ModDex and falls back to the platforms, `moddex` fails instead of falling back, `direct` never calls ModDex |
+| `cache_dir` | `packdex` in the user cache folder | Downloads and cached responses |
+| `concurrency` | `8` | Parallel downloads, 1 to 32 |
+| `curseforge_api_key` | none | Your own CurseForge API key |
+| `moddex_token` | none | A ModDex token |
+| `github_token` | none | A GitHub token, for a higher GitHub rate limit |
 
-To create a new configuration file with default values:
+The credential settings go in the `[credentials]` table. All of them are optional.
 
-```bash
-bookmark config init
+Launcher settings use one of the names `prism`, `pandora` or `cmd-launcher`:
+
+```toml
+[launchers.prism]
+command = ["prismlauncher"]
+dir = "/home/you/.local/share/PrismLauncher"
 ```
 
-To overwrite an existing configuration:
+The command is passed as a list, never through a shell. packdex removes its own
+credentials from the launcher's environment and never passes account or offline
+flags.
 
-```bash
-bookmark config init --force
+```sh
+packdex config set concurrency 4
+packdex config set curseforge_api_key   # asks without showing it
+packdex config set catalog ""           # remove a setting
+packdex config get catalog
+packdex config list                     # secrets show as "set"
 ```
 
-To create and immediately open in your editor:
+The environment variables `CURSEFORGE_API_KEY`, `MODDEX_TOKEN` and
+`GITHUB_TOKEN` win over the file. The flag `--catalog` wins for one run.
 
-```bash
-bookmark config init --editor
-```
+The file's [JSON Schema](https://github.com/rigerc/packdex/blob/main/spec/schemas/config.schema.json) helps editors.
 
-## Editing Configuration
+## Per pack, per computer
 
-To edit your configuration file:
-
-```bash
-bookmark config
-```
-
-This will open the config file in your configured editor.
-
+`.packdex/local.toml` in a pack folder remembers the game folders given with
+`install --to` and the `[launcher]` instance linked by `packdex launcher link`
+or `create`. It is not for Git. See the
+[schema](https://github.com/rigerc/packdex/blob/main/spec/schemas/local.schema.json).

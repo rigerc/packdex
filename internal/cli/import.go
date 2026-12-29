@@ -1,0 +1,36 @@
+package cli
+
+import (
+	"context"
+
+	"github.com/spf13/cobra"
+
+	"github.com/rigerc/packdex/internal/app"
+)
+
+func (r *runner) importCommand() *cobra.Command {
+	var to string
+	cmd := &cobra.Command{
+		Use:   "import <path>",
+		Short: "Make a pack from an .mrpack, CurseForge zip or packwiz pack",
+		Args:  cobra.ExactArgs(1),
+	}
+	cmd.RunE = func(cmd *cobra.Command, args []string) error {
+		return r.do(cmd, func(ctx context.Context, d *app.Deps) (Output, error) {
+			res, warnings, err := d.Import(ctx, app.ImportRequest{WorkDir: r.env.Dir, Source: args[0], To: to, Progress: r.progress()})
+			if err != nil {
+				return Output{Data: nil, Text: nil, Warnings: warnings}, err
+			}
+			return Output{
+				Data: JSON[app.ImportResult]{res},
+				Text: text(func(p *printer) {
+					p.line("Imported %s %s into %s", res.Name, res.Version, res.Dir)
+					p.line("%d mods, %d resource packs, %d shaders, %d files", res.Mods, res.ResourcePacks, res.Shaders, res.Files)
+				}),
+				Warnings: warnings,
+			}, nil
+		})
+	}
+	cmd.Flags().StringVar(&to, "to", "", "folder for the new pack (default: named after the pack)")
+	return cmd
+}

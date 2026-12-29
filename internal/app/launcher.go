@@ -1,0 +1,406 @@
+package app
+
+import (
+	"context"
+	"fmt"
+	"io"
+	"slices"
+
+	"github.com/rigerc/packdex/internal/install"
+	"github.com/rigerc/packdex/internal/launcher"
+	"github.com/rigerc/packdex/internal/launcher/cmdlauncher"
+	"github.com/rigerc/packdex/internal/launcher/pandora"
+	"github.com/rigerc/packdex/internal/launcher/prism"
+	"github.com/rigerc/packdex/internal/model"
+)
+
+// Warning codes of launcher commands.
+const (
+	WarnLauncherRunningUnknown model.Code = "launcher_running_unknown"
+)
+
+// LauncherStreams is where a started launcher or game reads and writes.
+type LauncherStreams struct {
+	Stdin  io.Reader
+	Stdout io.Writer
+	Stderr io.Writer
+}
+
+// LauncherInstance describes one instance found in a launcher.
+type LauncherInstance struct {
+	Name          string `json:"name"`
+	Path          string `json:"path"`
+	Minecraft     string `json:"minecraft"`
+	LoaderVersion string `json:"loader_version"`
+	Linked        bool   `json:"linked,omitempty"`
+}
+
+// LauncherListRequest describes `launcher list`.
+type LauncherListRequest struct {
+	WorkDir string
+	// Launcher is the launcher name. Empty uses the pack's linked launcher,
+	// else prism.
+	Launcher string
+	Streams  LauncherStreams
+	Environ  []string
+}
+
+// LauncherListResult lists the instances of one launcher.
+type LauncherListResult struct {
+	Launcher  string             `json:"launcher"`
+	Instances []LauncherInstance `json:"instances"`
+}
+
+// LauncherLinkRequest describes `launcher link`.
+type LauncherLinkRequest struct {
+	WorkDir  string
+	Launcher string
+	Instance string
+	Streams  LauncherStreams
+	Environ  []string
+}
+
+// LauncherCreateRequest describes `launcher create`.
+type LauncherCreateRequest struct {
+	WorkDir  string
+	Launcher string
+	Instance string
+	Streams  LauncherStreams
+	Environ  []string
+}
+
+// LauncherLinkResult is the linked instance.
+type LauncherLinkResult struct {
+	Launcher      string `json:"launcher"`
+	Instance      string `json:"instance"`
+	Path          string `json:"path"`
+	Minecraft     string `json:"minecraft"`
+	LoaderVersion string `json:"loader_version"`
+	Managed       bool   `json:"managed"`
+}
+
+// PlayRequest describes `play`.
+type PlayRequest struct {
+	WorkDir string
+	World   string
+	Server  string
+	Frozen  bool
+	// Streams are given to the launcher program. With --json, Stdout should be
+	// stderr so stdout carries only the result.
+	Streams  LauncherStreams
+	Environ  []string
+	Progress Progress
+}
+
+// PlayResult says what `play` installed and started.
+type PlayResult struct {
+	Launcher      string          `json:"launcher"`
+	Instance      string          `json:"instance"`
+	Path          string          `json:"path"`
+	Minecraft     string          `json:"minecraft"`
+	LoaderVersion string          `json:"loader_version"`
+	Managed       bool            `json:"managed"`
+	Updated       bool            `json:"updated"`
+	Changed       bool            `json:"changed"`
+	Actions       []InstallAction `json:"actions"`
+	Started       bool            `json:"started"`
+}
+
+// launcherRegistry returns the adapters this build supports. Tests replace it
+// to use a fake launcher.
+func (d *Deps) launcherRegistry() *launcher.Registry {
+	if d.launchers != nil {
+		return d.launchers
+	}
+	reg := launcher.NewRegistry()
+	reg.Register(model.LauncherPrism, func(rt launcher.Runtime) launcher.Launcher { return prism.New(rt) })
+	reg.Register(model.LauncherPandora, func(rt launcher.Runtime) launcher.Launcher { return pandora.New(rt) })
+	reg.Register(model.LauncherCmdLauncher, func(rt launcher.Runtime) launcher.Launcher { return cmdlauncher.New(rt) })
+	return reg
+}
+
+func (d *Deps) openLauncher(name model.LauncherName, streams LauncherStreams, environ []string) (launcher.Launcher, error) {
+	factory, ok := d.launcherRegistry().Lookup(name)
+	if !ok {
+		return nil, usage("launcher "+string(name)+" is not available in this build",
+			"Use a launcher this build supports, or update packdex")
+	}
+	lc := d.Config.Launchers[string(name)]
+	return factory(launcher.Runtime{
+		Options: launcher.Options{Command: slices.Clone(lc.Command), Dir: lc.Dir},
+		Environ: environ, Stdin: streams.Stdin, Stdout: streams.Stdout, Stderr: streams.Stderr,
+	}), nil
+}
+
+// packLocal finds the pack around workDir and reads its local.toml.
+func packLocal(workDir string) (string, install.Local, error) {
+	packDir, err := FindPack(workDir)
+	if err != nil {
+		return "", install.Local{}, err
+	}
+	local, err := install.ReadLocal(packDir)
+	if err != nil {
+		return "", install.Local{}, err
+	}
+	return packDir, local, nil
+}
+
+func parseLauncherName(raw string) (model.LauncherName, error) {
+	if raw == "" {
+		return "", usage("a launcher name is needed", "Use prism")
+	}
+	return launcher.ParseName(raw)
+}
+
+func findInstance(instances []launcher.Instance, name string) (launcher.Instance, bool) {
+	for _, inst := range instances {
+		if inst.Name == name {
+			return inst, true
+		}
+	}
+	return launcher.Instance{}, false
+}
+
+// LauncherList lists the instances of a launcher (SPEC section 4.4).
+func (d *Deps) LauncherList(ctx context.Context, q LauncherListRequest) (LauncherListResult, error) {
+	res := LauncherListResult{Launcher: "", Instances: []LauncherInstance{}}
+	linkedLauncher, linkedInstance := "", ""
+	if packDir, err := FindPack(q.WorkDir); err == nil {
+		local, err := install.ReadLocal(packDir)
+		if err != nil {
+			return res, err
+		}
+		if local.Launcher != nil {
+			linkedLauncher, linkedInstance = local.Launcher.Name, local.Launcher.Instance
+		}
+	} else if model.CodeOf(err) != model.CodePackNotFound {
+		return res, err
+	}
+	name := q.Launcher
+	if name == "" {
+		name = linkedLauncher
+	}
+	if name == "" {
+		name = string(model.LauncherPrism)
+	}
+	parsed, err := parseLauncherName(name)
+	if err != nil {
+		return res, err
+	}
+	adapter, err := d.openLauncher(parsed, q.Streams, q.Environ)
+	if err != nil {
+		return res, err
+	}
+	instances, err := adapter.Instances(ctx)
+	if err != nil {
+		return res, err
+	}
+	res.Launcher = string(parsed)
+	for _, inst := range instances {
+		res.Instances = append(res.Instances, LauncherInstance{
+			Name: inst.Name, Path: inst.Path, Minecraft: inst.Minecraft, LoaderVersion: inst.LoaderVersion,
+			Linked: string(parsed) == linkedLauncher && inst.Name == linkedInstance,
+		})
+	}
+	return res, nil
+}
+
+// LauncherLink links an existing launcher instance to the pack (SPEC section
+// 4.4 and section 7.1).
+func (d *Deps) LauncherLink(ctx context.Context, q LauncherLinkRequest) (LauncherLinkResult, error) {
+	var res LauncherLinkResult
+	packDir, local, err := packLocal(q.WorkDir)
+	if err != nil {
+		return res, err
+	}
+	parsed, err := parseLauncherName(q.Launcher)
+	if err != nil {
+		return res, err
+	}
+	if err := launcher.CheckInstanceName(q.Instance); err != nil {
+		return res, err
+	}
+	adapter, err := d.openLauncher(parsed, q.Streams, q.Environ)
+	if err != nil {
+		return res, err
+	}
+	instances, err := adapter.Instances(ctx)
+	if err != nil {
+		return res, err
+	}
+	inst, ok := findInstance(instances, q.Instance)
+	if !ok {
+		return res, &model.Error{
+			Code: model.CodeNotFound, Message: fmt.Sprintf("instance %q was not found in %s", q.Instance, parsed),
+			Hint: "Run packdex launcher list " + string(parsed), Entries: nil, Err: nil,
+		}
+	}
+	managed := local.Launcher != nil && local.Launcher.Name == string(parsed) &&
+		local.Launcher.Instance == inst.Name && local.Launcher.Managed
+	local.Launcher = &install.Launcher{Name: string(parsed), Instance: inst.Name, Managed: managed}
+	if err := install.WriteLocal(packDir, local); err != nil {
+		return res, err
+	}
+	res = LauncherLinkResult{
+		Launcher: string(parsed), Instance: inst.Name, Path: inst.Path,
+		Minecraft: inst.Minecraft, LoaderVersion: inst.LoaderVersion, Managed: managed,
+	}
+	return res, nil
+}
+
+// LauncherCreate creates an instance with the pack's versions and links it
+// (SPEC section 4.4). It never overwrites an existing instance.
+func (d *Deps) LauncherCreate(ctx context.Context, q LauncherCreateRequest) (LauncherLinkResult, error) {
+	var res LauncherLinkResult
+	packDir, local, err := packLocal(q.WorkDir)
+	if err != nil {
+		return res, err
+	}
+	p, err := OpenPack(packDir)
+	if err != nil {
+		return res, err
+	}
+	parsed, err := parseLauncherName(q.Launcher)
+	if err != nil {
+		return res, err
+	}
+	if err := launcher.CheckInstanceName(q.Instance); err != nil {
+		return res, err
+	}
+	adapter, err := d.openLauncher(parsed, q.Streams, q.Environ)
+	if err != nil {
+		return res, err
+	}
+	inst, err := adapter.Create(ctx, launcher.Spec{
+		Name: q.Instance, Minecraft: p.Manifest.Minecraft, LoaderVersion: p.Manifest.Loader.Version,
+	})
+	if err != nil {
+		return res, err
+	}
+	local.Launcher = &install.Launcher{Name: string(parsed), Instance: inst.Name, Managed: true}
+	if err := install.WriteLocal(packDir, local); err != nil {
+		return res, err
+	}
+	res = LauncherLinkResult{
+		Launcher: string(parsed), Instance: inst.Name, Path: inst.Path,
+		Minecraft: p.Manifest.Minecraft, LoaderVersion: p.Manifest.Loader.Version, Managed: true,
+	}
+	return res, nil
+}
+
+// Play installs the client side into the linked launcher's instance and asks
+// the launcher to start it (SPEC section 4.4).
+func (d *Deps) Play(ctx context.Context, q PlayRequest) (PlayResult, []model.Warning, error) {
+	var res PlayResult
+	if q.World != "" && q.Server != "" {
+		return res, nil, usage("--world and --server cannot be used together", "Choose one of them")
+	}
+	packDir, local, err := packLocal(q.WorkDir)
+	if err != nil {
+		return res, nil, err
+	}
+	if local.Launcher == nil {
+		return res, nil, usage("this pack has no linked launcher instance",
+			"Run packdex launcher link <launcher> <instance> first")
+	}
+	parsed, err := parseLauncherName(local.Launcher.Name)
+	if err != nil {
+		return res, nil, err
+	}
+	adapter, err := d.openLauncher(parsed, q.Streams, q.Environ)
+	if err != nil {
+		return res, nil, err
+	}
+	instances, err := adapter.Instances(ctx)
+	if err != nil {
+		return res, nil, err
+	}
+	inst, ok := findInstance(instances, local.Launcher.Instance)
+	if !ok {
+		return res, nil, &model.Error{
+			Code: model.CodeNotFound, Message: fmt.Sprintf("linked instance %q was not found in %s", local.Launcher.Instance, parsed),
+			Hint: "Run packdex launcher list " + string(parsed), Entries: nil, Err: nil,
+		}
+	}
+	res = PlayResult{
+		Launcher: string(parsed), Instance: inst.Name, Path: inst.Path,
+		Minecraft: inst.Minecraft, LoaderVersion: inst.LoaderVersion,
+		Managed: local.Launcher.Managed, Updated: false, Changed: false, Actions: []InstallAction{}, Started: false,
+	}
+	var warnings []model.Warning
+
+	// 2. Refuse a running instance; warn when the launcher cannot tell.
+	state, rerr := adapter.Running(ctx, inst)
+	if ctx.Err() != nil {
+		return res, warnings, ctx.Err()
+	}
+	switch {
+	case rerr != nil || state == launcher.RunningUnknown:
+		warnings = append(warnings, model.Warning{
+			Code:    WarnLauncherRunningUnknown,
+			Message: fmt.Sprintf("cannot tell whether instance %s is running; continuing", inst.Name), Entries: nil,
+		})
+	case state == launcher.RunningYes:
+		return res, warnings, &model.Error{
+			Code: model.CodeConflict, Message: fmt.Sprintf("instance %s is running", inst.Name),
+			Hint: "Close the game and run packdex play again", Entries: nil, Err: nil,
+		}
+	}
+
+	// 3. Compare versions with the pack. A stale lock is updated by install
+	// below, so the manifest gives the versions the pack will need.
+	p, err := OpenPack(packDir)
+	if err != nil {
+		return res, warnings, err
+	}
+	if q.Frozen {
+		if err := p.CheckLock(); err != nil {
+			return res, warnings, err
+		}
+	}
+	wantMC, wantLoader := p.Manifest.Minecraft, p.Manifest.Loader.Version
+	res.Minecraft, res.LoaderVersion = wantMC, wantLoader
+	if inst.Minecraft != wantMC || inst.LoaderVersion != wantLoader {
+		if !local.Launcher.Managed {
+			return res, warnings, &model.Error{
+				Code: model.CodeConflict,
+				Message: fmt.Sprintf("instance %s uses Minecraft %s and NeoForge %s, but the pack needs Minecraft %s and NeoForge %s",
+					inst.Name, describeVersion(inst.Minecraft), describeVersion(inst.LoaderVersion), wantMC, wantLoader),
+				Hint: "Change the instance's versions in " + string(parsed) + ", or create one with packdex launcher create " +
+					string(parsed) + " <instance>", Entries: nil, Err: nil,
+			}
+		}
+		if err := adapter.SetVersions(ctx, inst, launcher.Spec{Name: inst.Name, Minecraft: wantMC, LoaderVersion: wantLoader}); err != nil {
+			return res, warnings, err
+		}
+		res.Updated = true
+	}
+
+	// 4. Install as in section 4.3, with the instance's game folder as target.
+	installed, iwarnings, err := d.install(ctx, InstallRequest{
+		WorkDir: packDir, Source: "", To: inst.Path, Ref: "", Side: model.SideClient,
+		Frozen: q.Frozen, Overwrite: false, DryRun: false, Progress: q.Progress,
+	}, installHold{lock: nil, forget: true})
+	warnings = append(warnings, iwarnings...)
+	if err != nil {
+		return res, warnings, err
+	}
+	res.Changed, res.Actions = installed.Changed, installed.Actions
+	if res.Actions == nil {
+		res.Actions = []InstallAction{}
+	}
+
+	// 5. Start.
+	if err := adapter.Start(ctx, inst, launcher.Join{World: q.World, Server: q.Server}); err != nil {
+		return res, warnings, err
+	}
+	res.Started = true
+	return res, warnings, nil
+}
+
+func describeVersion(v string) string {
+	if v == "" {
+		return "(unknown)"
+	}
+	return v
+}

@@ -1,16 +1,16 @@
 ---
-title: config
-description: View or edit configuration
+title: packdex config
+description: Read and change your settings
 ---
 
-View or edit configuration
-
-## Usage
-
-```bash
-go-cli-template config
+```sh
+packdex config list
+packdex config get catalog
+packdex config set concurrency 4
+packdex config set curseforge_api_key
+packdex config path
 ```
 
-## Source
-
-See [config.go](https://github.com/imdevan/go-cli-template/blob/main/cmd/go-cli-template/config.go) for implementation details.
+Credentials are never printed. Leave out the value of a credential to type it at
+a hidden prompt or pipe it in. `set <key> ""` removes a setting. See
+[configuration](/packdex/configuration/).

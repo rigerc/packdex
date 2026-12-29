@@ -1,0 +1,139 @@
+# launcher list, link, create and play
+
+exec packdex import pack.mrpack
+cd test-pack
+exec packdex config set launchers.prism.dir $WORK/prism
+exec packdex config set launchers.prism.command -- fakeprism --extra
+exec packdex config get launchers.prism.dir
+stdout 'prism$'
+exec packdex config get launchers.prism.command
+stdout 'fakeprism[:;].*--extra'
+
+exec packdex launcher list
+stdout 'dot\t.*minecraft.*Minecraft 1.21.1, NeoForge 21.1.200'
+stdout 'existing\t.*Minecraft 1.21.1, NeoForge 21.1.200'
+stdout 'old\t.*Minecraft 1.20.1, NeoForge 21.1.1'
+exec packdex launcher list prism --json
+stdout '"launcher": "prism"'
+stdout '"name": "existing"'
+stdout '"minecraft": "1.21.1"'
+fails 2 packdex launcher list other
+
+# play needs a link.
+fails 2 packdex play
+stderr 'packdex launcher link'
+! exists $WORK/launcher.log
+
+exec packdex launcher link prism existing
+stdout 'Linked prism instance existing'
+grep 'instance = .existing.' .packdex/local.toml
+! grep 'managed' .packdex/local.toml
+exec packdex launcher list
+stdout 'existing\t.*\(linked\)'
+fails 4 packdex launcher link prism missing
+stderr 'was not found'
+
+# play installs into the instance and starts it through the configured command.
+env CURSEFORGE_API_KEY=s3cret
+exec packdex play --json --world 'my world'
+stdout '"started": true'
+stdout '"launcher": "prism"'
+stdout '"instance": "existing"'
+stdout '"changed": true'
+! stdout 'fake launcher out'
+! stdout s3cret
+stderr 'fake launcher out'
+stderr 'fake launcher err'
+! stderr s3cret
+grep '^--extra|--launch|existing|--world|my world$' $WORK/launcher.log
+! grep s3cret $WORK/launcher.log
+exists $WORK/prism/instances/existing/minecraft/mods/alpha.jar
+
+exec packdex play
+stdout 'No changes'
+stdout 'fake launcher out'
+stdout 'Started prism instance existing'
+stderr 'fake launcher err'
+
+fails 2 packdex play --world w --server s
+
+# An unmanaged instance with other versions is refused before changing anything.
+exec packdex launcher link prism old
+stdout 'Linked prism instance old'
+fails 4 packdex play
+stderr 'Minecraft 1.20.1'
+stderr 'Minecraft 1.21.1'
+stderr 'packdex launcher create'
+! exists $WORK/prism/instances/old/minecraft/mods/alpha.jar
+
+# create writes the pack's versions and links a managed instance.
+exec packdex launcher create prism fresh
+stdout 'Created prism instance fresh'
+grep 'managed = true' .packdex/local.toml
+exists $WORK/prism/instances/fresh/mmc-pack.json $WORK/prism/instances/fresh/minecraft
+grep 'net.neoforged' $WORK/prism/instances/fresh/mmc-pack.json
+
+# create never overwrites an existing folder.
+fails 4 packdex launcher create prism taken
+stderr 'already exists'
+grep 'keep' $WORK/prism/instances/taken/keep.txt
+fails 4 packdex launcher create prism fresh
+stderr 'already exists'
+
+# A managed instance is brought to the pack's versions before installing.
+replace $WORK/prism/instances/fresh/mmc-pack.json '"version": "1.21.1"' '"version": "1.20.1"'
+exec packdex play
+stdout 'Updated instance fresh'
+stdout 'Installed'
+grep '"version": "1.21.1"' $WORK/prism/instances/fresh/mmc-pack.json
+! grep '1.20.1' $WORK/prism/instances/fresh/mmc-pack.json
+grep '^--extra|--launch|fresh$' $WORK/launcher.log
+
+# A stale lock stops a frozen play before touching the instance.
+replace packdex.toml '21.1.200' '21.1.201'
+fails 3 packdex play --frozen
+stderr 'lock'
+grep '"version": "21.1.200"' $WORK/prism/instances/fresh/mmc-pack.json
+exec packdex play
+stdout 'Updated instance fresh'
+grep '"version": "21.1.201"' $WORK/prism/instances/fresh/mmc-pack.json
+grep '21.1.201' packdex.lock
+
+# A launcher that exits with an error makes play fail.
+env FAKEPRISM_FAIL=1
+fails 1 packdex play
+stderr 'fake launcher err'
+stderr 'cannot run'
+
+-- prism/instances/existing/mmc-pack.json --
+{
+  "formatVersion": 1,
+  "components": [
+    {"uid": "net.minecraft", "version": "1.21.1"},
+    {"uid": "net.neoforged", "version": "21.1.200"}
+  ]
+}
+-- prism/instances/existing/minecraft/keep.txt --
+keep
+-- prism/instances/old/mmc-pack.json --
+{
+  "formatVersion": 1,
+  "components": [
+    {"uid": "net.minecraft", "version": "1.20.1"},
+    {"uid": "net.neoforged", "version": "21.1.1"}
+  ]
+}
+-- prism/instances/old/minecraft/keep.txt --
+keep
+-- prism/instances/dot/.minecraft/keep.txt --
+keep
+-- prism/instances/dot/mmc-pack.json --
+{
+  "formatVersion": 1,
+  "components": [
+    {"uid": "net.minecraft", "version": "1.21.1"},
+    {"uid": "net.neoforged", "version": "21.1.200"}
+  ]
+}
+-- prism/instances/taken/keep.txt --
+keep
