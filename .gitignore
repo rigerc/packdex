@@ -1,0 +1,22 @@
+.gocache
+bin
+dist
+
+# Documentation
+docs/node_modules/
+docs/dist/
+docs/.astro/
+docs/src/content/docs/api/
+
+gh_pages_docs
+
+
+# Agentic quality tooling and local environment
+.env
+*.local
+*.log
+*.test
+*.out
+/coverage.out
+/coverage.html
+/custom-gcl
