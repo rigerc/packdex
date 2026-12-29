@@ -3,8 +3,9 @@
 Exact formats: [SPEC.md](SPEC.md). Tasks: [IMPLEMENTATION.md](IMPLEMENTATION.md). Where they differ
 from this document, they win.
 
-Name: `packdex`. License: MIT. Public open source. Researched 2026-12-29 against packwiz `170b22d`,
-Pakku `3fe8b9c` (post-1.6.0) and the live ModDex API v2.
+Name: `packdex`. License: MIT, not yet settled (section 6). Public open source.
+Researched 2026-12-29 against packwiz `170b22d`, Pakku `3fe8b9c` (post-1.6.0) and the live ModDex
+API v2.
 
 ## 1. The main finding
 
@@ -111,11 +112,12 @@ Rules:
 - Downloaded mods never go in the pack folder. They live in the shared user cache and are linked
   or copied into `run/`.
 - `jars/` is for your own files. In a public repo, committing someone else's jar redistributes it.
-- API keys live in the user config folder or environment, never in the pack.
+- API keys live in the user config folder or environment, never in the pack. There is no per-pack
+  settings file for them, so a cloned pack cannot change your settings.
 - Commands find the pack by searching upwards for `packdex.toml`.
 
 **Test loop.** `packdex install` builds `run/client`; `--side server` builds `run/server`. To use
-Prism or another launcher, `packdex install --to <instance>` once; the path is remembered in
+a launcher's instance, run `packdex install --to <instance>` once; the path is remembered in
 `local.toml`. Configs changed in-game come back with `packdex capture config/jei`, which copies
 them into `files/`. With no path it lists changed and new files, skipping saves, logs and caches.
 
@@ -129,8 +131,9 @@ server/
     └── source/           checkout of the pack's Git repo
 ```
 
-`install` picks its target in this order: `--to`; `run/<side>` inside a pack folder; otherwise the
-current folder. It refuses to use the pack folder itself as the target.
+`install` picks its target in this order: `--to`; the folder remembered in `local.toml`; `run/<side>`
+inside a pack folder; otherwise the current folder. It refuses to use the pack folder itself as the
+target.
 
 ### Files
 
@@ -186,44 +189,31 @@ Storing `pairing` keeps an unproven match visible instead of silently trusting i
 | `add`, `rm`, `update [--check]`, `pin` | Manage mods; accepts slug, ID or URL |
 | `ls`, `info <mod>`, `why <mod>` | Inspect; rating, disclosures, dependency path |
 | `install [git-url or folder] [--to] [--ref] [--side] [--frozen]` | Install or update an instance or server |
+| `run server [--check] [--accept-eula]` | Planned. Install, then start a local test server; `--check` is for CI |
+| `launcher list/link/create` | Planned. Find, choose or make an instance in Prism, Pandora or cmd-launcher |
+| `play [--world] [--server]` | Planned. Install into the linked instance and start it |
 | `capture [path]` | Copy configs changed in-game back into the pack |
 | `pair [mod]` | Find or confirm the counterpart file; retry `pending` entries |
 | `audit` | Delisted, archived, incompatible, unpaired, telemetry or AI disclosures |
 | `export modrinth/curseforge/server` | Build outputs |
 | `diff [git-ref]` | Compare locks, Markdown changelog output |
+| `config set/get/list/path` | Your own settings |
 
 All commands support `--json`, `--yes` and useful exit codes.
 
 ### Layout
 
-```
-cmd/packdex/            main, exit codes
-internal/cli/       Cobra commands, flags and output only
-internal/pack/      manifest and lock: load, validate, atomic write
-internal/resolve/   version selection, dependency graph, pairing
-internal/provider/  Provider interface; modrinth/, curseforge/, github/
-internal/moddex/    typed client: cache, rate limit, errors
-internal/fetch/     parallel downloads, hash checks, content-addressed cache
-internal/export/    mrpack, cursezip, server
-internal/importer/  mrpack, cursezip, packwiz
-internal/sync/      install state, Git source, safe updates
-```
+Commands are in `internal/cli/`, one function per command in `internal/app/`, and `cmd/packdex/` only
+starts them. [IMPLEMENTATION.md](IMPLEMENTATION.md#packages) has the package list and interfaces.
 
-```go
-type Provider interface {
-    Project(ctx context.Context, ref string) (Project, error)
-    Versions(ctx context.Context, id string, f Filter) ([]Version, error)
-    Latest(ctx context.Context, current []FileRef, f Filter) (map[FileRef]Version, error)
-}
-```
+A `Platform` (Modrinth, CurseForge, GitHub) supplies files that can be verified. ModDex is **not** a
+`Platform`, because it cannot supply a verified download. It sits behind a `Catalog` interface (search,
+lookup, counterpart, info) with two implementations: `moddex`, and `direct`, which is built from the
+Modrinth and CurseForge platforms.
 
-ModDex is **not** a `Provider`, because it cannot supply a verified download. It sits behind a
-`Catalog` interface (search, lookup, counterpart, info) with two implementations: `moddex`,
-and `direct`, which is built from the Modrinth and CurseForge providers.
-
-Use Cobra (`RunE`, `ExecuteContext`), a TOML library and the standard library's `net/http`
-and `slog`. Hand-write the ModDex client: about eight endpoints are needed, and the spec is
-430 KB of OpenAPI 3.1.
+The API clients, HTTP rules and downloads are our own code, on the standard library's `net/http`.
+Cobra and a TOML library are the main dependencies. The ModDex client is hand-written too: about eight
+endpoints are needed, and the spec is 430 KB of OpenAPI 3.1.
 
 ### `packdex add sodium`
 
@@ -329,6 +319,21 @@ case: it has a separate Maven artifact and mods for it are often tagged only `fo
 `forge` files there and nowhere else. Loader rules live in one table so others can be added.
 Importing a pack for another loader fails with a clear message.
 
+### Testing a pack
+
+Planned; neither command exists yet. Two commands cover the loop from an edit to a running game:
+
+- **`packdex run server`** needs no Minecraft account. It finds the right Java, installs NeoForge into
+  `run/server` and starts it. With `--check` it uses a fresh `run/check` folder and stops once the server
+  is ready, so CI can catch missing dependencies, duplicate mods and server crashes. It does not catch
+  client-only problems.
+- **`packdex play`** installs into a launcher's instance and starts the real game.
+
+`play` supports **Prism** first, then **Pandora** and **cmd-launcher**. packdex drives these programs and
+does not replace them: they own the account, Java and the game. An instance made by `launcher create`
+gets the pack's versions and is kept in step; one you link yourself is never reconfigured. The exact
+rules are in [SPEC.md](SPEC.md) sections 4.4 and 4.5.
+
 ### Installing and updating servers
 
 `packdex install <git-url or folder> --side server` works for the first install and every update.
@@ -349,7 +354,7 @@ Importing a pack for another loader fails with a clear message.
 - **Keys:** a paired mod is downloaded from Modrinth, so most servers need no CurseForge key.
   CurseForge-only mods need a key on the server or a manually supplied jar.
 - **Not included:** installing NeoForge itself or restarting the server. The command reports a
-  loader version mismatch.
+  loader version mismatch. Only `run server`, for local testing, will install NeoForge.
 
 Players get updates through the exported packs on Modrinth and CurseForge.
 
@@ -376,14 +381,17 @@ Players get updates through the exported packs on Modrinth and CurseForge.
 
 ## 5. Milestones
 
-Milestones 1 to 5 make up the first public version. Each one ends in something usable.
+Milestones 1 to 5 make up the first public version. Each one ends in something usable. The status of
+each task, and what comes next, is in [IMPLEMENTATION.md](IMPLEMENTATION.md#2-tasks).
 
-0. **Pairing check:** rerun the 20-mod test on ~200 less popular NeoForge mods and confirm size
-   matches by sha1. Needs a CurseForge key. *Done when* the error rate is known; if equal-size
-   matches are often wrong, keyless CurseForge export becomes opt-in.
-1. **Import:** manifest, lock, Modrinth and CurseForge providers, `import` for `.mrpack`,
-   CurseForge zip and packwiz, `ls`, local `install` into `run/`, `capture`.
-   *Done when* one real pack of each format imports and launches.
+0. **Checks:** rerun the 20-mod test on ~200 less popular NeoForge mods and confirm size matches by
+   sha1, which needs a CurseForge key. Settle the license of the template code. *Done when* the license
+   is settled and the error rate is known; if equal-size matches are often wrong, keyless CurseForge
+   export becomes opt-in.
+1. **Import:** manifest, lock, Modrinth and CurseForge platforms, `import` for `.mrpack`, CurseForge
+   zip and packwiz, `ls`, local `install` into `run/`, `capture`, `run server`, and `play` with Prism,
+   Pandora and cmd-launcher. *Done when* one real pack of each format imports, passes
+   `run server --check` and launches with `play`.
 2. **Catalog and pairing:** `direct` then `moddex`, with fallback; `search`, `info`, `pair`.
    *Done when* tests pass with ModDex up, down, slow and rate-limited.
 3. **Exports:** `.mrpack`, CurseForge zip, server pack, bundling and license rules, `--check`.
@@ -395,27 +403,38 @@ Milestones 1 to 5 make up the first public version. Each one ends in something u
    binaries, docs, terms review.
    *Done when* a server survives an update, an interrupted update and an edited config.
 
-Later, if wanted: Fabric, Forge and Quilt; packwiz export; Pakku import; forks; a TUI.
+Later, if wanted: Fabric, Forge and Quilt; packwiz export; Pakku import; forks; `run client` without a
+launcher; updates for players when a launcher starts; a TUI. Until then bare `packdex` prints help.
 
 **Tests:** recorded HTTP fixtures per API, table tests for the resolver, golden files for
 exports (including every cell of the export table), a fake ModDex that returns each failure in
-the fallback list, fuzzing for path checks, and a nightly live check of the ModDex contract.
+the fallback list, fuzzing for path checks, and a nightly live check of the API contracts.
 
 ## 6. Decisions
 
 | Topic | Decision |
 |---|---|
 | Audience | Public open source, non-commercial |
-| Name, license | `packdex`, MIT |
+| Name | `packdex` |
+| License | MIT intended, **unresolved**: see below |
+| Base | Started from a Go CLI template; its demo is to be removed. Module `github.com/rigerc/packdex` |
+| Go | 1.27.5, for standard library security fixes; `go.mod` still says 1.26.10 |
 | Format | Own manifest and lock, with packwiz import |
+| API clients | Our own Modrinth, CurseForge, GitHub, HTTP and download code: it is written and tested, and the libraries looked at are young or incomplete |
 | CurseForge key | Each user's own, optional |
 | Build order | Import, then exports |
 | Updates | Own `install` command, from Git or a local folder; no packwiz-installer support |
 | Bundling | Automatic if the license allows; bundle and warn if it is missing or custom |
+| Launchers | Drive Prism, Pandora and cmd-launcher; no launcher or sign-in of our own |
 | Loaders | NeoForge only at first |
+| Releases | GoReleaser, with publishing off until the license and terms are settled |
 
-Still open: whether ModDex objects to the `packdex` name or to an MIT tool whose users could be
-commercial. Ask them before release.
+**License.** One of the templates, `imdevan/go-cli-template`, has no upstream license. The repository's
+[LICENSE](../LICENSE) already claims MIT, which is only right once its author permits it or the files
+taken from it are replaced. [IMPLEMENTATION.md](IMPLEMENTATION.md#m0-checks) lists those files.
+
+Still open: whether that author will license the template, and whether ModDex objects to the `packdex`
+name or to an MIT tool whose users could be commercial. Ask both before release.
 
 ## Sources
 
