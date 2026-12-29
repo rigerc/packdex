@@ -37,6 +37,20 @@ stdin empty
 fails 2 packdex config set github_token
 fails 2 packdex config bogus
 
+# java_paths takes one path per argument.
+exec packdex config set java_paths $WORK/jdk-a $WORK/jdk-b
+exec packdex config get java_paths
+stdout 'jdk-a[:;].*jdk-b'
+grep jdk-b user/config.toml
+fails 2 packdex config set java_paths relative
+exec packdex config set java_paths ''
+exec packdex config set accept_eula true
+exec packdex config list
+stdout '^accept_eula = true$'
+exec packdex config set accept_eula ''
+exec packdex config get accept_eula
+stdout '^false$'
+
 exec packdex config set github_token ''
 exec packdex config get github_token
 ! stdout set

@@ -19,7 +19,8 @@ FUZZTIME ?= 10s
 COVERED_PACKAGES := ./internal/app/... ./internal/cli/... ./internal/model/... \
 	./internal/platform/... ./internal/catalog/... ./internal/manifest/... ./internal/lock/... \
 	./internal/httpx/... ./internal/jar/... ./internal/fetch/... ./internal/license/... \
-	./internal/resolve/... ./internal/install/... ./internal/pkgio/... ./internal/userconfig/...
+	./internal/resolve/... ./internal/install/... ./internal/pkgio/... ./internal/userconfig/... \
+	./internal/server/...
 GO_DIRS := cmd internal scripts tests
 
 .PHONY: check fix format format-check vet lint lint-custom test test-coverage fuzz build run audit hooks-install clean

@@ -7,6 +7,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/pelletier/go-toml/v2"
@@ -34,6 +35,11 @@ type Config struct {
 	CacheDir    string      `toml:"cache_dir,omitempty"`
 	Concurrency int         `toml:"concurrency,omitempty"`
 	Credentials Credentials `toml:"credentials,omitempty"`
+	// JavaPaths are Java programs that `run server` tries first.
+	JavaPaths []string `toml:"java_paths,omitempty"`
+	// AcceptEULA accepts Minecraft's EULA for `run server`. Only the user's own
+	// config can; a pack cannot.
+	AcceptEULA bool `toml:"accept_eula,omitempty"`
 }
 
 // Path returns config.toml inside the user's config folder.
@@ -82,7 +88,7 @@ func read(path string) (Config, error) {
 	if errors.Is(err, fs.ErrNotExist) {
 		return Config{Format: 1, Catalog: "", CacheDir: "", Concurrency: 0, Credentials: Credentials{
 			CurseForgeAPIKey: "", ModDexToken: "", GitHubToken: "",
-		}}, nil
+		}, JavaPaths: nil, AcceptEULA: false}, nil
 	}
 	if err != nil {
 		return cfg, invalid("cannot read config.toml", err)
@@ -113,9 +119,13 @@ func (c Config) check(in written) error {
 		return invalid("config.toml: concurrency must be 1 to 32", nil)
 	case in.CacheDir != nil && !filepath.IsAbs(*in.CacheDir):
 		return invalid("config.toml: cache_dir must be an absolute path", nil)
+	case slices.ContainsFunc(c.JavaPaths, relative):
+		return invalid("config.toml: java_paths must be absolute paths", nil)
 	}
 	return nil
 }
+
+func relative(path string) bool { return !filepath.IsAbs(path) }
 
 func invalid(msg string, err error) error {
 	return &model.Error{Code: model.CodeUsage, Message: msg, Hint: "Fix the file; packdex config path shows where it is", Entries: nil, Err: err}

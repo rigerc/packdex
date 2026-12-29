@@ -31,7 +31,8 @@ func run() int {
 	interactive := term.IsTerminal(int(os.Stdin.Fd())) && term.IsTerminal(int(os.Stderr.Fd())) // #nosec G115 -- file descriptors are small
 	return cli.Run(ctx, cli.Env{
 		Version: resolveVersion(), Stdin: os.Stdin, Stdout: os.Stdout, Stderr: os.Stderr, Getenv: os.Getenv,
-		Dir: dir, ConfigPath: "", Interactive: interactive,
+		Environ: os.Environ(),
+		Dir:     dir, ConfigPath: "", Interactive: interactive,
 		Endpoints: app.Endpoints{ModDex: "", Modrinth: "", CurseForge: "", GitHub: "", Transport: nil},
 	}, os.Args[1:])
 }

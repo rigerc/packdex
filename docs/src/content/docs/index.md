@@ -44,8 +44,9 @@ packdex import ~/Downloads/pack.mrpack --to my-pack
 ## Limits
 
 - NeoForge only. Minecraft 1.20.1 or later. No Forge, Fabric or Quilt.
-- packdex does not install Minecraft or NeoForge. Use your launcher or the
-  NeoForge installer.
+- packdex does not install Minecraft or NeoForge for the client. Use your
+  launcher or the NeoForge installer. `run server` installs the server's
+  NeoForge for local testing.
 - Pairing a mod's Modrinth and CurseForge files by size is probable, not
   proven. packdex says which entries are unproven. How often size pairing is
   right has not been measured yet (see `scripts/paircheck`).

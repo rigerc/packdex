@@ -67,6 +67,16 @@ type packSource struct {
 // updating servers"). Only the pack the user is working in is re-resolved; a
 // Git or folder source is installed exactly as locked.
 func (d *Deps) Install(ctx context.Context, q InstallRequest) (InstallResult, []model.Warning, error) {
+	return d.install(ctx, q, installHold{lock: nil, forget: false})
+}
+
+// installHold is what `run server` changes about an install.
+type installHold struct {
+	lock   *install.Lock // already held on the target of a local pack
+	forget bool          // do not remember --to in local.toml
+}
+
+func (d *Deps) install(ctx context.Context, q InstallRequest, hold installHold) (InstallResult, []model.Warning, error) {
 	res := InstallResult{
 		Target: "", Side: q.Side, Source: "", Commit: "", DryRun: q.DryRun, Changed: false,
 		Recovered: false, Interrupted: false, Actions: []InstallAction{},
@@ -108,7 +118,7 @@ func (d *Deps) Install(ctx context.Context, q InstallRequest) (InstallResult, []
 	res.Target = target.Dir
 
 	var (
-		held   *install.Lock
+		held   = hold.lock
 		origin install.Origin
 	)
 	if src.url != "" {
@@ -178,7 +188,7 @@ func (d *Deps) Install(ctx context.Context, q InstallRequest) (InstallResult, []
 		return res, warnings, err
 	}
 	warnings = append(warnings, loaderWarning(target.Dir, want.Minecraft, want.Loader.Version)...)
-	if src.local && q.To != "" && !q.DryRun {
+	if src.local && q.To != "" && !q.DryRun && !hold.forget {
 		if err := install.WriteLocal(packDir, local.Set(res.Side, target.Dir)); err != nil {
 			return res, warnings, err
 		}

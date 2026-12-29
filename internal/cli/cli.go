@@ -20,11 +20,14 @@ import (
 
 // Env is what the process provides. Tests replace it.
 type Env struct {
-	Version    string
-	Stdin      io.Reader
-	Stdout     io.Writer
-	Stderr     io.Writer
-	Getenv     func(string) string
+	Version string
+	Stdin   io.Reader
+	Stdout  io.Writer
+	Stderr  io.Writer
+	Getenv  func(string) string
+	// Environ is the whole environment, as for os.Environ. Programs that packdex
+	// starts for a server get it without the credentials.
+	Environ    []string
 	Dir        string // working folder
 	ConfigPath string // "" means the default
 	Endpoints  app.Endpoints
@@ -125,6 +128,7 @@ func (r *runner) root() *cobra.Command {
 	f.StringVar(&r.catalog, "catalog", "", "where to look projects up: auto, moddex or direct")
 	root.AddCommand(r.packCommands()...)
 	root.AddCommand(r.editCommands()...)
+	root.AddCommand(r.runCommand())
 	return root
 }
 
@@ -257,8 +261,10 @@ func ExitCode(err error) int {
 		return 5
 	case model.CodeIntegrity, model.CodeUnsafePath:
 		return 6
-	case model.CodeBundleBlocked, model.CodeStrict, model.CodeUpdatesFound:
+	case model.CodeBundleBlocked, model.CodeStrict, model.CodeUpdatesFound, model.CodeEULA:
 		return 7
+	case model.CodeServerFailed:
+		return 8
 	default:
 		return 1
 	}

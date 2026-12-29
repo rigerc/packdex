@@ -275,8 +275,6 @@ Rules:
 
 ### 4.5 `run server`
 
-**Planned, not implemented yet:** this whole section, including the command and its options.
-
 `packdex run server` builds and starts a local test server in `run/server`:
 
 1. Install the server side as in 4.3.
@@ -291,10 +289,20 @@ Rules:
 5. Start Java directly with NeoForge's argument files (`unix_args.txt` or `win_args.txt`) and `--nogui`.
    The console is passed through. Ctrl+C sends `stop`, then ends the process after 30 s.
 
-`--check` is for CI. It uses a new folder, `run/check`, and a free port, waits until the server reports
-that it is ready, sends `stop`, and exits 0. A crash, or no result within `--timeout` (default 5 minutes),
-exits 8 and prints the crash report path and last log lines. It proves that the server side loads, not
-that the client does.
+The server is ready when it logs `Done (<seconds>s)! For help, type "help"`. Nothing else counts:
+NeoForge exits with code 0 even when a mod fails to load. A server that ends before it is ready, in either
+mode, exits 8 with the reasons from the crash report, its path and the last log lines.
+
+`--check` is for CI. It uses its own folder, `run/check`, which it empties first except for NeoForge's
+`libraries/`, and a free port on 127.0.0.1. Once the server is ready it sends `stop` and exits 0. No result
+within `--timeout` (default 5 minutes) also exits 8. It proves that the server side loads, not that the
+client does. It MUST NOT empty a folder that packdex did not install into.
+
+Mods are untrusted code: the Java processes MUST NOT receive packdex's credential variables. While the
+server runs, packdex holds the folder's install lock, so another `install` cannot change it.
+
+`accept_eula = true` in `config.toml` also accepts the EULA, for people who have decided once. A pack
+cannot set it.
 
 ## 5. Resolution
 
@@ -459,12 +467,12 @@ defaults. `packdex config path` prints where it is.
 | `credentials.curseforge_api_key` | | CurseForge API key |
 | `credentials.moddex_token` | | ModDex token |
 | `credentials.github_token` | | GitHub token |
-| `java_paths` | empty | **Planned, not implemented yet.** Extra Java programs to consider for `run server` |
+| `java_paths` | empty | Extra Java programs to consider for `run server`, tried first |
 | `launchers.<name>.command` | found on `PATH` | **Planned, not implemented yet.** List: program and leading arguments, such as `["flatpak", "run", "org.prismlauncher.PrismLauncher"]` |
 | `launchers.<name>.dir` | see 4.4 | **Planned, not implemented yet.** The launcher's data folder |
 
-Unknown fields are errors, so the planned fields are refused today. The
-[config schema](schemas/config.schema.json) gains them when the features land.
+Unknown fields are errors. The [config schema](schemas/config.schema.json) lists the
+fields that are implemented.
 
 `config set <key> [value]` changes one setting and `""` removes it. It keeps comments and order unless
 the file is written in a form it cannot edit by line. Leave out the value of a credential to type it at a
@@ -503,8 +511,8 @@ stderr.
 | 4 | Could not resolve: no version, conflict, ambiguous |
 | 5 | Network or platform failure |
 | 6 | Integrity: hash or size mismatch, unsafe path |
-| 7 | Blocked by policy: bundling, `--strict`, `update --check` found updates, EULA not accepted (**planned, not implemented yet**) |
-| 8 | **Planned, not implemented yet.** `run server`: the server crashed or was not ready in time |
+| 7 | Blocked by policy: bundling, `--strict`, `update --check` found updates, EULA not accepted |
+| 8 | `run server`: the server crashed or was not ready in time |
 
 ## 9. Versioning
 

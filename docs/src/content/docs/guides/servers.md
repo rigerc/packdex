@@ -3,8 +3,8 @@ title: Running a server
 description: Install and update a server from a pack
 ---
 
-packdex installs mods and files into a server folder. It does not install
-NeoForge; do that first with the NeoForge installer.
+packdex installs mods and files into a server folder and can install NeoForge
+and start a local test server.
 
 ## From a pack folder
 
@@ -46,3 +46,16 @@ undone by the next run.
 
 To bring changes made in the game folder back into the pack, use
 `packdex capture`.
+
+## Test a server locally
+
+```sh
+packdex run server                # install NeoForge and run in run/server
+packdex run server --check        # CI: fresh run/check folder, stop when ready
+packdex run server --accept-eula  # answer the EULA for this run
+```
+
+`run server` picks Java 17 or 21 to match the Minecraft version, checks the
+EULA (never through `--yes`), and waits for the server's `Done` line. Crashes
+and timeouts exit 8 with the crash report's reasons. Set `java_paths` in
+`config.toml` if Java is not in the usual places.

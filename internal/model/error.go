@@ -31,6 +31,9 @@ const (
 	CodeBundleBlocked   Code = "bundle_blocked"    // exit 7
 	CodeStrict          Code = "strict"            // exit 7
 	CodeUpdatesFound    Code = "updates_available" // exit 7
+	CodeEULA            Code = "eula_not_accepted" // exit 7
+	CodeServerFailed    Code = "server_failed"     // exit 8
+	CodeJavaMissing     Code = "java_missing"      // exit 1
 )
 
 // Error is the one structured error type shared by every package. Message and

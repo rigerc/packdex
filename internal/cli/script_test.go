@@ -26,7 +26,7 @@ import (
 )
 
 func TestMain(m *testing.M) {
-	testscript.Main(m, map[string]func(){"packdex": runPackdex})
+	testscript.Main(m, map[string]func(){"packdex": runPackdex, "java": runFakeJava})
 }
 
 // redirect sends the fixed download host of lock files to the fake server.
@@ -52,7 +52,8 @@ func runPackdex() {
 	}
 	os.Exit(cli.Run(context.Background(), cli.Env{
 		Version: "test", Stdin: os.Stdin, Stdout: os.Stdout, Stderr: os.Stderr, Getenv: os.Getenv,
-		Dir: dir, ConfigPath: os.Getenv("PACKDEX_TEST_CONFIG"), Interactive: os.Getenv("PACKDEX_TEST_TTY") != "",
+		Environ: os.Environ(),
+		Dir:     dir, ConfigPath: os.Getenv("PACKDEX_TEST_CONFIG"), Interactive: os.Getenv("PACKDEX_TEST_TTY") != "",
 		Endpoints: app.Endpoints{
 			ModDex: server.String() + "/moddex", Modrinth: server.String() + "/v2",
 			CurseForge: server.String() + "/cf", GitHub: server.String() + "/gh",

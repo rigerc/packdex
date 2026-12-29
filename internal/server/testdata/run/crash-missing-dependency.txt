@@ -1,0 +1,25 @@
+---- Minecraft Crash Report ----
+// Don't be sad, have a hug! <3
+
+Time: 2026-12-29 21:11:35
+Description: Mod loading failures have occurred; consult the issue messages for more details
+
+net.neoforged.neoforge.logging.CrashReportExtender$ModLoadingCrashException: Mod loading has failed
+
+
+A detailed walkthrough of the error, its code path and all known details is as follows:
+---------------------------------------------------------------------------------------
+
+-- Mod loading issue for: jei --
+Details:
+	Mod file: /srv/mods/jei-1.21.1-neoforge-19.76.1.484.jar
+	Failure message: Mod jei requires mezz_config 0.6.10 or above, and below 1.0.0
+		Currently, mezz_config is not installed
+		
+	Mod version: 19.76.1.484
+	Mod issues URL: https://github.com/mezz/JustEnoughItems/issues?q=is%3Aissue
+	Exception message: <No associated exception found>
+
+-- System Details --
+Details:
+	Minecraft Version: 1.21.1

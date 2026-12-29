@@ -33,14 +33,16 @@ func (r *runner) configCommand() *cobra.Command {
 
 func (r *runner) configSet() *cobra.Command {
 	return &cobra.Command{
-		Use:   "set <key> [value]",
+		Use:   "set <key> [value...]",
 		Short: `Change a setting; "" removes it`,
 		Long: "Change a setting. Leave out the value of a credential to type it at a hidden\n" +
-			"prompt or pipe it in, which keeps it out of the shell history.",
+			"prompt or pipe it in, which keeps it out of the shell history.\n" +
+			"For java_paths, give one path per argument.",
 		// Not cobra.RangeArgs: its message would be fine, but an unquoted secret
 		// with spaces must not be echoed either.
 		Args: func(_ *cobra.Command, args []string) error {
-			if len(args) < 1 || len(args) > 2 {
+			// java_paths is a list, one path per argument.
+			if len(args) < 1 || len(args) > 2 && args[0] != "java_paths" {
 				return errors.New("config set takes a key and at most one value")
 			}
 			return nil
@@ -74,8 +76,8 @@ func (r *runner) configSet() *cobra.Command {
 
 // configValue returns the value argument, or reads a credential.
 func (r *runner) configValue(args []string) (string, error) {
-	if len(args) == 2 {
-		return args[1], nil
+	if len(args) >= 2 {
+		return strings.Join(args[1:], string(os.PathListSeparator)), nil
 	}
 	key, secret, err := userconfig.Lookup(args[0])
 	if err != nil {

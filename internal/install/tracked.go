@@ -81,24 +81,53 @@ func queryEnv(base []string) []string {
 }
 
 // refuseTracked fails unless Git can be shown not to track the local.toml that
-// local describes. Index entries are compared as files, not as names, so a file
-// system that ignores case or normalises names cannot hide one.
+// local describes.
 func refuseTracked(packDir string, local fs.FileInfo, opts GitOptions) error {
 	path := filepath.Join(packDir, metaDir, localName)
+	repo, name, hint, err := trackedAs(packDir, localName, local, opts)
+	switch {
+	case hint != "":
+		return fail(model.CodeUnsafePath, hint, err,
+			"cannot check that Git does not track %s, and %s is a Git repository", path, repo)
+	case err != nil:
+		return err
+	case name != "":
+		return fail(model.CodeUnsafePath,
+			"Run git rm --cached "+name+" in "+repo+", then check or delete the file and add .packdex/ to .gitignore",
+			nil, "%s is tracked by Git, so a cloned pack could choose the folder packdex writes to", path)
+	}
+	return nil
+}
+
+// GitTracks reports whether the repository around packDir holds file, so that a
+// clone of the pack brings it along. An error means that this cannot be told.
+func GitTracks(packDir, file string, env []string) (bool, error) {
+	info, err := os.Lstat(file)
+	if errors.Is(err, fs.ErrNotExist) {
+		return false, nil
+	}
+	if err != nil {
+		return false, ioFail(err, "cannot inspect %s", file)
+	}
+	_, name, _, err := trackedAs(packDir, filepath.Base(file), info, GitOptions{URL: "", Ref: "", Git: "", Env: env})
+	return name != "", err
+}
+
+// trackedAs returns the name under which the repository around packDir tracks
+// the file described by info, whose base name is base. Index entries are compared
+// as files, not as names, so a file system that ignores case or normalises names
+// cannot hide one. A hint is set when Git cannot answer.
+func trackedAs(packDir, base string, info fs.FileInfo, opts GitOptions) (repo, name, hint string, err error) {
 	abs, err := filepath.Abs(packDir)
 	if err == nil {
 		abs, err = filepath.EvalSymlinks(abs)
 	}
 	if err != nil {
-		return ioFail(err, "cannot resolve %s", packDir)
+		return "", "", "", ioFail(err, "cannot resolve %s", packDir)
 	}
-	repo := repositoryOf(abs)
+	repo = repositoryOf(abs)
 	if repo == "" {
-		return nil
-	}
-	unknown := func(hint string, cause error) error {
-		return fail(model.CodeUnsafePath, hint, cause,
-			"cannot check that Git does not track %s, and %s is a Git repository", path, repo)
+		return "", "", "", nil
 	}
 	exe := opts.Git
 	if exe == "" {
@@ -106,7 +135,7 @@ func refuseTracked(packDir string, local fs.FileInfo, opts GitOptions) error {
 	}
 	exe, err = exec.LookPath(exe)
 	if err != nil {
-		return unknown("Install Git and put it on PATH, or delete the file", err)
+		return repo, "", "Install Git and put it on PATH, or delete the file", err
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), trackedTimeout)
 	defer cancel()
@@ -114,20 +143,18 @@ func refuseTracked(packDir string, local fs.FileInfo, opts GitOptions) error {
 	// Started where .git is, so nothing below it can pose as the repository.
 	// The repository's config must not run programs.
 	listed, err := g.output("-C", repo, "-c", "core.fsmonitor=false", "-c", "core.hooksPath="+os.DevNull,
-		"ls-files", "-z", "--cached", "--", ":(top,icase,glob)**/"+localName)
+		"ls-files", "-z", "--cached", "--", ":(top,icase,glob)**/"+base)
 	if err != nil {
-		return unknown("Repair the repository, or delete the file", err)
+		return repo, "", "Repair the repository, or delete the file", err
 	}
-	for name := range strings.SplitSeq(listed, "\x00") {
-		if name == "" {
+	for entry := range strings.SplitSeq(listed, "\x00") {
+		if entry == "" {
 			continue
 		}
-		tracked, err := os.Stat(filepath.Join(repo, filepath.FromSlash(name)))
-		if err == nil && os.SameFile(tracked, local) {
-			return fail(model.CodeUnsafePath,
-				"Run git rm --cached "+name+" in "+repo+", then check or delete the file and add .packdex/ to .gitignore",
-				nil, "%s is tracked by Git, so a cloned pack could choose the folder packdex writes to", path)
+		tracked, err := os.Stat(filepath.Join(repo, filepath.FromSlash(entry)))
+		if err == nil && os.SameFile(tracked, info) {
+			return repo, entry, "", nil
 		}
 	}
-	return nil
+	return repo, "", "", nil
 }

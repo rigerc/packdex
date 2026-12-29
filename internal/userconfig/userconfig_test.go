@@ -3,6 +3,7 @@ package userconfig
 import (
 	"os"
 	"path/filepath"
+	"reflect"
 	"strconv"
 	"strings"
 	"testing"
@@ -37,8 +38,9 @@ func TestLoadFileAndEnvironment(t *testing.T) {
 	want := Config{
 		Format: 1, Catalog: "direct", CacheDir: cache, Concurrency: 32,
 		Credentials: Credentials{CurseForgeAPIKey: "env-cf", ModDexToken: "file-md", GitHubToken: "env-gh"},
+		JavaPaths:   nil, AcceptEULA: false,
 	}
-	if err != nil || cfg != want {
+	if err != nil || !reflect.DeepEqual(cfg, want) {
 		t.Fatalf("got %+v %v", cfg, err)
 	}
 }
@@ -59,6 +61,8 @@ func TestLoadRefuses(t *testing.T) {
 		"negative concurrency": {"format = 1\nconcurrency = -1\n", "1 to 32", model.CodeUsage},
 		"relative cache":       {"format = 1\ncache_dir = \"cache\"\n", "absolute", model.CodeUsage},
 		"home cache":           {"format = 1\ncache_dir = \"~/cache\"\n", "absolute", model.CodeUsage},
+		"relative java":        {"format = 1\njava_paths = [\"java\"]\n", "absolute", model.CodeUsage},
+		"java not a list":      {"format = 1\njava_paths = \"/j\"\n", "not valid", model.CodeUsage},
 		"empty cache":          {"format = 1\ncache_dir = \"\"\n", "absolute", model.CodeUsage},
 		"catalog":              {"format = 1\ncatalog = \"x\"\n", "catalog", model.CodeUsage},
 		"unknown field":        {"format = 1\nextra = 1" + credential, "not valid", model.CodeUsage},
@@ -92,6 +96,7 @@ func TestLookupAndValue(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "config.toml")
 	values := map[string]string{
 		"catalog": "moddex", "cache_dir": cache, "concurrency": strconv.Itoa(MaxConcurrency),
+		"java_paths": cache + string(os.PathListSeparator) + t.TempDir(), "accept_eula": "true",
 		"credentials.curseforge_api_key": "a", "credentials.moddex_token": "b", "credentials.github_token": "c",
 	}
 	for _, key := range Keys() {
@@ -115,5 +120,34 @@ func TestLookupAndValue(t *testing.T) {
 	var empty Config
 	if empty.Value("concurrency") != "" || empty.Value("nope") != "" {
 		t.Error("unset values must be empty")
+	}
+}
+
+func TestSetNewSettings(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "config.toml")
+	java := t.TempDir()
+	before := "# mine\nformat = 1\njava_paths = [\n  '/old', # gone\n]\n"
+	if err := os.WriteFile(path, []byte(before), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, step := range []struct{ key, value, want string }{
+		{"java_paths", java, java},
+		{"accept_eula", "true", "true"},
+		{"accept_eula", "false", "false"},
+		{"accept_eula", "", "false"},
+		{"java_paths", "", ""},
+	} {
+		if err := Set(path, step.key, step.value); err != nil {
+			t.Fatal(err)
+		}
+		cfg, err := Load(path, noEnv)
+		if err != nil || cfg.Value(step.key) != step.want {
+			t.Fatalf("%s=%q: %q %v", step.key, step.value, cfg.Value(step.key), err)
+		}
+	}
+	for key, value := range map[string]string{"java_paths": "relative", "accept_eula": "yes"} {
+		if err := Set(path, key, value); model.CodeOf(err) != model.CodeUsage {
+			t.Errorf("%s=%q: %v", key, value, err)
+		}
 	}
 }

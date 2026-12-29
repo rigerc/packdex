@@ -23,7 +23,7 @@ const credentialsTable = "credentials"
 // table name; Lookup also accepts them without it.
 func Keys() []string {
 	return []string{
-		"catalog", "cache_dir", "concurrency",
+		"catalog", "cache_dir", "concurrency", "java_paths", "accept_eula",
 		"credentials.curseforge_api_key", "credentials.moddex_token", "credentials.github_token",
 	}
 }
@@ -55,6 +55,10 @@ func (c Config) Value(key string) string {
 			return ""
 		}
 		return strconv.Itoa(c.Concurrency)
+	case "java_paths":
+		return strings.Join(c.JavaPaths, string(os.PathListSeparator))
+	case "accept_eula":
+		return strconv.FormatBool(c.AcceptEULA)
 	case "credentials.curseforge_api_key":
 		return c.Credentials.CurseForgeAPIKey
 	case "credentials.moddex_token":
@@ -75,7 +79,7 @@ func (c Config) with(key, value string) (Config, string, error) {
 		return bad(key + ": the value holds control characters")
 	}
 	literal := ""
-	if value != "" && key != "concurrency" {
+	if value != "" && key != "concurrency" && key != "java_paths" && key != "accept_eula" {
 		data, err := toml.Marshal(map[string]string{"v": value})
 		if err != nil {
 			return bad(key + ": the value cannot be written")
@@ -103,6 +107,24 @@ func (c Config) with(key, value string) (Config, string, error) {
 			n, literal = parsed, strconv.Itoa(parsed)
 		}
 		c.Concurrency = n
+	case "java_paths":
+		c.JavaPaths = nil
+		if value != "" {
+			c.JavaPaths = filepath.SplitList(value)
+			if len(c.JavaPaths) == 0 || slices.ContainsFunc(c.JavaPaths, relative) {
+				return bad("java_paths must be absolute paths")
+			}
+			data, err := toml.Marshal(map[string][]string{"v": c.JavaPaths})
+			if err != nil {
+				return bad(key + ": the value cannot be written")
+			}
+			literal = strings.TrimPrefix(strings.TrimSpace(string(data)), "v = ")
+		}
+	case "accept_eula":
+		if value != "" && value != "true" && value != "false" {
+			return bad("accept_eula must be true or false")
+		}
+		c.AcceptEULA, literal = value == "true", value
 	case "credentials.curseforge_api_key":
 		c.Credentials.CurseForgeAPIKey = value
 	case "credentials.moddex_token":
@@ -149,7 +171,7 @@ func Set(path, key, value string) error {
 	edited := editLines(string(data), table, name, literal)
 	var got Config
 	got.Format = 1
-	if err := toml.NewDecoder(strings.NewReader(edited)).DisallowUnknownFields().Decode(&got); err != nil || got != want {
+	if err := toml.NewDecoder(strings.NewReader(edited)).DisallowUnknownFields().Decode(&got); err != nil || !same(got, want) {
 		out, err := toml.Marshal(want)
 		if err != nil {
 			return invalid("cannot encode config.toml", nil)
@@ -157,6 +179,13 @@ func Set(path, key, value string) error {
 		edited = string(out)
 	}
 	return write(path, []byte(edited))
+}
+
+// same compares settings as they would be written.
+func same(a, b Config) bool {
+	x, errX := toml.Marshal(a)
+	y, errY := toml.Marshal(b)
+	return errX == nil && errY == nil && bytes.Equal(x, y)
 }
 
 var headerPattern = regexp.MustCompile(`^\s*\[\s*([^\]]*?)\s*\]`)

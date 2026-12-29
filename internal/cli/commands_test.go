@@ -98,7 +98,8 @@ func TestExitCodes(t *testing.T) {
 		4: {model.CodeNoVersion, model.CodeConflict, model.CodeAmbiguous, model.CodeNotFound},
 		5: {model.CodeNetwork, model.CodePlatform, model.CodeUnauthorized, model.CodeRateLimited, model.CodeKeyMissing, model.CodeManualDownload},
 		6: {model.CodeIntegrity, model.CodeUnsafePath},
-		7: {model.CodeBundleBlocked, model.CodeStrict, model.CodeUpdatesFound},
+		7: {model.CodeBundleBlocked, model.CodeStrict, model.CodeUpdatesFound, model.CodeEULA},
+		8: {model.CodeServerFailed},
 	} {
 		for _, code := range codes {
 			err := &model.Error{Code: code, Message: "m", Hint: "", Entries: nil, Err: nil}

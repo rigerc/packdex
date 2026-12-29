@@ -25,6 +25,8 @@ curseforge_api_key = "your own key"
 
 | Setting | Default | Meaning |
 |---|---|---|
+| `java_paths` | empty | Java programs to try first for `run server`, as absolute paths |
+| `accept_eula` | `false` | Accept Minecraft's EULA for `run server` without the flag |
 | `catalog` | `auto` | Where to look projects up: `auto` uses ModDex and falls back to the platforms, `moddex` fails instead of falling back, `direct` never calls ModDex |
 | `cache_dir` | `packdex` in the user cache folder | Downloads and cached responses |
 | `concurrency` | `8` | Parallel downloads, 1 to 32 |

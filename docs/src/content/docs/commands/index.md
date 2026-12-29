@@ -26,4 +26,5 @@ above it.
 | 4 | Could not resolve: no version, conflict, ambiguous |
 | 5 | Network or platform failure |
 | 6 | Integrity: hash or size mismatch, unsafe path |
-| 7 | Blocked by policy: bundling, `--strict`, `update --check` found updates |
+| 7 | Blocked by policy: bundling, `--strict`, `update --check` found updates, EULA not accepted |
+| 8 | `run server`: the server crashed or was not ready in time |

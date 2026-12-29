@@ -70,7 +70,7 @@ internal/install/           plan, apply, transaction, state, local.toml, Git sou
 internal/pkgio/             importers and exporters
 internal/license/           bundling decision
 internal/launcher/          planned (1.16): Launcher interface; prism/, pandora/, cmdlauncher/
-internal/server/            planned (1.15): Java choice, NeoForge install, EULA, start and watch
+internal/server/            Java choice, NeoForge install, EULA, start and watch
 ```
 
 Imports point downwards only: `cli` → `app` → the rest → `model`. No global state and no `init`
@@ -200,7 +200,7 @@ on `github`, `url` and `local` entries is an error; exports ask the catalog for 
 | 1.12 | Import packwiz | M | 1.10 | partly | A real pack imports |
 | 1.13 | `install` into a folder, state, transaction (§4.3) | L | 1.9 | done | Every row of the §4.3 table is tested; kill at each step recovers |
 | 1.14 | `init`, `ls`, `capture`, `config set`, `--json`, exit codes | M | 1.13 | partly | One pack of each format imports and launches |
-| 1.15 | `run server`, `--check`, `--accept-eula` (§4.5) | M | 1.13 | no | A real pack's server starts; a pack with a missing dependency exits 8; a wrong default Java is not used; `--yes` never accepts the EULA |
+| 1.15 | `run server`, `--check`, `--accept-eula` (§4.5) | M | 1.13 | done | A real pack's server starts; a pack with a missing dependency exits 8; a wrong default Java is not used; `--yes` never accepts the EULA |
 | 1.16 | `launcher list`, `link`, `create`; `play`; Prism (§4.4) | M | 1.13 | no | A created instance launches the pack; a running or mismatched instance is refused |
 | 1.17 | Pandora | S | 1.16 | no | Same tests, with a build that has `list` and one that does not |
 | 1.18 | cmd-launcher | S | 1.16 | no | Same tests; game exit is reported |
@@ -215,10 +215,12 @@ on `github`, `url` and `local` entries is an error; exports ask the catalog for 
   imported and exported again by hand with matching hashes on 2026-12-29.
 - 1.14: the commands work in tests. No imported pack has been launched in a game or launcher.
 
-**Task 1.15.** Planned config: `java_paths` (§7.2), exit codes 7 (EULA) and 8 (§8). Installing NeoForge
-21.1.269 took 21 s and 184 MB. On a computer whose default Java was 17, starting it failed; with the
-installed Java 21 it ran up to the EULA. Beyond the EULA is untested, so confirm the exact "ready" log
-line, and the 1.20.1 installer, which is a separate artifact.
+**Task 1.15.** Implemented config `java_paths` and `accept_eula` (§7.2), and exit codes 7 (EULA) and 8
+(§8). Installing NeoForge 21.1.269 took about 21 s and 184 MB. Real test servers for Minecraft 1.21.1
+and 1.20.1 started, reported ready and stopped cleanly with NeoForge. A server missing a mod dependency
+exits 8 and reports the cause from its crash report. The default Java 17 was refused for 1.21.1; Java 21
+was chosen through `java_paths`. Tests use a fake Java and a fake server. The real 1.20.1 run was by hand
+and is not yet a nightly check.
 
 **Tasks 1.16 to 1.18.** Planned settings: `[launcher]` in `local.toml`, refused when Git tracks the
 file (§7.1), and `launchers.<name>.command` and `.dir` in `config.toml` (§7.2). Add them to the
@@ -337,10 +339,9 @@ in CI with longer runs nightly.
 
 ## 5. Next
 
-1. `run server` (1.15).
-2. `launcher`, `play` and Prism (1.16).
-3. Pandora (1.17).
-4. cmd-launcher (1.18).
+1. `launcher`, `play` and Prism (1.16).
+2. Pandora (1.17).
+3. cmd-launcher (1.18).
 5. Pairing check, once a CurseForge key exists (0.1).
 6. Review the drafts: docs, CI, `Makefile`, `justfile`, release config, scripts and live tests.
 7. License (0.2). Send the request now; it waits on someone else.

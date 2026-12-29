@@ -24,6 +24,16 @@
       "maximum": 32,
       "default": 8
     },
+    "java_paths": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "accept_eula": {
+      "type": "boolean",
+      "default": false
+    },
     "credentials": {
       "type": "object",
       "properties": {
