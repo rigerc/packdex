@@ -44,11 +44,14 @@ LLM agent framework, without an explicit requirement.
   sources.
 - `internal/pkgio/`, `internal/license/`: importers, exporters, bundling rules.
 - `internal/userconfig/`: the user's `config.toml`.
+- `internal/launcher/`: launcher adapters (`prism`, `pandora`, `cmdlauncher`)
+  and the logic behind `launcher` and `play`.
+- `internal/server/`: `run server` support: NeoForge install, Java, EULA,
+  readiness and crash reports.
 - `scripts/`: coverage gate, fuzzing, completions, `paircheck`.
 - `tests/live/`: live contract tests behind the `live` build tag.
 - `docs/`: the documentation site (Astro); pages are written by hand.
 
-`internal/launcher/` and `internal/server/` are planned and do not exist yet.
 Imports point downwards: `cli` → `app` → the other packages → `model`.
 
 ## Settings and schemas

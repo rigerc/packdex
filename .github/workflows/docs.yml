@@ -35,10 +35,14 @@ jobs:
           NODE_ENV: production
         run: |
           cd docs
+          # The sitemap plugin sometimes fails after dist/ is written. A first
+          # failure removes the partial output; only a rebuilt dist/ counts.
           if ! bun run build; then
-            echo "Build completed but sitemap generation failed (known issue)"
-            test -d dist
+            echo "Build failed once; retrying (known sitemap issue)"
+            rm -rf dist
+            bun run build
           fi
+          test -d dist
 
       - name: Upload artifact
         uses: actions/upload-pages-artifact@56afc609e74202658d3ffba0e8f6dda462b719fa # v3

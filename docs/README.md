@@ -1,49 +1,25 @@
-# Starlight Starter Kit: Basics
+# packdex documentation
 
-[![Built with Starlight](https://astro.badg.es/v2/built-with-starlight/tiny.svg)](https://starlight.astro.build)
+The documentation site (Starlight on Astro). The pages in
+`src/content/docs/` are written by hand: no page is generated from the code,
+so update them whenever a command, flag or setting changes.
 
-```
-bun create astro@latest -- --template starlight
-```
+- `sidebar.mjs` lists the pages; it has one entry per command page.
+- `config.mjs` sets the title, GitHub link and, for production, the URL and
+  base path (`https://rigerc.github.io/packdex`).
+- `.github/workflows/docs.yml` builds and deploys the site to GitHub Pages on
+  every push to `main`.
 
-> 🧑‍🚀 **Seasoned astronaut?** Delete this file. Have fun!
+## Commands
 
-## 🚀 Project Structure
+Run from `docs/`, with [Bun](https://bun.sh/):
 
-Inside of your Astro + Starlight project, you'll see the following folders and files:
+| Command | Action |
+|---|---|
+| `bun install` | Install dependencies |
+| `bun run dev` | Start a dev server on `localhost:4321` |
+| `NODE_ENV=production bun run build` | Build the production site into `dist/` |
+| `bun run preview` | Preview the built site |
 
-```
-.
-├── public/
-├── src/
-│   ├── assets/
-│   ├── content/
-│   │   └── docs/
-│   └── content.config.ts
-├── astro.config.mjs
-├── package.json
-└── tsconfig.json
-```
-
-Starlight looks for `.md` or `.mdx` files in the `src/content/docs/` directory. Each file is exposed as a route based on its file name.
-
-Images can be added to `src/assets/` and embedded in Markdown with a relative link.
-
-Static assets, like favicons, can be placed in the `public/` directory.
-
-## 🧞 Commands
-
-All commands are run from the root of the project, from a terminal:
-
-| Command                   | Action                                           |
-| :------------------------ | :----------------------------------------------- |
-| `bun install`             | Installs dependencies                            |
-| `bun dev`             | Starts local dev server at `localhost:4321`      |
-| `bun build`           | Build your production site to `./dist/`          |
-| `bun preview`         | Preview your build locally, before deploying     |
-| `bun astro ...`       | Run CLI commands like `astro add`, `astro check` |
-| `bun astro -- --help` | Get help using the Astro CLI                     |
-
-## 👀 Want to learn more?
-
-Check out [Starlight’s docs](https://starlight.astro.build/), read [the Astro documentation](https://docs.astro.build), or jump into the [Astro Discord server](https://astro.build/chat).
+From the repository root, `just docs-dev`, `just docs-build`, `just
+docs-preview` and `just docs-clean` wrap the same commands.
