@@ -1,0 +1,53 @@
+[
+ {
+  "id": 489277982,
+  "tag_name": "v26.4.1",
+  "name": "Carpet Mod 26.4.1 for Minecraft 26.4 and 26.4.1",
+  "draft": false,
+  "prerelease": false,
+  "published_at": "2026-12-19T17:07:37Z",
+  "assets": [
+   {
+    "name": "fabric-carpet-26.4.1+v261219.jar",
+    "size": 1723755,
+    "state": "uploaded",
+    "digest": "sha256:52e418c67dbc2170f9775cb9ca1a2570177f45876b3e53a54485f26fdcdadfbc",
+    "browser_download_url": "https://github.com/gnembon/fabric-carpet/releases/download/v26.4.1/fabric-carpet-26.4.1%2Bv261219.jar"
+   }
+  ]
+ },
+ {
+  "id": 475424088,
+  "tag_name": "v26.4",
+  "name": "Carpet Mod 26.4 for Minecraft 26.4 and 26.4.1",
+  "draft": false,
+  "prerelease": false,
+  "published_at": "2026-12-09T15:43:27Z",
+  "assets": [
+   {
+    "name": "fabric-carpet-26.4+v261209.jar",
+    "size": 1721178,
+    "state": "uploaded",
+    "digest": "sha256:fee2a4e4671e6eb259698990bb52aa86ff0c9add2416f842146c9b6b595a79ba",
+    "browser_download_url": "https://github.com/gnembon/fabric-carpet/releases/download/v26.4/fabric-carpet-26.4%2Bv261209.jar"
+   }
+  ]
+ },
+ {
+  "id": 451851813,
+  "tag_name": "v26.4-beta-7",
+  "name": "Carpet Mod 26.4-beta-7 for Minecraft 26.4-snapshot-10/prerelease-1",
+  "draft": false,
+  "prerelease": false,
+  "published_at": "2026-11-19T19:50:38Z",
+  "assets": [
+   {
+    "name": "fabric-carpet-26.4-beta-7+v261119.jar",
+    "size": 1590154,
+    "state": "uploaded",
+    "digest": "sha256:f13b169891f016a308a6a88a3341c90b20c89a733db075cc00fb94338b16515b",
+    "browser_download_url": "https://github.com/gnembon/fabric-carpet/releases/download/v26.4-beta-7/fabric-carpet-26.4-beta-7%2Bv261119.jar"
+   }
+  ]
+ }
+]

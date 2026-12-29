@@ -12,11 +12,11 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"github.com/spf13/cobra"
 
-	"github.com/go-cli-template/internal/config"
-	"github.com/go-cli-template/internal/domain"
-	pkg "github.com/go-cli-template/internal/package"
-	"github.com/go-cli-template/internal/ui"
-	"github.com/go-cli-template/internal/utils"
+	"github.com/rigerc/packdex/internal/config"
+	"github.com/rigerc/packdex/internal/domain"
+	pkg "github.com/rigerc/packdex/internal/package"
+	"github.com/rigerc/packdex/internal/ui"
+	"github.com/rigerc/packdex/internal/utils"
 )
 
 // Metadata loaded from package.toml at build time

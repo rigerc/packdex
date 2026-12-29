@@ -1,0 +1,199 @@
+package manifest
+
+import (
+	"errors"
+	"fmt"
+	"maps"
+	"slices"
+	"strconv"
+	"strings"
+	"unicode/utf8"
+
+	"github.com/pelletier/go-toml/v2"
+
+	"github.com/rigerc/packdex/internal/model"
+)
+
+type rawManifest struct {
+	Format    any      `toml:"format"`
+	Name      string   `toml:"name"`
+	Version   string   `toml:"version"`
+	Summary   string   `toml:"summary"`
+	Authors   []string `toml:"authors"`
+	License   string   `toml:"license"`
+	Minecraft string   `toml:"minecraft"`
+	Loader    struct {
+		Name    string `toml:"name"`
+		Version string `toml:"version"`
+	} `toml:"loader"`
+	Targets []model.Source `toml:"targets"`
+	Sources struct {
+		Prefer []model.Source `toml:"prefer"`
+	} `toml:"sources"`
+	Mods          map[string]rawEntry `toml:"mods"`
+	ResourcePacks map[string]rawEntry `toml:"resourcepacks"`
+	Shaders       map[string]rawEntry `toml:"shaders"`
+}
+
+type rawEntry struct {
+	Source             string   `toml:"source"`
+	Modrinth           string   `toml:"modrinth"`
+	CurseForge         any      `toml:"curseforge"`
+	Repo               string   `toml:"repo"`
+	Tag                string   `toml:"tag"`
+	Asset              string   `toml:"asset"`
+	URL                string   `toml:"url"`
+	SHA512             string   `toml:"sha512"`
+	Path               string   `toml:"path"`
+	Pin                string   `toml:"pin"`
+	Channel            string   `toml:"channel"`
+	IgnoreDependencies []string `toml:"ignore_dependencies"`
+	Side               string   `toml:"side"`
+	Optional           bool     `toml:"optional"`
+	Default            *bool    `toml:"default"`
+	Redistribute       *bool    `toml:"redistribute"`
+}
+
+func decodeError(err error) error {
+	message := Filename
+	var de *toml.DecodeError
+	if errors.As(err, &de) {
+		line, _ := de.Position()
+		message += " line " + strconv.Itoa(line)
+		if key := de.Key(); len(key) > 0 {
+			message += ": " + strings.Join(key, ".")
+		}
+	}
+	// Only the message: go-toml's long form quotes source lines, which may hold URLs.
+	return invalid(message+": "+strings.TrimPrefix(err.Error(), "toml: "), nil)
+}
+
+// Parse strictly decodes and validates a manifest.
+func Parse(data []byte) (*Manifest, error) {
+	if !utf8.Valid(data) {
+		return nil, invalid(Filename+" is not valid UTF-8", nil)
+	}
+	// The format comes first: a newer one may have fields this version rejects.
+	var head struct {
+		Format any `toml:"format"`
+	}
+	if err := toml.Unmarshal(data, &head); err != nil {
+		return nil, decodeError(err)
+	}
+	if n, ok := head.Format.(int64); ok && n > Format {
+		return nil, &model.Error{
+			Code: model.CodeFormatTooNew, Message: fmt.Sprintf("%s has format %d; this packdex reads format %d", Filename, n, Format),
+			Hint: "Upgrade packdex", Entries: nil, Err: nil,
+		}
+	}
+	var raw rawManifest
+	if err := toml.Unmarshal(data, &raw); err != nil {
+		return nil, decodeError(err)
+	}
+	items, err := index(data)
+	if err != nil {
+		return nil, decodeError(err)
+	}
+	c := checker{lines: map[string]int{}}
+	for _, it := range items {
+		line := lineNumber(data, it.keyStart)
+		// Implicit parent tables count as present too.
+		for n := 1; n <= len(it.path); n++ {
+			path := strings.Join(it.path[:n], "\x00")
+			if _, ok := c.lines[path]; !ok {
+				c.lines[path] = line
+			}
+		}
+		if !knownPath(it.path) {
+			return nil, c.fail(it.path, "unknown field")
+		}
+		if it.array {
+			return nil, c.fail(it.path, "[[...]] tables are not used in this file")
+		}
+	}
+	return c.manifest(raw)
+}
+
+func (c checker) manifest(raw rawManifest) (*Manifest, error) {
+	if n, ok := raw.Format.(int64); !ok || n != Format {
+		return nil, c.fail([]string{"format"}, "must be 1")
+	}
+	for _, f := range []struct {
+		name, value string
+		lo, hi      int
+	}{{"name", raw.Name, 1, 100}, {"version", raw.Version, 1, 64}, {"summary", raw.Summary, 0, 256}} {
+		if n := utf8.RuneCountInString(f.value); n < f.lo || n > f.hi {
+			return nil, c.fail([]string{f.name}, fmt.Sprintf("must be %d to %d characters", f.lo, f.hi))
+		}
+	}
+	if slices.Contains(raw.Authors, "") {
+		return nil, c.fail([]string{"authors"}, "an author cannot be empty")
+	}
+	if err := model.CheckMinecraft(raw.Minecraft); err != nil {
+		return nil, c.fail([]string{"minecraft"}, err.Error())
+	}
+	if raw.Loader.Name != model.LoaderNeoForge {
+		return nil, c.fail([]string{"loader", "name"}, `must be "neoforge"`)
+	}
+	if raw.Loader.Version == "" {
+		return nil, c.fail([]string{"loader", "version"}, "is required")
+	}
+	targets, err := c.platforms(raw.Targets, "targets")
+	if err != nil {
+		return nil, err
+	}
+	prefer, err := c.platforms(raw.Sources.Prefer, "sources", "prefer")
+	if err != nil {
+		return nil, err
+	}
+	m := &Manifest{
+		Format: Format, Name: raw.Name, Version: raw.Version, Summary: raw.Summary,
+		Authors: raw.Authors, License: raw.License, Minecraft: raw.Minecraft,
+		Loader:  model.Loader{Name: raw.Loader.Name, Version: raw.Loader.Version},
+		Targets: targets, Prefer: prefer, Mods: nil, ResourcePacks: nil, Shaders: nil,
+	}
+	seen := map[string]string{}
+	for _, t := range []struct {
+		name string
+		in   map[string]rawEntry
+		out  *map[string]Entry
+	}{{"mods", raw.Mods, &m.Mods}, {"resourcepacks", raw.ResourcePacks, &m.ResourcePacks}, {"shaders", raw.Shaders, &m.Shaders}} {
+		for _, key := range slices.Sorted(maps.Keys(t.in)) {
+			path := []string{t.name, key}
+			if !model.ValidKey(key) {
+				return nil, c.fail(path, "a key is up to 64 of a-z, 0-9, - and _, starting with a letter or digit")
+			}
+			if other, ok := seen[key]; ok {
+				return nil, c.fail(path, "the key is also used in ["+other+"]")
+			}
+			seen[key] = t.name
+			e, err := c.entry(t.name, key, t.in[key])
+			if err != nil {
+				return nil, err
+			}
+			if *t.out == nil {
+				*t.out = map[string]Entry{}
+			}
+			(*t.out)[key] = e
+		}
+	}
+	return m, nil
+}
+
+// Equal reports whether two requests resolve the same way.
+func (r Request) Equal(o Request) bool {
+	a, b := r.normal(), o.normal()
+	return a.Source == b.Source && a.Modrinth == b.Modrinth && a.CurseForge == b.CurseForge &&
+		a.Repo == b.Repo && a.Tag == b.Tag && a.Asset == b.Asset && a.URL == b.URL &&
+		a.SHA512 == b.SHA512 && a.Path == b.Path && a.Pin == b.Pin && a.Channel == b.Channel &&
+		slices.Equal(a.IgnoreDependencies, b.IgnoreDependencies)
+}
+
+// normal spells out the default channel and ignores the order of the list.
+func (r Request) normal() Request {
+	if r.Channel == "" {
+		r.Channel = model.ChannelRelease
+	}
+	r.IgnoreDependencies = slices.Sorted(slices.Values(r.IgnoreDependencies))
+	return r
+}

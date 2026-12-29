@@ -1,0 +1,362 @@
+package app
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"sync"
+
+	"github.com/rigerc/packdex/internal/install"
+	"github.com/rigerc/packdex/internal/lock"
+	"github.com/rigerc/packdex/internal/manifest"
+	"github.com/rigerc/packdex/internal/model"
+)
+
+// Warning codes of install.
+const (
+	WarnLoaderMismatch model.Code = "loader_mismatch"
+	WarnFallback       model.Code = "download_fallback"
+)
+
+// InstallRequest describes one install or update.
+type InstallRequest struct {
+	WorkDir   string
+	Source    string // Git URL or pack folder; "" is the pack or the recorded origin
+	To        string
+	Ref       string
+	Side      model.Side // "" is the side already installed in the target, else client
+	Frozen    bool
+	Overwrite bool
+	DryRun    bool
+	Progress  Progress
+}
+
+// InstallAction is one change to the game folder.
+type InstallAction struct {
+	Op    install.Op `json:"op"`
+	Path  string     `json:"path"`
+	Entry string     `json:"entry,omitempty"`
+}
+
+// InstallResult says what was, or with DryRun would be, done.
+type InstallResult struct {
+	Target      string          `json:"target"`
+	Side        model.Side      `json:"side"`
+	Source      string          `json:"source"` // git or folder
+	Commit      string          `json:"commit,omitempty"`
+	DryRun      bool            `json:"dry_run"`
+	Changed     bool            `json:"changed"`
+	Recovered   bool            `json:"recovered,omitempty"`
+	Interrupted bool            `json:"interrupted,omitempty"`
+	Actions     []InstallAction `json:"actions"`
+}
+
+// packSource is where the pack of an install comes from.
+type packSource struct {
+	dir      string // local or folder pack; "" for Git
+	local    bool   // the pack the user is working in
+	url, ref string // Git
+}
+
+// Install brings a game folder up to date with a pack (PLAN "Installing and
+// updating servers"). Only the pack the user is working in is re-resolved; a
+// Git or folder source is installed exactly as locked.
+func (d *Deps) Install(ctx context.Context, q InstallRequest) (InstallResult, []model.Warning, error) {
+	res := InstallResult{
+		Target: "", Side: q.Side, Source: "", Commit: "", DryRun: q.DryRun, Changed: false,
+		Recovered: false, Interrupted: false, Actions: []InstallAction{},
+	}
+	if q.Side != "" && q.Side != model.SideClient && q.Side != model.SideServer {
+		return res, nil, usage("--side must be client or server", "")
+	}
+	if q.To != "" {
+		q.To = absFrom(q.WorkDir, q.To)
+	}
+	src, err := findSource(q)
+	if err != nil {
+		return res, nil, err
+	}
+	if res.Side == "" {
+		res.Side = installedSide(q, src)
+	}
+	if q.Ref != "" && src.url == "" {
+		return res, nil, usage("--ref needs a Git source", "Give the Git URL or repository folder")
+	}
+
+	var local install.Local
+	packDir := src.dir
+	if src.local {
+		if local, err = install.ReadLocal(packDir); err != nil {
+			return res, nil, err
+		}
+	}
+	targetPack := ""
+	if src.local {
+		targetPack = packDir
+	}
+	target, err := install.SelectTarget(install.TargetQuery{
+		Side: res.Side, To: q.To, PackDir: targetPack, Local: local, WorkDir: q.WorkDir, Resolver: nil,
+	})
+	if err != nil {
+		return res, nil, err
+	}
+	res.Target = target.Dir
+
+	var (
+		held   *install.Lock
+		origin install.Origin
+	)
+	if src.url != "" {
+		q.Progress.say("fetching the pack with Git")
+		// A dry run must not touch the target, so it checks out elsewhere.
+		at := target.Dir
+		if q.DryRun {
+			if at, err = os.MkdirTemp("", "packdex-dry-run-*"); err != nil {
+				return res, nil, ioError("cannot create a temporary folder", err)
+			}
+			defer func() { _ = os.RemoveAll(at) }()
+		}
+		if held, err = install.Acquire(at); err != nil {
+			return res, nil, err
+		}
+		defer func() { _ = held.Close() }()
+		checkout, err := held.Checkout(ctx, install.GitOptions{URL: src.url, Ref: src.ref, Git: "", Env: nil})
+		if err != nil {
+			return res, nil, err
+		}
+		packDir, origin = checkout.Dir, checkout.Origin
+	} else {
+		origin = install.Origin{Type: install.OriginFolder, URL: "", Ref: "", Commit: "", Path: packDir}
+	}
+	res.Source, res.Commit = origin.Type, origin.Commit
+
+	p, err := OpenPack(packDir)
+	if err != nil {
+		return res, nil, err
+	}
+	var warnings []model.Warning
+	if src.local && !q.Frozen && lock.Compare(p.Lock, p.Manifest).Stale() {
+		q.Progress.say("resolving changed entries")
+		if warnings, err = d.Sync(ctx, p, nil, false); err != nil {
+			return res, warnings, err
+		}
+		if !q.DryRun {
+			if err := p.Save(); err != nil {
+				return res, warnings, err
+			}
+		}
+	}
+	if err := p.CheckLock(); err != nil {
+		return res, warnings, err
+	}
+
+	want, err := install.BuildWanted(packDir, p.Lock, p.Manifest, res.Side)
+	if err != nil {
+		return res, warnings, err
+	}
+	want.Overwrite = q.Overwrite
+	fallback := newFallback(p.Lock)
+	done, err := install.Install(ctx, install.Options{
+		GameDir: target.Dir, Wanted: want, Origin: origin, PackDir: packDir,
+		Fetcher: reportingFetcher{inner: d.fetcher(packDir, fallback), progress: q.Progress},
+		Lock:    held, DryRun: q.DryRun, Now: d.Now,
+	})
+	warnings = append(warnings, done.Warnings...)
+	warnings = append(warnings, fallback.warnings()...)
+	res.Changed, res.Recovered, res.Interrupted = done.Changed, done.Recovered, done.Interrupted
+	for _, a := range done.Actions {
+		if action, ok := visible(a); ok {
+			res.Actions = append(res.Actions, action)
+		}
+	}
+	if err != nil {
+		return res, warnings, err
+	}
+	warnings = append(warnings, loaderWarning(target.Dir, want.Minecraft, want.Loader.Version)...)
+	if src.local && q.To != "" && !q.DryRun {
+		if err := install.WriteLocal(packDir, local.Set(res.Side, target.Dir)); err != nil {
+			return res, warnings, err
+		}
+	}
+	return res, warnings, nil
+}
+
+// visible leaves out actions that change nothing and need no attention.
+func visible(a install.Action) (InstallAction, bool) {
+	switch a.Op {
+	case install.OpRecord, install.OpLeave, install.OpDrop:
+		return InstallAction{Op: "", Path: "", Entry: ""}, false
+	case install.OpKeep:
+		if a.NewDone {
+			return InstallAction{Op: "", Path: "", Entry: ""}, false
+		}
+	default:
+	}
+	entry := ""
+	if a.Record != nil {
+		entry = a.Record.From.Entry
+	}
+	return InstallAction{Op: a.Op, Path: a.Path, Entry: entry}, true
+}
+
+// findSource applies: the named source, else the pack around the working
+// folder, else the origin recorded in the target.
+func findSource(q InstallRequest) (packSource, error) {
+	if q.Source != "" {
+		return namedSource(q.WorkDir, q.Source, q.Ref)
+	}
+	root, err := FindPack(q.WorkDir)
+	if err == nil {
+		return packSource{dir: root, local: true, url: "", ref: ""}, nil
+	}
+	target := q.To
+	if target == "" {
+		target = q.WorkDir
+	}
+	state, found, serr := install.ReadState(target)
+	if serr != nil {
+		return packSource{dir: "", local: false, url: "", ref: ""}, serr
+	}
+	origin := state.Pack.Origin
+	switch {
+	case found && origin.Type == install.OriginGit:
+		ref := q.Ref
+		if ref == "" {
+			ref = origin.Ref
+		}
+		return packSource{dir: "", local: false, url: origin.URL, ref: ref}, nil
+	case found && origin.Type == install.OriginFolder:
+		return packSource{dir: origin.Path, local: false, url: "", ref: ""}, nil
+	}
+	return packSource{dir: "", local: false, url: "", ref: ""}, err
+}
+
+// namedSource tells a pack folder from a Git remote. With a ref the argument is
+// always a repository.
+func namedSource(workDir, arg, ref string) (packSource, error) {
+	out := packSource{dir: "", local: false, url: arg, ref: ref}
+	path := absFrom(workDir, arg)
+	info, err := os.Stat(path)
+	if err != nil || !info.IsDir() {
+		return out, nil
+	}
+	out.url = path
+	if ref != "" {
+		return out, nil
+	}
+	has := func(name string) bool {
+		_, err := os.Stat(filepath.Join(path, name))
+		return err == nil
+	}
+	switch {
+	case has(manifest.Filename):
+		return packSource{dir: path, local: false, url: "", ref: ""}, nil
+	case has(".git") || has("HEAD"):
+		return out, nil
+	}
+	return out, &model.Error{
+		Code: model.CodePackNotFound, Message: arg + " is neither a pack folder nor a Git repository", Hint: "",
+		Entries: nil, Err: nil,
+	}
+}
+
+// installedSide is the default side: that of the install being updated. In a
+// pack folder the target is run/<side>, so only --to is looked at.
+func installedSide(q InstallRequest, src packSource) model.Side {
+	target := q.To
+	if target == "" && !src.local {
+		target = q.WorkDir
+	}
+	if target != "" {
+		// A broken state file is reported by the install itself.
+		if state, found, err := install.ReadState(target); err == nil && found {
+			return state.Side
+		}
+	}
+	return model.SideClient
+}
+
+// loaderWarning compares the NeoForge a server or launcher folder has with the
+// one the pack needs. Folders that do not show it give no warning.
+func loaderWarning(gameDir, minecraft, version string) []model.Warning {
+	// 1.20.1 has its own artifact, versioned <minecraft>-<version>.
+	artifact, prefix := "neoforge", ""
+	if minecraft == "1.20.1" {
+		artifact, prefix = "forge", minecraft+"-"
+	}
+	entries, err := fs.ReadDir(os.DirFS(gameDir), "libraries/net/neoforged/"+artifact)
+	if err != nil {
+		return nil
+	}
+	var found []string
+	for _, e := range entries {
+		if name, ok := strings.CutPrefix(e.Name(), prefix); ok && e.IsDir() {
+			found = append(found, name)
+		}
+	}
+	if len(found) == 0 || slices.Contains(found, version) {
+		return nil
+	}
+	return []model.Warning{{
+		Code: WarnLoaderMismatch,
+		Message: fmt.Sprintf("the game folder has NeoForge %s, but the pack needs %s; install that version",
+			strings.Join(found, ", "), version),
+		Entries: nil,
+	}}
+}
+
+// fallback knows the other platform's file of entries whose pairing proves both
+// are identical. The fetcher still verifies what it serves against the hash of
+// the file the lock names, and the lock is not changed.
+type fallback struct {
+	others map[string]otherFile // by the sha512 of the locked file
+
+	mu   sync.Mutex
+	used []string
+}
+
+type otherFile struct {
+	key string
+	ref model.FileRef
+}
+
+func newFallback(l *lock.Lock) *fallback {
+	f := &fallback{others: map[string]otherFile{}, mu: sync.Mutex{}, used: nil}
+	for key, e := range l.Entries {
+		ref, ok := e.Files[e.Source.Counterpart()]
+		if !ok || !e.Pairing.Exact() || e.File().Hashes.SHA512 == "" {
+			continue
+		}
+		ref.Source = e.Source.Counterpart()
+		f.others[e.File().Hashes.SHA512] = otherFile{key: key, ref: ref}
+	}
+	return f
+}
+
+func (f *fallback) warnings() []model.Warning {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if len(f.used) == 0 {
+		return nil
+	}
+	slices.Sort(f.used)
+	return []model.Warning{{
+		Code:    WarnFallback,
+		Message: "a platform is down; downloaded the identical file from the other one for " + strings.Join(f.used, ", "),
+		Entries: slices.Clone(f.used),
+	}}
+}
+
+// platformDown reports failures that the other platform may not share.
+func platformDown(err error) bool {
+	var me *model.Error
+	if !errors.As(err, &me) {
+		return false
+	}
+	return me.Code == model.CodeNetwork || me.Code == model.CodePlatform || me.Code == model.CodeRateLimited
+}
