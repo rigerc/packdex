@@ -2,9 +2,11 @@
 # ================================================================================
 set shell := ["zsh", "-cu"]
 
-PACKAGE := "go-cli-template"
+PACKAGE := "packdex"
 PACKAGE_BIN := "./bin/" + PACKAGE
 PACKAGE_CMD := "./cmd/" + PACKAGE
+VERSION := `git describe --tags --always --dirty 2>/dev/null || echo dev`
+LDFLAGS := "-X main.version=" + VERSION
 
 cli_docs := "bin/go-cli-docs"
 cli_pack := "bin/go-cli-package"
@@ -27,18 +29,18 @@ _install-pack:
 # ================================================================================
 
 build:
-	go build -o {{PACKAGE_BIN}} {{PACKAGE_CMD}}
-	@size=$(stat -c %s {{PACKAGE_BIN}} 2>/dev/null || stat -f %z {{cli_pack}} 2>/dev/null); \
+	go build -ldflags "{{LDFLAGS}}" -o {{PACKAGE_BIN}} {{PACKAGE_CMD}}
+	@size=$(stat -c %s {{PACKAGE_BIN}} 2>/dev/null || stat -f %z {{PACKAGE_BIN}} 2>/dev/null); \
 	echo "Build size: $(awk "BEGIN {printf \"%.2f MB\", $size/1048576}")"
 
 build-run:
-	go build -o {{PACKAGE_BIN}} {{PACKAGE_CMD}} && {{PACKAGE_BIN}}
+	go build -ldflags "{{LDFLAGS}}" -o {{PACKAGE_BIN}} {{PACKAGE_CMD}} && {{PACKAGE_BIN}}
 
 watch:
-	@rg --files | entr -r sh -c 'sleep 0.5; go build -o {{PACKAGE_BIN}} {{PACKAGE_CMD}}'
+	@rg --files | entr -r sh -c 'sleep 0.5; go build -ldflags "{{LDFLAGS}}" -o {{PACKAGE_BIN}} {{PACKAGE_CMD}}'
 
 dev-build:
-	go build -gcflags "all=-N -l" -o {{PACKAGE_BIN}} {{PACKAGE_CMD}}
+	go build -gcflags "all=-N -l" -ldflags "{{LDFLAGS}}" -o {{PACKAGE_BIN}} {{PACKAGE_CMD}}
 
 # Install local build globally
 install:
@@ -60,16 +62,19 @@ clean:
 # Documentation
 # ================================================================================
 
+# docs-init and docs-generate belong to the template demo: they rewrite
+# docs/config.mjs, docs/sidebar.mjs and pages from internal/package/package.toml
+# and cmd/, over the hand-written packdex pages. Nothing else runs them.
 docs-init args="": _install-docs
 	{{cli_docs}} init {{args}}
 
 docs-generate args="":  _install-docs
 	{{cli_docs}} generate {{args}}
 
-docs-dev args="": _install-docs
-	{{cli_docs}} watch {{args}} & cd docs && bun install && bun run dev
+docs-dev:
+	cd docs && bun install && bun run dev
 
-docs-build: docs-generate
+docs-build:
 	@echo "🏗️  Building documentation site..."
 	cd docs && NODE_ENV=production bun run build
 
@@ -145,6 +150,9 @@ publish version="": build
 
 check:
 	make check
+
+fuzz fuzztime="10s":
+	make fuzz FUZZTIME={{fuzztime}}
 
 format:
 	make format

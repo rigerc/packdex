@@ -1,0 +1,86 @@
+package app
+
+import (
+	"maps"
+	"slices"
+
+	"github.com/rigerc/packdex/internal/lock"
+	"github.com/rigerc/packdex/internal/model"
+)
+
+// ListRequest filters ls. Empty Side and Type do not filter.
+type ListRequest struct {
+	WorkDir string
+	Side    model.Side // client or server
+	Type    model.Type
+}
+
+// ListEntry is one row of ls.
+type ListEntry struct {
+	Key     string        `json:"key"`
+	Type    model.Type    `json:"type"`
+	Name    string        `json:"name,omitempty"`
+	Version string        `json:"version,omitempty"`
+	Side    model.Side    `json:"side,omitempty"`
+	Source  model.Source  `json:"source,omitempty"`
+	Pairing model.Pairing `json:"pairing,omitempty"`
+	// Dependency marks an entry that is only there because others need it.
+	Dependency bool `json:"dependency"`
+	Optional   bool `json:"optional"`
+	// Locked is false for a manifest entry the lock does not have yet.
+	Locked bool `json:"locked"`
+}
+
+// ListResult is the content of a pack.
+type ListResult struct {
+	Entries []ListEntry `json:"entries"`
+}
+
+// List reads the entries of the pack. A stale lock is listed with a warning.
+func (d *Deps) List(q ListRequest) (ListResult, []model.Warning, error) {
+	res := ListResult{Entries: []ListEntry{}}
+	if q.Side != "" && q.Side != model.SideClient && q.Side != model.SideServer {
+		return res, nil, usage("--side must be client or server", "")
+	}
+	if q.Type != "" && !slices.Contains(model.Types(), q.Type) {
+		return res, nil, usage("--type must be mod, resourcepack or shader", "")
+	}
+	p, err := openFrom(q.WorkDir)
+	if err != nil {
+		return res, nil, err
+	}
+	var warnings []model.Warning
+	if s := lock.Compare(p.Lock, p.Manifest); s.Stale() {
+		warnings = append(warnings, model.Warning{
+			Code: model.CodeLockStale, Message: "packdex.lock does not match packdex.toml; run packdex install",
+			Entries: slices.Concat(s.Added, s.Removed, s.Changed),
+		})
+	}
+	rows := map[string]ListEntry{}
+	for key, e := range p.Lock.Entries {
+		rule, _, _ := p.Manifest.Find(key)
+		rows[key] = ListEntry{
+			Key: key, Type: e.Type, Name: e.Name, Version: e.Version, Side: e.EffectiveSide(rule),
+			Source: e.Source, Pairing: e.Pairing, Dependency: e.Request == nil, Optional: rule.Optional, Locked: true,
+		}
+	}
+	for _, t := range model.Types() {
+		for key, rule := range p.Manifest.Table(t) {
+			if _, ok := rows[key]; !ok {
+				rows[key] = ListEntry{
+					Key: key, Type: t, Name: "", Version: "", Side: rule.Side, Source: rule.Source, Pairing: "",
+					Dependency: false, Optional: rule.Optional, Locked: false,
+				}
+			}
+		}
+	}
+	for _, key := range slices.Sorted(maps.Keys(rows)) {
+		row := rows[key]
+		// The side of an unlocked entry without an override is not known yet.
+		if q.Side != "" && row.Side != "" && !row.Side.On(q.Side) || q.Type != "" && row.Type != q.Type {
+			continue
+		}
+		res.Entries = append(res.Entries, row)
+	}
+	return res, warnings, nil
+}

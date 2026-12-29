@@ -1,0 +1,11 @@
+---
+title: packdex import
+description: Make a pack from another one
+---
+
+```sh
+packdex import <path> [--to folder]
+```
+
+Reads a Modrinth `.mrpack`, a CurseForge zip, or a packwiz folder or zip. See
+[importing](/packdex/guides/importing/).

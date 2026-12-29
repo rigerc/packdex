@@ -1,0 +1,40 @@
+# failure paths and their exit codes
+
+fails 3 packdex ls --json
+stdout '"code": "pack_not_found"'
+fails 3 packdex install
+fails 2 packdex nonsense
+
+exec packdex import pack.mrpack --to stale
+cd stale
+replace packdex.toml '[mods]' '[mods]\ngamma = {}'
+exec packdex ls
+stdout 'gamma .*not locked'
+stderr 'warning: packdex.lock does not match'
+fails 3 packdex install --frozen --json
+stdout '"code": "lock_stale"'
+stdout '"gamma"'
+! exists run
+fails 3 packdex export modrinth --check
+
+# A corrupt download changes nothing.
+cd $WORK
+exec packdex import corrupt.mrpack --to bad
+cd bad
+fails 6 packdex install --json
+stdout '"code": "integrity"'
+! exists run/client/mods
+
+# A server with another NeoForge gets a warning.
+cd $WORK
+exec packdex import pack.mrpack --to good
+mkdir srv/libraries/net/neoforged/neoforge/21.1.1
+cd srv
+exec packdex install $WORK/good --side server
+stderr 'NeoForge 21.1.1, but the pack needs 21.1.200'
+exists mods/alpha.jar
+# The folder remembers its source and side.
+exec packdex install --json
+stdout '"changed": false'
+stdout '"side": "server"'
+fails 2 packdex install --ref main

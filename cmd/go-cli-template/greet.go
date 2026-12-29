@@ -6,9 +6,9 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/go-cli-template/internal/greeting"
-	"github.com/go-cli-template/internal/logging"
-	"github.com/go-cli-template/internal/runtimeconfig"
+	"github.com/rigerc/packdex/internal/greeting"
+	"github.com/rigerc/packdex/internal/logging"
+	"github.com/rigerc/packdex/internal/runtimeconfig"
 )
 
 // newGreetCmd demonstrates the agentic template's testable application

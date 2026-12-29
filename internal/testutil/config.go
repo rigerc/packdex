@@ -3,7 +3,7 @@ package testutil
 import (
 	"testing"
 
-	"github.com/go-cli-template/internal/domain"
+	"github.com/rigerc/packdex/internal/domain"
 )
 
 // ConfigOverrides lets tests override specific config fields.

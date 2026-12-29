@@ -6,10 +6,10 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/go-cli-template/internal/adapters/editor"
-	"github.com/go-cli-template/internal/config"
-	"github.com/go-cli-template/internal/domain"
-	"github.com/go-cli-template/internal/utils"
+	"github.com/rigerc/packdex/internal/adapters/editor"
+	"github.com/rigerc/packdex/internal/config"
+	"github.com/rigerc/packdex/internal/domain"
+	"github.com/rigerc/packdex/internal/utils"
 )
 
 func newConfigCmd() *cobra.Command {

@@ -3,6 +3,8 @@ title: config init
 description: Generate a default config file
 ---
 
+> This page is about `go-cli-template`, the template demo in this repository. It is not part of packdex.
+
 Generate a default config file
 
 ## Usage

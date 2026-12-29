@@ -1,0 +1,23 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": ".packdex/local.toml",
+  "description": "Settings for one pack on one computer. Not in Git.",
+  "type": "object",
+  "properties": {
+    "format": {
+      "const": 1
+    },
+    "client": {
+      "type": "string",
+      "description": "Absolute path of the client game folder. Default: run/client."
+    },
+    "server": {
+      "type": "string",
+      "description": "Absolute path of the server folder. Default: run/server."
+    }
+  },
+  "required": [
+    "format"
+  ],
+  "additionalProperties": false
+}

@@ -20,3 +20,6 @@ gh_pages_docs
 /coverage.out
 /coverage.html
 /custom-gcl
+
+# Release build output
+completions/

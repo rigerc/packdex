@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/go-cli-template/internal/runtimeconfig"
+	"github.com/rigerc/packdex/internal/runtimeconfig"
 )
 
 func TestNewDevelopmentUsesText(t *testing.T) {

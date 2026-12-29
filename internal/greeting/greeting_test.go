@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/go-cli-template/internal/runtimeconfig"
+	"github.com/rigerc/packdex/internal/runtimeconfig"
 )
 
 func TestGreet(t *testing.T) {

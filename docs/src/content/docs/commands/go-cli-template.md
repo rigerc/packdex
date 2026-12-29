@@ -3,6 +3,8 @@ title: go-cli-template
 description: short
 ---
 
+> This page is about `go-cli-template`, the template demo in this repository. It is not part of packdex.
+
 A generic CLI tool template built with Go, Cobra, and Bubble Tea. This template provides a foundation for building interactive command-line applications with a clean architecture and modern UI components.
 
 ## Usage

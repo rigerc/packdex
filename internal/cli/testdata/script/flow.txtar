@@ -1,0 +1,105 @@
+# import .mrpack -> ls -> install -> edit config -> install -> export -> diff
+
+exec packdex import pack.mrpack --json
+stdout '"ok": true'
+stdout '"mods": 2'
+exists test-pack/packdex.toml test-pack/packdex.lock test-pack/files/common/config/alpha.toml
+exists test-pack/files/server/server.properties test-pack/jars test-pack/files/client
+grep '^run/$' test-pack/.gitignore
+
+# A second import must not touch the pack.
+fails 2 packdex import pack.mrpack
+
+cd test-pack
+exec packdex ls
+stdout '^alpha +2.0 +both +modrinth +pending'
+stdout '^beta +2.0 +client +modrinth'
+exec packdex ls --side server --json
+stdout '"key": "alpha"'
+! stdout '"key": "beta"'
+fails 2 packdex ls --side both
+
+exec packdex install --dry-run --json
+stdout '"dry_run": true'
+stdout '"changed": true'
+! exists run
+
+exec packdex install
+stdout 'Installed into'
+! stderr .
+exists run/client/mods/alpha.jar run/client/mods/beta.jar run/client/.packdex/state.json
+! exists run/client/server.properties
+grep 'level = 1' run/client/config/alpha.toml
+
+exec packdex install --json
+stdout '"changed": false'
+stdout '"actions": \[\]'
+
+# Edit a config in the pack and install again.
+replace files/common/config/alpha.toml 'level = 1' 'level = 2'
+exec packdex install
+stdout 'replace +config/alpha.toml'
+grep 'level = 2' run/client/config/alpha.toml
+
+# Change it in the game, list it, then capture it.
+replace run/client/config/alpha.toml 'level = 2' 'level = 3'
+exec packdex capture
+stdout 'changed +config/alpha.toml -> files/common/config/alpha.toml'
+grep 'level = 2' files/common/config/alpha.toml
+exec packdex capture config
+stdout 'Copied 1 files'
+grep 'level = 3' files/common/config/alpha.toml
+
+# The server side goes to its own folder; --to is remembered.
+exec packdex install --side server --to ../srv
+exists ../srv/mods/alpha.jar ../srv/server.properties
+! exists ../srv/mods/beta.jar
+grep 'server = ' .packdex/local.toml
+replace files/server/server.properties 'motd=hi' 'motd=bye'
+exec packdex install --side server
+grep 'motd=bye' ../srv/server.properties
+fails 4 packdex install --side client --to ../srv
+fails 2 packdex install --to .
+
+# A stale lock is resolved and saved, except in a dry run.
+cp packdex.lock $WORK/lock.before
+replace packdex.toml 'beta = ' '# beta = '
+exec packdex install --dry-run
+stdout 'delete +mods/beta.jar'
+cmp packdex.lock $WORK/lock.before
+fails 3 packdex install --frozen
+exec packdex install
+stdout 'delete +mods/beta.jar'
+! grep '"beta"' packdex.lock
+! exists run/client/mods/beta.jar
+cp $WORK/lock.before packdex.lock
+replace packdex.toml '# beta = ' 'beta = '
+exec packdex install
+exists run/client/mods/beta.jar
+
+exec packdex export modrinth --check --json
+stdout '"ok": true'
+! exists dist
+exec packdex export modrinth
+stdout 'Wrote .*test-pack-1.0.0-modrinth.mrpack'
+exists dist/test-pack-1.0.0-modrinth.mrpack dist/bundled.md
+exec packdex export server
+exists dist/test-pack-1.0.0-server.zip
+fails 7 packdex export modrinth --strict --json
+stdout '"code": "strict"'
+fails 2 packdex export nowhere
+
+[!exec:git] stop
+exec git init -q
+exec git add -A
+exec git commit -qm one
+exec packdex diff
+stdout 'No changes'
+replace packdex.lock '"version": "2.0"' '"version": "3.0"'
+exec packdex diff HEAD
+stdout '### Updated'
+stdout '- Alpha 2.0 -> 3.0'
+exec packdex diff --json
+stdout '"from": "2.0"'
+fails 2 packdex diff -- --output=/tmp/x
+fails 4 packdex diff nosuchref

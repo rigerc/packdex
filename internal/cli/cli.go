@@ -1,0 +1,237 @@
+// Package cli defines the packdex commands: flags, prompts, and text or JSON
+// output. The work itself is in internal/app.
+package cli
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"slices"
+
+	"github.com/spf13/cobra"
+
+	"github.com/rigerc/packdex/internal/app"
+	"github.com/rigerc/packdex/internal/model"
+	"github.com/rigerc/packdex/internal/userconfig"
+)
+
+// Env is what the process provides. Tests replace it.
+type Env struct {
+	Version    string
+	Stdin      io.Reader
+	Stdout     io.Writer
+	Stderr     io.Writer
+	Getenv     func(string) string
+	Dir        string // working folder
+	ConfigPath string // "" means the default
+	Endpoints  app.Endpoints
+	// Interactive is true when prompts may be shown.
+	Interactive bool
+}
+
+// Output is a command's result. Data goes into the JSON envelope; Text prints
+// the same for people. A command may return both an Output and an error, for
+// example a failed export check.
+type Output struct {
+	Data     json.Marshaler
+	Text     func(w io.Writer) error
+	Warnings []model.Warning
+}
+
+// JSON adapts any value to Output.Data.
+type JSON[T any] struct{ V T }
+
+// MarshalJSON implements json.Marshaler.
+func (j JSON[T]) MarshalJSON() ([]byte, error) { return json.Marshal(j.V) }
+
+type runner struct {
+	env     Env
+	json    bool
+	yes     bool
+	catalog string
+}
+
+// Run executes one command line and returns the exit code (SPEC section 8).
+func Run(ctx context.Context, env Env, args []string) int {
+	r := &runner{env: env, json: false, yes: false, catalog: ""}
+	root := r.root()
+	root.SetArgs(args)
+	root.SetIn(env.Stdin)
+	root.SetOut(env.Stdout)
+	root.SetErr(env.Stderr)
+	err := root.ExecuteContext(ctx)
+	if err == nil {
+		return 0
+	}
+	var done *reported
+	if errors.As(err, &done) {
+		return ExitCode(done.err)
+	}
+	// Cobra found the mistake: unknown command, bad flag, wrong arguments.
+	// A flag error can stop parsing before --json is seen.
+	r.json = r.json || slices.Contains(args, "--json")
+	usage := &model.Error{Code: model.CodeUsage, Message: err.Error(), Hint: "Run packdex --help", Entries: nil, Err: nil}
+	r.finish(Output{Data: nil, Text: nil, Warnings: nil}, false, usage)
+	return ExitCode(usage)
+}
+
+// reported wraps an error that has already been shown.
+type reported struct{ err error }
+
+func (r *reported) Error() string { return r.err.Error() }
+func (r *reported) Unwrap() error { return r.err }
+
+func (r *runner) root() *cobra.Command {
+	root := &cobra.Command{
+		Use:           "packdex",
+		Short:         "Build and maintain NeoForge modpacks for Modrinth and CurseForge",
+		Version:       r.env.Version,
+		SilenceErrors: true,
+		SilenceUsage:  true,
+	}
+	f := root.PersistentFlags()
+	f.BoolVar(&r.json, "json", false, "print one JSON object on stdout")
+	f.BoolVarP(&r.yes, "yes", "y", false, "accept every prompt")
+	f.StringVar(&r.catalog, "catalog", "", "where to look projects up: auto, moddex or direct")
+	root.AddCommand(r.packCommands()...)
+	root.AddCommand(r.editCommands()...)
+	return root
+}
+
+// action is a command body.
+type action func(ctx context.Context, d *app.Deps) (Output, error)
+
+// do builds the dependencies, runs fn and reports its result. Every RunE ends
+// with it.
+func (r *runner) do(cmd *cobra.Command, fn action) error {
+	d, err := r.deps()
+	if err != nil {
+		r.finish(Output{Data: nil, Text: nil, Warnings: nil}, false, err)
+		return &reported{err}
+	}
+	out, err := fn(cmd.Context(), d)
+	out.Warnings = append(out.Warnings, d.Catalog.Warnings()...)
+	r.finish(out, d.Catalog.Degraded(), err)
+	if err != nil {
+		return &reported{err}
+	}
+	return nil
+}
+
+func (r *runner) deps() (*app.Deps, error) {
+	path := r.env.ConfigPath
+	if path == "" {
+		p, err := userconfig.Path()
+		if err != nil {
+			return nil, err
+		}
+		path = p
+	}
+	cfg, err := userconfig.Load(path, r.env.Getenv)
+	if err != nil {
+		return nil, err
+	}
+	switch r.catalog {
+	case "":
+	case "auto", "moddex", "direct":
+		cfg.Catalog = r.catalog
+	default:
+		return nil, &model.Error{Code: model.CodeUsage, Message: "--catalog must be auto, moddex or direct", Hint: "", Entries: nil, Err: nil}
+	}
+	return app.NewDeps(r.env.Version, cfg, path, r.env.Endpoints)
+}
+
+type envelopeError struct {
+	Code    model.Code `json:"code"`
+	Message string     `json:"message"`
+	Hint    string     `json:"hint,omitempty"`
+	Entries []string   `json:"entries,omitempty"`
+}
+
+type envelope struct {
+	Schema   int             `json:"schema"`
+	OK       bool            `json:"ok"`
+	Degraded bool            `json:"degraded"`
+	Data     json.Marshaler  `json:"data"`
+	Warnings []model.Warning `json:"warnings"`
+	Error    *envelopeError  `json:"error,omitempty"`
+}
+
+// finish prints the one result of a run.
+func (r *runner) finish(out Output, degraded bool, err error) {
+	if r.json {
+		r.finishJSON(out, degraded, err)
+		return
+	}
+	if out.Text != nil {
+		if werr := out.Text(r.env.Stdout); werr != nil && err == nil {
+			_, _ = fmt.Fprintln(r.env.Stderr, "error:", werr)
+		}
+	}
+	for _, w := range out.Warnings {
+		_, _ = fmt.Fprintln(r.env.Stderr, "warning:", w.Message)
+	}
+	if err == nil {
+		return
+	}
+	_, _ = fmt.Fprintln(r.env.Stderr, "error:", err)
+	var me *model.Error
+	if errors.As(err, &me) {
+		for _, e := range me.Entries {
+			_, _ = fmt.Fprintln(r.env.Stderr, "  -", e)
+		}
+		if me.Hint != "" {
+			_, _ = fmt.Fprintln(r.env.Stderr, "hint:", me.Hint)
+		}
+	}
+}
+
+func (r *runner) finishJSON(out Output, degraded bool, err error) {
+	e := envelope{Schema: 1, OK: err == nil, Degraded: degraded, Data: out.Data, Warnings: out.Warnings, Error: nil}
+	if e.Data == nil {
+		e.Data = JSON[struct{}]{}
+	}
+	if e.Warnings == nil {
+		e.Warnings = []model.Warning{}
+	}
+	if err != nil {
+		e.Error = &envelopeError{Code: model.CodeOf(err), Message: err.Error(), Hint: "", Entries: nil}
+		var me *model.Error
+		if errors.As(err, &me) {
+			e.Error.Hint, e.Error.Entries = me.Hint, me.Entries
+		}
+	}
+	enc := json.NewEncoder(r.env.Stdout)
+	enc.SetEscapeHTML(false)
+	enc.SetIndent("", "  ")
+	if werr := enc.Encode(e); werr != nil {
+		_, _ = fmt.Fprintln(r.env.Stderr, "error:", werr)
+	}
+}
+
+// ExitCode maps an error to the process exit code (SPEC section 8).
+func ExitCode(err error) int {
+	if err == nil {
+		return 0
+	}
+	switch model.CodeOf(err) {
+	case model.CodeUsage:
+		return 2
+	case model.CodePackNotFound, model.CodeManifestInvalid, model.CodeLockInvalid, model.CodeLockStale,
+		model.CodeFormatTooNew, model.CodeStateInvalid, model.CodeImportInvalid:
+		return 3
+	case model.CodeNoVersion, model.CodeConflict, model.CodeAmbiguous, model.CodeNotFound:
+		return 4
+	case model.CodeNetwork, model.CodePlatform, model.CodeUnauthorized, model.CodeRateLimited,
+		model.CodeKeyMissing, model.CodeManualDownload:
+		return 5
+	case model.CodeIntegrity, model.CodeUnsafePath:
+		return 6
+	case model.CodeBundleBlocked, model.CodeStrict, model.CodeUpdatesFound:
+		return 7
+	default:
+		return 1
+	}
+}

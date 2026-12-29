@@ -5,7 +5,7 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/go-cli-template/internal/package"
+	"github.com/rigerc/packdex/internal/package"
 )
 
 // XDGConfigHome returns the config home directory with sensible defaults.

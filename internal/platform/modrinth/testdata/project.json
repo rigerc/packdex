@@ -1,0 +1,21 @@
+{
+ "id": "AANobbMI",
+ "slug": "sodium",
+ "project_type": "mod",
+ "title": "Sodium",
+ "description": "A high-performance rendering engine replacement for Minecraft, which greatly improves frame rates and reduces micro-stutter.",
+ "client_side": "required",
+ "server_side": "unsupported",
+ "license": {
+  "id": "LicenseRef-Polyform-Shield-1.0.0",
+  "name": "",
+  "url": "https://github.com/CaffeineMC/sodium/blob/dev/LICENSE.md"
+ },
+ "downloads": 271812547,
+ "status": "approved",
+ "loaders": [
+  "fabric",
+  "neoforge",
+  "quilt"
+ ]
+}

@@ -1,47 +1,23 @@
-import config from './config.mjs';
-
-const apiReference = {
-  label: 'API Reference',
-  items: [
-    { label: 'app', link: '/api/app' },
-    { label: 'config', link: '/api/config' },
-    { label: 'greeting', link: '/api/greeting' },
-    { label: 'logging', link: '/api/logging' },
-    { label: 'runtimeconfig', link: '/api/runtimeconfig' },
-    { label: 'domain', link: '/api/domain' },
-    { label: 'errors', link: '/api/errors' },
-    { label: 'ui', link: '/api/ui' },
-    { label: 'utils', link: '/api/utils' },
-    { label: 'workflow', link: '/api/workflow' },
-    {
-      label: 'Adapters',
-      items: [],
-    },
-  ],
-};
-
-const sidebar = [
-  { label: 'go-cli-template', link: '/' },
-  { label: 'Install', link: '/install' },
-  { label: 'Commands', items: [
-    { label: 'go-cli-template', link: '/commands/go-cli-template' },
-    { label: 'completion', link: '/commands/completion' },
-    { label: 'greet', link: '/commands/greet' },
-    {
-      label: 'config',
-      items: [
-        { label: 'config', link: '/commands/config' },
-        { label: 'config init', link: '/commands/config-init' },
-      ],
-    },
-
-  ] },
-  { label: 'Configuration', link: '/configuration' },
+const commands = [
+  'init', 'import', 'add', 'rm', 'update', 'pin', 'pair', 'search', 'info', 'why', 'ls', 'audit', 'diff',
+  'install', 'capture', 'export', 'config', 'completion',
 ];
 
-const isProduction = process.env.NODE_ENV === 'production';
-if (!isProduction) {
-  sidebar.push(apiReference);
-}
+const sidebar = [
+  { label: 'packdex', link: '/' },
+  { label: 'Install', link: '/install' },
+  { label: 'Guides', items: [
+    { label: 'Importing', link: '/guides/importing' },
+    { label: 'Exporting', link: '/guides/exporting' },
+    { label: 'Servers', link: '/guides/servers' },
+    { label: 'Configuration', link: '/configuration' },
+  ] },
+  { label: 'Commands', items: [
+    { label: 'Overview', link: '/commands' },
+    ...commands.map((name) => ({ label: name, link: `/commands/${name}` })),
+  ] },
+  { label: 'Manifest reference', link: '/reference/manifest' },
+  { label: 'Contributing', link: '/contributing' },
+];
 
 export default sidebar;

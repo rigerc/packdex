@@ -1,0 +1,47 @@
+# install and update a server from a Git repository
+
+[!exec:git] skip 'git is not installed'
+
+exec packdex import pack.mrpack --to repo
+cd repo
+exec git init -q -b main
+exec git add -A
+exec git commit -qm one
+exec git tag v1
+
+mkdir $WORK/srv
+cd $WORK/srv
+exec packdex install $WORK/repo --ref main --side server --dry-run
+stdout 'Dry run'
+! exists mods .packdex
+exec packdex install file://$WORK/repo --side server --json
+stdout '"source": "git"'
+stdout '"commit": "[0-9a-f]{40}"'
+exists mods/alpha.jar server.properties
+! exists mods/beta.jar
+
+cd $WORK/repo
+replace files/server/server.properties 'motd=hi' 'motd=new'
+exec git commit -qam two
+
+# With no argument the recorded origin is updated.
+cd $WORK/srv
+exec packdex install
+stdout 'replace +server.properties'
+grep 'motd=new' server.properties
+
+# An edited file is kept and the new one written beside it.
+replace server.properties 'motd=new' 'motd=mine'
+cd $WORK/repo
+replace files/server/server.properties 'motd=new' 'motd=newer'
+exec git commit -qam three
+cd $WORK/srv
+exec packdex install
+stderr 'warning:'
+grep 'motd=mine' server.properties
+grep 'motd=newer' server.properties.new
+
+exec packdex install $WORK/repo --ref v1 --overwrite
+grep 'motd=hi' server.properties
+fails 4 packdex install $WORK/repo --ref nosuch
+fails 2 packdex install --ref=--upload-pack=x

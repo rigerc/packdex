@@ -1,28 +1,57 @@
 ---
 title: Contributing
-description: Contributing to go-cli-template
+description: Contributing to packdex
 ---
-
 
 ## Setup
 
-```bash
-gh repo fork imdevan/go-cli-template --clone
-cd go-cli-template
+You need Go 1.26.10, GNU Make and, for the full checks, golangci-lint v2.15.0.
+[Just](https://just.systems/) is optional.
+
+```sh
+git clone https://github.com/rigerc/packdex
+cd packdex
+make check
 ```
 
-## Development
+Read [AGENTS.md](https://github.com/rigerc/packdex/blob/main/AGENTS.md) for the rules and the layout, and
+[spec/SPEC.md](https://github.com/rigerc/packdex/blob/main/spec/SPEC.md) for the file formats.
 
-```bash
-just build        # build the binary
-just build-run    # build and run
-just watch        # rebuild on file changes
-just test         # run tests
+## Commands
+
+```sh
+just build          # bin/packdex
+just test           # fast tests
+make check          # format, vet, lint, race tests, coverage, build
+make fuzz           # every fuzz target, briefly
+go test -tags live ./tests/live   # read-only calls to the real services
 ```
 
-## Submitting Changes
+Tests must not use the network, except the live tests.
 
-1. Fork the repo and create a branch from `main`
-2. Make your changes and ensure tests pass (`just test`)
-3. Open a pull request with a clear description of what changed and why
+## Size pairing check
 
+`scripts/paircheck` samples less popular mods and measures how often size
+pairing picks the right CurseForge file. It calls the real services and needs
+your own `CURSEFORGE_API_KEY`:
+
+```sh
+go run ./scripts/paircheck -n 200
+```
+
+## Releases
+
+`goreleaser release --snapshot --clean` builds the archives into `dist/`. A
+`v*` tag runs the same in CI. Nothing is published automatically.
+
+## Documentation site
+
+The pages are in `docs/src/content/docs` and are written by hand.
+`just docs-dev` serves them and `just docs-build` builds them. Do not run
+`just docs-generate`: it belongs to the template demo and overwrites pages.
+
+## Submitting changes
+
+1. Fork the repository and create a branch from `main`.
+2. Make your change with tests, and run `make check`.
+3. Open a pull request that says what changed and why.

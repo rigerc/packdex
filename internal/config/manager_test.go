@@ -5,8 +5,8 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/go-cli-template/internal/domain"
-	"github.com/go-cli-template/internal/utils"
+	"github.com/rigerc/packdex/internal/domain"
+	"github.com/rigerc/packdex/internal/utils"
 )
 
 func TestManagerLoadsDefaults(t *testing.T) {

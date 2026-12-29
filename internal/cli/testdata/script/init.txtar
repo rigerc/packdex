@@ -1,0 +1,45 @@
+# init
+
+fails 2 packdex init p
+! exists p
+
+exec packdex init p --minecraft 1.21.1 --loader-version 21.1.200 --name 'My Pack' --json
+stdout '"name": "My Pack"'
+exists p/packdex.toml p/packdex.lock p/files/common p/files/client p/files/server p/jars
+grep '^dist/$' p/.gitignore
+cd p
+exec packdex ls
+stdout 'No entries'
+exec packdex install --frozen
+stdout 'Installed into|No changes'
+fails 2 packdex init --minecraft 1.21.1 --loader-version 21.1.200
+
+# Missing ignore lines are appended.
+mkdir $WORK/q
+cp $WORK/ignore $WORK/q/.gitignore
+exec packdex init $WORK/q --minecraft 1.21.1 --loader-version 21.1.200
+cmp $WORK/q/.gitignore $WORK/ignore.want
+
+# Prompts answer what no flag gave.
+cd $WORK
+env PACKDEX_TEST_TTY=1
+stdin answers
+exec packdex init asked
+stderr 'Minecraft version'
+grep 'name = "asked"' asked/packdex.toml
+grep 'version = "0.1.0"' asked/packdex.toml
+grep 'minecraft = "1.21.4"' asked/packdex.toml
+
+-- ignore --
+dist/
+*.tmp
+-- ignore.want --
+dist/
+*.tmp
+run/
+.packdex/
+-- answers --
+
+
+1.21.4
+21.4.1

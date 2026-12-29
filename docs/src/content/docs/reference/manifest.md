@@ -1,0 +1,79 @@
+---
+title: Manifest reference
+description: The fields of packdex.toml
+---
+
+`packdex.toml` is the file you edit. Unknown fields are errors. The full rules
+are in the [specification](https://github.com/rigerc/packdex/blob/main/spec/SPEC.md),
+and there are [JSON Schemas](https://github.com/rigerc/packdex/tree/main/spec/schemas)
+for every file. For completion in editors that use Taplo, put this first:
+
+```toml
+#:schema https://raw.githubusercontent.com/rigerc/packdex/main/spec/schemas/manifest.schema.json
+```
+
+```toml
+format = 1
+name = "My Pack"
+version = "0.1.0"
+minecraft = "1.21.1"
+
+[loader]
+name = "neoforge"
+version = "21.1.200"
+
+[mods]
+jade = {}
+sodium = { side = "client" }
+```
+
+## Top level
+
+| Field | Required | Notes |
+|---|---|---|
+| `format` | yes | `1` |
+| `name`, `version` | yes | Used in export file names |
+| `minecraft` | yes | An exact release, 1.20.1 or later |
+| `loader.name`, `loader.version` | yes | Name is `neoforge`. For 1.20.1 the version is like `47.1.106`, without `1.20.1-` |
+| `summary`, `authors`, `license` | no | Pack metadata |
+| `targets` | no | `modrinth` and/or `curseforge`. Accepted, but no command reads it yet |
+| `sources.prefer` | no | Platforms tried for an entry, in order. Default: Modrinth, then CurseForge |
+| `mods`, `resourcepacks`, `shaders` | no | Key to entry |
+
+A key is lower case letters, digits, `-` and `_`, at most 64 characters, and
+unique across the three tables. Without a `modrinth` or `curseforge` field the
+key is used as the project slug.
+
+## Entries
+
+`{}` means: the newest release for this Minecraft version and loader.
+
+These fields choose the file. Changing one makes the lock stale.
+
+| Field | Meaning |
+|---|---|
+| `source` | `modrinth`, `curseforge`, `github`, `url` or `local` |
+| `modrinth`, `curseforge` | Project ID or slug, if it differs from the key |
+| `pin` | Exact version number, Modrinth version ID or CurseForge file ID |
+| `channel` | Least stable type allowed: `release` (default), `beta`, `alpha` |
+| `repo`, `tag`, `asset` | For `github`. `asset` is a glob that matches one release asset; without it the release needs exactly one jar |
+| `url`, `sha512` | For `url`: an HTTPS download and its hash |
+| `path` | For `local`: a file under `jars/` |
+| `ignore_dependencies` | Declared dependencies not to add |
+
+These say how the file is used.
+
+| Field | Default | Meaning |
+|---|---|---|
+| `side` | detected | `both`, `client` or `server`. Resource packs and shaders are `client` |
+| `optional` | `false` | Marked optional in exports |
+| `default` | `true` | With `optional`: whether it starts on. `install` follows it |
+| `redistribute` | by license | See [exporting](/packdex/guides/exporting/) |
+
+## Other files in the pack
+
+`files/common/`, `files/client/` and `files/server/` are copied to the game
+folder as they are. A file in `client` or `server` replaces the same one in
+`common`. Symlinks are refused.
+
+`packdex.lock` is written by packdex. Commit both files and do not edit the lock.
