@@ -15,7 +15,7 @@ requirement.
 
 ## Environment
 
-- Use Go **1.26.10** from `go.mod`, Just, and GNU Make for quality checks.
+- Use Go **1.27.5** from `go.mod`, Just, and GNU Make for quality checks.
 - `just build` (writes `bin/packdex`) and `just test` run fast development tasks.
 - Run `just check` / `make check` before submitting changes: gofmt check,
   `go vet ./...`, pinned custom golangci-lint / anti-slop on all packages,

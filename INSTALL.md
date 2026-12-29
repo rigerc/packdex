@@ -1,7 +1,7 @@
 # Installation
 
 packdex has no published packages or releases yet. Build it from source with Go
-1.26.10 or newer.
+1.27.5 or newer.
 
 ## From a clone
 

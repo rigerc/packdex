@@ -1,6 +1,6 @@
 module github.com/rigerc/packdex
 
-go 1.26.10
+go 1.27.5
 
 require (
 	charm.land/bubbles/v2 v2.2.1

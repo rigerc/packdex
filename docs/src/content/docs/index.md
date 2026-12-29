@@ -17,7 +17,7 @@ exports the pack again.
 
 ## Quick start
 
-You need Go 1.26.10 or newer to build it.
+You need Go 1.27.5 or newer to build it.
 
 ```sh
 git clone https://github.com/rigerc/packdex

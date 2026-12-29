@@ -2,7 +2,7 @@
 
 ## Setup
 
-You need Go 1.26.10, GNU Make and, for the full checks, golangci-lint v2.15.0.
+You need Go 1.27.5, GNU Make and, for the full checks, golangci-lint v2.15.0.
 [Just](https://just.systems/) is optional.
 
 ```sh
