@@ -85,7 +85,7 @@ func fakeInstaller(self, dir string, has func(string) bool, does map[string]stri
 }
 
 const (
-	loaderTestURL = loaderMaven + "neoforge/21.1.269/neoforge-21.1.269-installer.jar"
+	loaderTestURL = "https://maven.neoforged.net/releases/net/neoforged/neoforge/21.1.269/neoforge-21.1.269-installer.jar"
 	loaderTestJar = "installer bytes"
 )
 
@@ -103,7 +103,7 @@ func loaderTestQuery(t *testing.T, behaviour ...string) (LoaderQuery, *javaTestS
 	src := loaderTestSource(loaderTestURL, loaderTestJar)
 	log := &bytes.Buffer{}
 	return LoaderQuery{
-		Dir: filepath.Join(t.TempDir(), "server"), Minecraft: "1.21.1", Version: "21.1.269",
+		Dir: filepath.Join(t.TempDir(), "server"), Minecraft: "1.21.1", Loader: "neoforge", Version: "21.1.269",
 		Java: Java{Path: program, Major: 21, Version: "21"}, CacheDir: t.TempDir(), Source: src,
 		Env: []string{javaTestEnv + "=1"}, Log: log,
 	}, src, log
@@ -163,7 +163,7 @@ func TestInstallLoader(t *testing.T) {
 
 func TestInstallLoaderForMinecraft1201(t *testing.T) {
 	q, _, _ := loaderTestQuery(t, "install=forge/1.20.1-47.1.106")
-	url := loaderMaven + "forge/1.20.1-47.1.106/forge-1.20.1-47.1.106-installer.jar"
+	url := "https://maven.neoforged.net/releases/net/neoforged/forge/1.20.1-47.1.106/forge-1.20.1-47.1.106-installer.jar"
 	q.Minecraft, q.Version, q.Source, q.CacheDir, q.Log = "1.20.1", "47.1.106", loaderTestSource(url, "old"), "", nil
 	got, err := InstallLoader(t.Context(), q)
 	if err != nil || !strings.HasPrefix(got.ArgsFile, "libraries/net/neoforged/forge/1.20.1-47.1.106/") {

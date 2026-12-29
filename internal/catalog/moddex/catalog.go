@@ -9,6 +9,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/rigerc/packdex/internal/catalog"
+	"github.com/rigerc/packdex/internal/loader"
 	"github.com/rigerc/packdex/internal/model"
 	"github.com/rigerc/packdex/internal/platform"
 )
@@ -172,9 +173,9 @@ func (c *Client) Search(ctx context.Context, q platform.Query) ([]catalog.Hit, e
 	}
 	if q.Loader != "" {
 		loaders := q.Loader
-		// NeoForge mods for 1.20.1 are often tagged forge only.
-		if loaders == model.LoaderNeoForge && q.Minecraft == "1.20.1" {
-			loaders += ",forge"
+		// The pack's loader's tags, so that NeoForge finds forge-tagged 1.20.1 files.
+		if l, ok := loader.ByName(q.Loader); ok {
+			loaders = strings.Join(l.FileLoaders(q.Minecraft), ",")
 		}
 		query.Set("loaders", loaders)
 	}

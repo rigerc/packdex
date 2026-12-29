@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/rigerc/packdex/internal/loader"
 	"github.com/rigerc/packdex/internal/model"
 	"github.com/rigerc/packdex/internal/platform"
 )
@@ -26,31 +27,16 @@ type Rule struct {
 	Pin       string        // version number, Modrinth version ID or CurseForge file ID
 }
 
-type loaderRule struct {
-	loader    string
-	minecraft string   // "" matches every version
-	accepts   []string // file loader tags, most preferred first
-}
-
-// loaderRules is the only place that knows about loaders. The first match wins.
-func loaderRules() []loaderRule {
-	return []loaderRule{
-		// Mods for 1.20.1 are often tagged only "forge".
-		{loader: model.LoaderNeoForge, minecraft: "1.20.1", accepts: []string{model.LoaderNeoForge, "forge"}},
-		{loader: model.LoaderNeoForge, minecraft: "", accepts: []string{model.LoaderNeoForge}},
+// acceptedLoaders lists the file loader tags that count as name's files, most
+// preferred first. Unknown loaders are compared literally.
+func acceptedLoaders(name, minecraft string) []string {
+	if l, ok := loader.ByName(name); ok {
+		return l.FileLoaders(minecraft)
 	}
-}
-
-func acceptedLoaders(loader, minecraft string) []string {
-	for _, r := range loaderRules() {
-		if r.loader == loader && (r.minecraft == "" || r.minecraft == minecraft) {
-			return r.accepts
-		}
-	}
-	if loader == "" {
+	if name == "" {
 		return nil
 	}
-	return []string{loader}
+	return []string{name}
 }
 
 // FilterFor is the platform filter for a pack. Resource packs and shaders are

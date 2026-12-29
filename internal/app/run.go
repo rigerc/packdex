@@ -17,6 +17,7 @@ import (
 	"github.com/magiconair/properties"
 
 	"github.com/rigerc/packdex/internal/install"
+	"github.com/rigerc/packdex/internal/loader"
 	"github.com/rigerc/packdex/internal/model"
 	"github.com/rigerc/packdex/internal/server"
 )
@@ -136,10 +137,14 @@ func (d *Deps) RunServer(ctx context.Context, q RunServerRequest) (RunServerResu
 		}
 	}
 
-	q.Progress.say("preparing NeoForge %s", res.LoaderVersion)
+	display := p.Manifest.Loader.Name
+	if l, ok := loader.ByName(p.Manifest.Loader.Name); ok {
+		display = l.Display()
+	}
+	q.Progress.say("preparing %s %s", display, res.LoaderVersion)
 	loader, err := server.InstallLoader(ctx, server.LoaderQuery{
-		Dir: res.Folder, Minecraft: res.Minecraft, Version: res.LoaderVersion, Java: java,
-		CacheDir: d.cacheDir, Source: source, Env: env, Log: q.Console,
+		Dir: res.Folder, Minecraft: res.Minecraft, Loader: p.Manifest.Loader.Name, Version: res.LoaderVersion,
+		Java: java, CacheDir: d.cacheDir, Source: source, Env: env, Log: q.Console,
 	})
 	if err != nil {
 		return res, warnings, err

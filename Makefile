@@ -20,7 +20,7 @@ COVERED_PACKAGES := ./internal/app/... ./internal/cli/... ./internal/model/... \
 	./internal/platform/... ./internal/catalog/... ./internal/manifest/... ./internal/lock/... \
 	./internal/httpx/... ./internal/jar/... ./internal/fetch/... ./internal/license/... \
 	./internal/resolve/... ./internal/install/... ./internal/pkgio/... ./internal/userconfig/... \
-	./internal/launcher ./internal/launcher/prism ./internal/launcher/pandora \
+	./internal/loader ./internal/launcher ./internal/launcher/prism ./internal/launcher/pandora \
 	./internal/launcher/cmdlauncher ./internal/server/...
 GO_DIRS := cmd internal scripts tests
 

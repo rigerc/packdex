@@ -8,6 +8,7 @@ import (
 	"strings"
 	"unicode"
 
+	"github.com/rigerc/packdex/internal/loader"
 	"github.com/rigerc/packdex/internal/manifest"
 	"github.com/rigerc/packdex/internal/model"
 )
@@ -25,8 +26,8 @@ func checkPack(l *Lock) error {
 	if err := model.CheckMinecraft(l.Minecraft); err != nil {
 		return invalid(err.Error())
 	}
-	if l.Loader.Name != model.LoaderNeoForge || l.Loader.Version == "" {
-		return invalid(`loader must be "neoforge" with a version`)
+	if !loader.Valid(l.Loader.Name) || l.Loader.Version == "" {
+		return invalid("loader must be " + loader.Names() + " with a version")
 	}
 	return nil
 }

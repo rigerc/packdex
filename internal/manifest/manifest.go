@@ -11,6 +11,7 @@ import (
 
 	"github.com/pelletier/go-toml/v2"
 
+	"github.com/rigerc/packdex/internal/loader"
 	"github.com/rigerc/packdex/internal/model"
 )
 
@@ -132,8 +133,8 @@ func (c checker) manifest(raw rawManifest) (*Manifest, error) {
 	if err := model.CheckMinecraft(raw.Minecraft); err != nil {
 		return nil, c.fail([]string{"minecraft"}, err.Error())
 	}
-	if raw.Loader.Name != model.LoaderNeoForge {
-		return nil, c.fail([]string{"loader", "name"}, `must be "neoforge"`)
+	if !loader.Valid(raw.Loader.Name) {
+		return nil, c.fail([]string{"loader", "name"}, "must be "+loader.Names())
 	}
 	if raw.Loader.Version == "" {
 		return nil, c.fail([]string{"loader", "version"}, "is required")

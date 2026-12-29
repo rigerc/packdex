@@ -1,0 +1,135 @@
+package loader
+
+import "testing"
+
+func TestByName(t *testing.T) {
+	if got := len(All()); got != 1 {
+		t.Fatalf("All has %d loaders, want 1", got)
+	}
+	l, ok := ByName("neoforge")
+	if !ok || l.Name() != "neoforge" || l.Display() != "NeoForge" {
+		t.Fatalf("ByName(neoforge) = %v, %v", l, ok)
+	}
+	if _, ok := ByName("fabric"); ok {
+		t.Error("ByName(fabric) exists")
+	}
+	if _, ok := ByName("NeoForge"); ok {
+		t.Error("ByName is not case-sensitive")
+	}
+	if !Valid("neoforge") || Valid("fabric") || Valid("") {
+		t.Error("Valid disagrees with ByName")
+	}
+}
+
+func TestNames(t *testing.T) {
+	if got, want := Names(), `"neoforge"`; got != want {
+		t.Errorf("Names() = %s, want %s", got, want)
+	}
+	if got, want := Supported(), "NeoForge"; got != want {
+		t.Errorf("Supported() = %s, want %s", got, want)
+	}
+}
+
+func TestNeoForgeVersions(t *testing.T) {
+	l, _ := ByName("neoforge")
+	for _, version := range []string{"21.1.269", "20.4.80-beta", "26.1.0.0-alpha.2+snapshot-3", "1.0"} {
+		if !l.ValidVersion(version) {
+			t.Errorf("ValidVersion(%q) = false", version)
+		}
+	}
+	for _, version := range []string{"", "21", "21.1.", "v21.1.269", "21..1", "21 1", "21.1.269 ", "1." + longVersion(65)} {
+		if l.ValidVersion(version) {
+			t.Errorf("ValidVersion(%q) = true", version)
+		}
+	}
+	if got, want := l.VersionExample(), "21.1.269"; got != want {
+		t.Errorf("VersionExample() = %q, want %q", got, want)
+	}
+}
+
+// longVersion returns a version string of n characters.
+func longVersion(n int) string {
+	digits := make([]byte, 0, n)
+	for range n {
+		digits = append(digits, '9')
+	}
+	return string(digits)
+}
+
+func TestNeoForgeFileLoaders(t *testing.T) {
+	l, _ := ByName("neoforge")
+	tests := []struct {
+		minecraft string
+		want      []string
+	}{
+		{"", []string{"neoforge"}},
+		{"1.21.1", []string{"neoforge"}},
+		{"1.20.1", []string{"neoforge", "forge"}},
+	}
+	for _, tt := range tests {
+		got := l.FileLoaders(tt.minecraft)
+		if len(got) != len(tt.want) {
+			t.Errorf("FileLoaders(%q) = %v, want %v", tt.minecraft, got, tt.want)
+			continue
+		}
+		for i := range got {
+			if got[i] != tt.want[i] {
+				t.Errorf("FileLoaders(%q) = %v, want %v", tt.minecraft, got, tt.want)
+			}
+		}
+	}
+}
+
+func TestNeoForgeServerInstall(t *testing.T) {
+	l, _ := ByName("neoforge")
+	si, ok := l.(ServerInstaller)
+	if !ok {
+		t.Fatal("neoforge does not implement ServerInstaller")
+	}
+	tests := []struct {
+		minecraft, version, goos string
+		want                     ServerSpec
+	}{
+		{
+			"1.21.1", "21.1.269", "linux",
+			ServerSpec{
+				Repo: "https://maven.neoforged.net/releases", Group: "net/neoforged",
+				Artifact: "neoforge", Version: "21.1.269",
+				InstallerName: "neoforge-21.1.269-installer.jar",
+				VersionDir:    "libraries/net/neoforged/neoforge/21.1.269",
+				ArgsFile:      "unix_args.txt",
+			},
+		},
+		{
+			"1.21.1", "21.1.269", "windows",
+			ServerSpec{
+				Repo: "https://maven.neoforged.net/releases", Group: "net/neoforged",
+				Artifact: "neoforge", Version: "21.1.269",
+				InstallerName: "neoforge-21.1.269-installer.jar",
+				VersionDir:    "libraries/net/neoforged/neoforge/21.1.269",
+				ArgsFile:      "win_args.txt",
+			},
+		},
+		{
+			"1.20.1", "47.1.106", "linux",
+			ServerSpec{
+				Repo: "https://maven.neoforged.net/releases", Group: "net/neoforged",
+				Artifact: "forge", Version: "1.20.1-47.1.106",
+				InstallerName: "forge-1.20.1-47.1.106-installer.jar",
+				VersionDir:    "libraries/net/neoforged/forge/1.20.1-47.1.106",
+				ArgsFile:      "unix_args.txt",
+			},
+		},
+	}
+	for _, tt := range tests {
+		got, ok := si.ServerInstall(tt.minecraft, tt.version, tt.goos)
+		if !ok || got != tt.want {
+			t.Errorf("ServerInstall(%q, %q, %q) = %+v, %v, want %+v", tt.minecraft, tt.version, tt.goos, got, ok, tt.want)
+		}
+	}
+	for _, version := range []string{"", "not a version"} {
+		if _, ok := si.ServerInstall("1.21.1", version, "linux"); ok {
+			t.Errorf("ServerInstall accepts version %q", version)
+		}
+	}
+}

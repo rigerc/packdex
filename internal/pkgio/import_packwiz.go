@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/pelletier/go-toml/v2"
+	"github.com/rigerc/packdex/internal/loader"
 	"github.com/rigerc/packdex/internal/model"
 	"github.com/rigerc/packdex/internal/platform"
 )
@@ -99,8 +100,8 @@ func (b *builder) packwiz(ctx context.Context) error {
 		return err
 	}
 	for name := range pack.Versions {
-		if name != "minecraft" && name != model.LoaderNeoForge {
-			return invalid("the pack needs %s; only NeoForge is supported", strconv.Quote(name))
+		if name != "minecraft" && !loader.Valid(name) {
+			return invalid("the pack needs %s; only %s is supported", strconv.Quote(name), loader.Supported())
 		}
 	}
 	if err := b.setVersions(pack.Name, pack.Version, pack.Versions["minecraft"], pack.Versions[model.LoaderNeoForge]); err != nil {
