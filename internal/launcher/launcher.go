@@ -1,0 +1,93 @@
+// Package launcher finds an instance of another program that owns the account
+// and starts the game, and asks it to make or update instances and start them
+// (SPEC section 4.4). Adapters never read, copy or write account files and
+// never pass offline-name options.
+package launcher
+
+import (
+	"context"
+	"io"
+	"os"
+	"path/filepath"
+	"runtime"
+
+	"github.com/rigerc/packdex/internal/model"
+)
+
+// RunState says whether an instance is currently running.
+type RunState int
+
+// Run states. A launcher that cannot tell reports RunningUnknown.
+const (
+	RunningNo RunState = iota
+	RunningYes
+	RunningUnknown
+)
+
+// Instance is one game instance found in a launcher.
+type Instance struct {
+	Name          string // name or ID the launcher uses to address it
+	Path          string // absolute game folder
+	Minecraft     string
+	LoaderVersion string
+}
+
+// Spec describes an instance to create or the versions to set on one.
+type Spec struct {
+	Name          string
+	Minecraft     string
+	LoaderVersion string
+}
+
+// Join optionally starts the game in a world or connects to a server.
+type Join struct {
+	World  string
+	Server string
+}
+
+// Options are the per-launcher settings from the user's config.toml.
+type Options struct {
+	Command []string // program and leading arguments; nil means find the default on PATH
+	Dir     string   // launcher data folder; "" means the platform default
+}
+
+// Runtime is what an adapter may use to run the launcher program.
+type Runtime struct {
+	Options Options
+	Environ []string  // environment for the launcher; never contains packdex credentials
+	Stdin   io.Reader // cmd-launcher uses it while the game runs
+	Stdout  io.Writer
+	Stderr  io.Writer
+}
+
+// Launcher is one supported launcher program (SPEC section 4.4).
+type Launcher interface {
+	Name() model.LauncherName
+	Instances(ctx context.Context) ([]Instance, error)
+	Create(ctx context.Context, s Spec) (Instance, error)
+	SetVersions(ctx context.Context, i Instance, s Spec) error
+	Running(ctx context.Context, i Instance) (RunState, error)
+	Start(ctx context.Context, i Instance, j Join) error
+}
+
+// DefaultDataDir is the launcher data folder when Options.Dir is empty:
+// $XDG_DATA_HOME/<name>, else ~/.local/share/<name> on Linux, and the usual
+// per-platform application data folders elsewhere.
+func DefaultDataDir(name model.LauncherName) (string, error) {
+	if runtime.GOOS == "windows" {
+		if dir := os.Getenv("APPDATA"); dir != "" {
+			return filepath.Join(dir, string(name)), nil
+		}
+	}
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return "", &model.Error{Code: model.CodeInternal, Message: "cannot find the user's home folder", Hint: "", Entries: nil, Err: err}
+	}
+	if runtime.GOOS == "darwin" {
+		return filepath.Join(home, "Library", "Application Support", string(name)), nil
+	}
+	if dir := os.Getenv("XDG_DATA_HOME"); dir != "" && filepath.IsAbs(dir) {
+		return filepath.Join(dir, string(name)), nil
+	}
+	return filepath.Join(home, ".local", "share", string(name)), nil
+}

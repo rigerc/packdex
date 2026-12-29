@@ -146,6 +146,21 @@ type Loader struct {
 // LoaderNeoForge is the only loader in format 1.
 const LoaderNeoForge = "neoforge"
 
+// LauncherName names a supported Minecraft launcher (SPEC section 4.4).
+type LauncherName string
+
+// Known launchers.
+const (
+	LauncherPrism       LauncherName = "prism"
+	LauncherPandora     LauncherName = "pandora"
+	LauncherCmdLauncher LauncherName = "cmd-launcher"
+)
+
+// LauncherNames lists the known launchers in plan order.
+func LauncherNames() []LauncherName {
+	return []LauncherName{LauncherPrism, LauncherPandora, LauncherCmdLauncher}
+}
+
 // Hashes are lowercase hex digests plus the CurseForge fingerprint. SHA512 is
 // the only integrity hash; the others are for matching.
 type Hashes struct {
