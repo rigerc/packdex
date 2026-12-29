@@ -214,9 +214,9 @@ on `github`, `url` and `local` entries is an error; exports ask the catalog for 
 - 1.11 and 1.12: tested only with packs built by the tests. For 1.10, a real 80-mod Modrinth pack was
   imported and exported again by hand with matching hashes on 2026-12-29.
 - 1.14: the commands work in tests. No imported pack has been launched in a game or launcher.
-- 1.16: Prism support and the launcher settings are implemented and covered by tests with fake
-  launcher programs that record their arguments. No copy of Prism Launcher was present in the test
-  environment, so a real created instance has not started a pack yet.
+- 1.16 to 1.18: the adapters are covered by tests with fake launcher programs that record their
+  arguments. Real Prism, Pandora and cmd-launcher runs were **skipped for now** at the maintainer's
+  request, so no real created instance has started a pack yet. Test before publishing a release.
 
 **Task 1.15.** Implemented config `java_paths` and `accept_eula` (§7.2), and exit codes 7 (EULA) and 8
 (§8). Installing NeoForge 21.1.269 took about 21 s and 184 MB. Real test servers for Minecraft 1.21.1
@@ -349,8 +349,7 @@ in CI with longer runs nightly.
 
 ## 5. Next
 
-1. Check `play` with real Prism, Pandora and cmd-launcher installations (the rest of 1.16, 1.17 and 1.18).
+1. Review the drafts: docs, CI, `Makefile`, `justfile`, release config, scripts and live tests.
+2. License (0.2). Send the request now; it waits on someone else.
+3. Terms and the name (5.5).
 4. Pairing check, once a CurseForge key exists (0.1).
-5. Review the drafts: docs, CI, `Makefile`, `justfile`, release config, scripts and live tests.
-6. License (0.2). Send the request now; it waits on someone else.
-7. Terms and the name (5.5).
