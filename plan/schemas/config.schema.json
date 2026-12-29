@@ -1,0 +1,186 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "config.toml",
+  "description": "User configuration: $XDG_CONFIG_HOME/packdex/config.toml, or ~/.config/packdex/config.toml.",
+  "type": "object",
+  "properties": {
+    "format": {
+      "const": 1
+    },
+    "catalog": {
+      "enum": [
+        "auto",
+        "moddex",
+        "direct"
+      ],
+      "default": "auto"
+    },
+    "cache_dir": {
+      "type": "string"
+    },
+    "concurrency": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 32,
+      "default": 8
+    },
+    "credentials": {
+      "type": "object",
+      "properties": {
+        "curseforge_api_key": {
+          "type": "string"
+        },
+        "moddex_token": {
+          "type": "string"
+        },
+        "github_token": {
+          "type": "string"
+        }
+      },
+      "required": [],
+      "additionalProperties": false
+    },
+    "editor": {
+      "type": "string",
+      "minLength": 1,
+      "default": "nvim"
+    },
+    "list_spacing": {
+      "enum": [
+        "compact",
+        "tight",
+        "space"
+      ],
+      "default": "space"
+    },
+    "headings": {
+      "type": "string",
+      "description": "Color: name, palette index or hex.",
+      "default": "15"
+    },
+    "primary": {
+      "type": "string",
+      "description": "Color: name, palette index or hex.",
+      "default": "02"
+    },
+    "secondary": {
+      "type": "string",
+      "description": "Color: name, palette index or hex.",
+      "default": "06"
+    },
+    "text": {
+      "type": "string",
+      "description": "Color: name, palette index or hex.",
+      "default": "07"
+    },
+    "text_highlight": {
+      "type": "string",
+      "description": "Color: name, palette index or hex.",
+      "default": "06"
+    },
+    "description_highlight": {
+      "type": "string",
+      "description": "Color: name, palette index or hex.",
+      "default": "05"
+    },
+    "tags": {
+      "type": "string",
+      "description": "Color: name, palette index or hex.",
+      "default": "13"
+    },
+    "flags": {
+      "type": "string",
+      "description": "Color: name, palette index or hex.",
+      "default": "12"
+    },
+    "muted": {
+      "type": "string",
+      "description": "Color: name, palette index or hex.",
+      "default": "08"
+    },
+    "border": {
+      "type": "string",
+      "description": "Color: name, palette index or hex.",
+      "default": "08"
+    },
+    "java_paths": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      },
+      "default": [],
+      "description": "Extra Java programs to consider for run server."
+    },
+    "launchers": {
+      "type": "object",
+      "properties": {
+        "prism": {
+          "type": "object",
+          "properties": {
+            "command": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1
+              },
+              "minItems": 1,
+              "description": "Program and leading arguments."
+            },
+            "dir": {
+              "type": "string",
+              "minLength": 1,
+              "description": "The launcher's data folder."
+            }
+          },
+          "additionalProperties": false
+        },
+        "pandora": {
+          "type": "object",
+          "properties": {
+            "command": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1
+              },
+              "minItems": 1,
+              "description": "Program and leading arguments."
+            },
+            "dir": {
+              "type": "string",
+              "minLength": 1,
+              "description": "The launcher's data folder."
+            }
+          },
+          "additionalProperties": false
+        },
+        "cmd-launcher": {
+          "type": "object",
+          "properties": {
+            "command": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1
+              },
+              "minItems": 1,
+              "description": "Program and leading arguments."
+            },
+            "dir": {
+              "type": "string",
+              "minLength": 1,
+              "description": "The launcher's data folder."
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  "required": [
+    "format"
+  ],
+  "additionalProperties": false
+}
