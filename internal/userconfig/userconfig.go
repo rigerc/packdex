@@ -69,37 +69,54 @@ func Load(path string, getenv func(string) string) (Config, error) {
 	return cfg, nil
 }
 
+// written tells a setting left out of the file from one set to its zero value.
+type written struct {
+	Format      int     `toml:"format"`
+	Concurrency *int    `toml:"concurrency"`
+	CacheDir    *string `toml:"cache_dir"`
+}
+
 func read(path string) (Config, error) {
-	cfg := Config{Format: 1}
+	var cfg Config
 	data, err := os.ReadFile(path) // #nosec G304 -- the user's own config file
 	if errors.Is(err, fs.ErrNotExist) {
-		return cfg, nil
+		return Config{Format: 1, Catalog: "", CacheDir: "", Concurrency: 0, Credentials: Credentials{
+			CurseForgeAPIKey: "", ModDexToken: "", GitHubToken: "",
+		}}, nil
 	}
 	if err != nil {
 		return cfg, invalid("cannot read config.toml", err)
+	}
+	// A newer format is reported as such, whatever fields it adds.
+	var head written
+	if err := toml.Unmarshal(data, &head); err != nil {
+		return cfg, invalid("config.toml is not valid", nil)
+	}
+	if head.Format > 1 {
+		return cfg, &model.Error{Code: model.CodeFormatTooNew, Message: "config.toml was written by a newer packdex", Hint: "Upgrade packdex", Entries: nil, Err: nil}
 	}
 	dec := toml.NewDecoder(bytes.NewReader(data)).DisallowUnknownFields()
 	if err := dec.Decode(&cfg); err != nil {
 		// go-toml errors can quote the source line, which may hold a key.
 		return cfg, invalid("config.toml is not valid", nil)
 	}
-	return cfg, cfg.check()
+	return cfg, cfg.check(head)
 }
 
-func (c Config) check() error {
+func (c Config) check(in written) error {
 	switch {
-	case c.Format > 1:
-		return &model.Error{Code: model.CodeFormatTooNew, Message: "config.toml was written by a newer packdex", Hint: "Upgrade packdex", Entries: nil, Err: nil}
 	case c.Format != 1:
-		return invalid("config.toml: format must be 1", nil)
+		return invalid("config.toml: format = 1 is required", nil)
 	case c.Catalog != "" && c.Catalog != "auto" && c.Catalog != "moddex" && c.Catalog != "direct":
 		return invalid("config.toml: catalog must be auto, moddex or direct", nil)
-	case c.Concurrency < 0 || c.Concurrency > MaxConcurrency:
+	case in.Concurrency != nil && (*in.Concurrency < 1 || *in.Concurrency > MaxConcurrency):
 		return invalid("config.toml: concurrency must be 1 to 32", nil)
+	case in.CacheDir != nil && !filepath.IsAbs(*in.CacheDir):
+		return invalid("config.toml: cache_dir must be an absolute path", nil)
 	}
 	return nil
 }
 
 func invalid(msg string, err error) error {
-	return &model.Error{Code: model.CodeUsage, Message: msg, Hint: "Fix the file, or change it with packdex config set", Entries: nil, Err: err}
+	return &model.Error{Code: model.CodeUsage, Message: msg, Hint: "Fix the file; packdex config path shows where it is", Entries: nil, Err: err}
 }

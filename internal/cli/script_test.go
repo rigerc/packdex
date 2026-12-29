@@ -198,6 +198,9 @@ func TestScripts(t *testing.T) {
 				"GIT_CONFIG_GLOBAL": os.DevNull, "GIT_CONFIG_NOSYSTEM": "1",
 				"GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@example.invalid",
 				"GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@example.invalid",
+				// A race-enabled process otherwise sleeps a second before it
+				// exits, and the scripts start it many times.
+				"GORACE": os.Getenv("GORACE") + " atexit_sleep_ms=0",
 			} {
 				e.Setenv(name, value)
 			}

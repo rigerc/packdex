@@ -8,7 +8,8 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"slices"
+	"strconv"
+	"strings"
 
 	"github.com/spf13/cobra"
 
@@ -71,10 +72,36 @@ func Run(ctx context.Context, env Env, args []string) int {
 	}
 	// Cobra found the mistake: unknown command, bad flag, wrong arguments.
 	// A flag error can stop parsing before --json is seen.
-	r.json = r.json || slices.Contains(args, "--json")
+	r.json = r.json || wantsJSON(args)
 	usage := &model.Error{Code: model.CodeUsage, Message: err.Error(), Hint: "Run packdex --help", Entries: nil, Err: nil}
 	r.finish(Output{Data: nil, Text: nil, Warnings: nil}, false, usage)
 	return ExitCode(usage)
+}
+
+// wantsJSON looks for --json where flag parsing did not get that far.
+func wantsJSON(args []string) bool {
+	want := false
+	for _, arg := range args {
+		if arg == "--" {
+			break
+		}
+		if arg == "--json" {
+			want = true
+		} else if value, ok := strings.CutPrefix(arg, "--json="); ok {
+			on, err := strconv.ParseBool(value)
+			want = on || err != nil
+		}
+	}
+	return want
+}
+
+// help is the body of a command that only groups others. Help is text, so with
+// --json it is a usage error instead.
+func (r *runner) help(cmd *cobra.Command, _ []string) error {
+	if r.json {
+		return errors.New(cmd.CommandPath() + " needs a command")
+	}
+	return cmd.Help()
 }
 
 // reported wraps an error that has already been shown.
@@ -90,6 +117,7 @@ func (r *runner) root() *cobra.Command {
 		Version:       r.env.Version,
 		SilenceErrors: true,
 		SilenceUsage:  true,
+		RunE:          r.help,
 	}
 	f := root.PersistentFlags()
 	f.BoolVar(&r.json, "json", false, "print one JSON object on stdout")

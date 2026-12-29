@@ -64,7 +64,36 @@ func SelectTarget(q TargetQuery) (Target, error) {
 	if q.PackDir == "" {
 		return t, nil
 	}
+	if t.Origin == TargetRun {
+		if err := RefuseLinks(q.PackDir, "run", string(q.Side)); err != nil {
+			return t, err
+		}
+	}
 	return t, CheckTarget(t.Dir, q.PackDir, q.Resolver)
+}
+
+// RefuseLinks fails when a folder packdex writes to by itself is a link, or lies
+// behind one. The names are nested: "run", "client" is run/client of packDir. Git
+// can store links, so a cloned pack could otherwise send the output elsewhere. A
+// folder the user names with --to may be a link.
+func RefuseLinks(packDir string, names ...string) error {
+	dir := packDir
+	for _, name := range names {
+		dir = filepath.Join(dir, name)
+		info, err := os.Lstat(dir)
+		if errors.Is(err, fs.ErrNotExist) {
+			return nil
+		}
+		if err != nil {
+			return ioFail(err, "cannot inspect %s", dir)
+		}
+		// Windows reports junctions as irregular files.
+		if info.Mode()&(fs.ModeSymlink|fs.ModeIrregular) != 0 {
+			return fail(model.CodeUnsafePath, "Replace it with a normal folder; to install elsewhere, use install --to", nil,
+				"%s is a link, so a cloned pack could choose the folder packdex writes to", dir)
+		}
+	}
+	return nil
 }
 
 // CheckTarget refuses the pack folder, any folder that contains it, and folders

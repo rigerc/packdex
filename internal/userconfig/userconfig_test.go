@@ -1,0 +1,119 @@
+package userconfig
+
+import (
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"testing"
+
+	"github.com/rigerc/packdex/internal/model"
+)
+
+func noEnv(string) string { return "" }
+
+func write1(t *testing.T, content string) string {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "config.toml")
+	if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return path
+}
+
+func TestLoadMissingFile(t *testing.T) {
+	cfg, err := Load(filepath.Join(t.TempDir(), "config.toml"), noEnv)
+	if err != nil || cfg.Format != 1 || cfg.Catalog != "auto" || cfg.Concurrency != DefaultConcurrency || cfg.CacheDir != "" {
+		t.Fatalf("got %+v %v", cfg, err)
+	}
+}
+
+func TestLoadFileAndEnvironment(t *testing.T) {
+	cache := t.TempDir()
+	path := write1(t, "format = 1\ncatalog = \"direct\"\ncache_dir = '"+cache+"'\nconcurrency = 32\n"+
+		"[credentials]\ncurseforge_api_key = \"file-cf\"\nmoddex_token = \"file-md\"\ngithub_token = \"file-gh\"\n")
+	env := map[string]string{"CURSEFORGE_API_KEY": "env-cf", "MODDEX_TOKEN": "  ", "GITHUB_TOKEN": "env-gh"}
+	cfg, err := Load(path, func(name string) string { return env[name] })
+	want := Config{
+		Format: 1, Catalog: "direct", CacheDir: cache, Concurrency: 32,
+		Credentials: Credentials{CurseForgeAPIKey: "env-cf", ModDexToken: "file-md", GitHubToken: "env-gh"},
+	}
+	if err != nil || cfg != want {
+		t.Fatalf("got %+v %v", cfg, err)
+	}
+}
+
+func TestLoadRefuses(t *testing.T) {
+	const secret = "s3cret"
+	credential := "\n[credentials]\ngithub_token = \"" + secret + "\"\n"
+	tests := map[string]struct {
+		content, text string
+		code          model.Code
+	}{
+		"no format":            {"concurrency = 4\n", "format = 1", model.CodeUsage},
+		"empty file":           {"", "format = 1", model.CodeUsage},
+		"format 0":             {"format = 0\n", "format = 1", model.CodeUsage},
+		"newer format":         {"format = 2\nnew_field = 1\n", "newer", model.CodeFormatTooNew},
+		"concurrency 0":        {"format = 1\nconcurrency = 0\n", "1 to 32", model.CodeUsage},
+		"concurrency 33":       {"format = 1\nconcurrency = 33\n", "1 to 32", model.CodeUsage},
+		"negative concurrency": {"format = 1\nconcurrency = -1\n", "1 to 32", model.CodeUsage},
+		"relative cache":       {"format = 1\ncache_dir = \"cache\"\n", "absolute", model.CodeUsage},
+		"home cache":           {"format = 1\ncache_dir = \"~/cache\"\n", "absolute", model.CodeUsage},
+		"empty cache":          {"format = 1\ncache_dir = \"\"\n", "absolute", model.CodeUsage},
+		"catalog":              {"format = 1\ncatalog = \"x\"\n", "catalog", model.CodeUsage},
+		"unknown field":        {"format = 1\nextra = 1" + credential, "not valid", model.CodeUsage},
+		"broken TOML":          {"format = 1" + credential + "x = \n", "not valid", model.CodeUsage},
+	}
+	for name, tt := range tests {
+		t.Run(name, func(t *testing.T) {
+			_, err := Load(write1(t, tt.content), noEnv)
+			if model.CodeOf(err) != tt.code || !strings.Contains(err.Error(), tt.text) || strings.Contains(err.Error(), secret) {
+				t.Errorf("got %v", err)
+			}
+		})
+	}
+	if _, err := Load(t.TempDir(), noEnv); model.CodeOf(err) != model.CodeUsage {
+		t.Errorf("a folder: %v", err)
+	}
+}
+
+func TestPath(t *testing.T) {
+	path, err := Path()
+	if err != nil {
+		t.Skip("no config folder:", err)
+	}
+	if !strings.HasSuffix(filepath.ToSlash(path), "packdex/config.toml") {
+		t.Errorf("got %s", path)
+	}
+}
+
+func TestLookupAndValue(t *testing.T) {
+	cache := t.TempDir()
+	path := filepath.Join(t.TempDir(), "config.toml")
+	values := map[string]string{
+		"catalog": "moddex", "cache_dir": cache, "concurrency": strconv.Itoa(MaxConcurrency),
+		"credentials.curseforge_api_key": "a", "credentials.moddex_token": "b", "credentials.github_token": "c",
+	}
+	for _, key := range Keys() {
+		canonical, secret, err := Lookup(strings.TrimPrefix(key, "credentials."))
+		if err != nil || canonical != key || secret != strings.HasPrefix(key, "credentials.") {
+			t.Errorf("Lookup(%s) = %s %v %v", key, canonical, secret, err)
+		}
+		if err := Set(path, key, values[key]); err != nil {
+			t.Fatal(err)
+		}
+	}
+	cfg, err := Load(path, noEnv)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, key := range Keys() {
+		if got := cfg.Value(key); got != values[key] {
+			t.Errorf("Value(%s) = %q", key, got)
+		}
+	}
+	var empty Config
+	if empty.Value("concurrency") != "" || empty.Value("nope") != "" {
+		t.Error("unset values must be empty")
+	}
+}

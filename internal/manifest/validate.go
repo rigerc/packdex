@@ -225,8 +225,14 @@ func (c checker) entry(table, key string, raw rawEntry) (Entry, error) {
 			return fail(only.field, fmt.Sprintf("needs source = %q", only.source))
 		}
 	}
-	if has("tag") && has("pin") {
-		return fail("pin", "cannot be combined with tag")
+	if has("pin") {
+		// Only platform releases are chosen by pin; elsewhere it would be ignored.
+		switch source {
+		case model.GitHub:
+			return fail("pin", "does not work with source \"github\"; use tag to choose a release")
+		case model.URL, model.Local:
+			return fail("pin", fmt.Sprintf("does not work with source %q, which names one exact file; remove it", source))
+		}
 	}
 	if has("default") && !raw.Optional {
 		return fail("default", "needs optional = true")

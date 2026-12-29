@@ -25,7 +25,7 @@ func (r *runner) configCommand() *cobra.Command {
 		Use:   "config",
 		Short: "Read and change your settings",
 		Args:  cobra.NoArgs,
-		RunE:  func(cmd *cobra.Command, _ []string) error { return cmd.Help() },
+		RunE:  r.help,
 	}
 	cmd.AddCommand(r.configSet(), r.configGet(), r.configList(), r.configPath())
 	return cmd

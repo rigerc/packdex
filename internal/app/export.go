@@ -3,6 +3,8 @@ package app
 import (
 	"context"
 
+	"github.com/rigerc/packdex/internal/install"
+	"github.com/rigerc/packdex/internal/lock"
 	"github.com/rigerc/packdex/internal/pkgio"
 )
 
@@ -23,12 +25,47 @@ func (d *Deps) Export(ctx context.Context, q ExportRequest) (pkgio.Report, error
 	if err != nil {
 		return none, err
 	}
+	if !q.Check {
+		if err := install.RefuseLinks(p.Dir, "dist"); err != nil {
+			return none, err
+		}
+	}
 	if err := p.CheckLock(); err != nil {
 		return none, err
 	}
-	return pkgio.Export(ctx, pkgio.ExportOptions{
+	opts := pkgio.ExportOptions{
 		Manifest: p.Manifest, Lock: p.Lock, PackDir: p.Dir,
 		Fetcher: reportingFetcher{inner: d.Fetcher(p.Dir), progress: q.Progress},
 		Target:  q.Target, OutDir: "", Strict: q.Strict, Check: q.Check,
-	})
+	}
+	opts.Lock = d.withLicenses(ctx, opts)
+	return pkgio.Export(ctx, opts)
+}
+
+// withLicenses returns the lock with the missing licenses of the files to be
+// bundled filled in from the catalog, which is ModDex and, without it, the
+// platforms. The lock file is not changed. A license that cannot be found stays
+// unknown, so this never fails.
+func (d *Deps) withLicenses(ctx context.Context, o pkgio.ExportOptions) *lock.Lock {
+	// A check names what would be bundled; its errors are the export's to report.
+	o.Check = true
+	plan, _ := pkgio.Export(ctx, o)
+	found := copyEntries(o.Lock)
+	for _, b := range plan.Bundled {
+		e := found.Entries[b.Key]
+		if e.License != "" || e.Source.Counterpart() == "" {
+			continue
+		}
+		info, err := d.Catalog.Info(ctx, identityOf(b.Key, e))
+		if platformDown(err) || ctx.Err() != nil {
+			// Asking again for every other entry would only add waiting.
+			break
+		}
+		if err != nil {
+			continue
+		}
+		e.License = info.License
+		found.Entries[b.Key] = e
+	}
+	return found
 }

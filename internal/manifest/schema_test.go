@@ -10,6 +10,8 @@ import (
 	"github.com/dlclark/regexp2"
 	"github.com/pelletier/go-toml/v2"
 	"github.com/santhosh-tekuri/jsonschema/v6"
+
+	"github.com/rigerc/packdex/internal/model"
 )
 
 type ecmaRegexp struct{ re *regexp2.Regexp }
@@ -75,6 +77,8 @@ func TestSchemaAgreement(t *testing.T) {
 		mod(`{}`),
 		mod(`{ source = "modrinth", modrinth = "AABBCCDD", curseforge = 12, pin = "1.0", channel = "beta" }`),
 		mod(`{ curseforge = "slug", side = "server", redistribute = false }`),
+		mod(`{ source = "curseforge", pin = "1234" }`),
+		mod(`{ pin = "1.0" }`),
 		mod(`{ source = "github", repo = "a-b/c.d_e", tag = "v1", asset = "*.jar" }`),
 		mod(`{ source = "url", url = "https://example.com/a.jar", sha512 = "` + hash512 + `" }`),
 		mod(`{ source = "local", path = "jars/a.jar", ignore_dependencies = ["a", "b"] }`),
@@ -121,6 +125,9 @@ func TestSchemaAgreement(t *testing.T) {
 		mod(`{ asset = "x" }`),
 		mod(`{ source = "github", repo = "a/b", tag = "" }`),
 		mod(`{ source = "github", repo = "a/b", tag = "v", pin = "v" }`),
+		mod(`{ source = "github", repo = "a/b", pin = "v" }`),
+		mod(`{ source = "url", url = "https://e.com/a.jar", sha512 = "` + hash512 + `", pin = "1" }`),
+		mod(`{ source = "local", path = "jars/a.jar", pin = "1" }`),
 		mod(`{ source = "url", url = "https://e.com/a" }`),
 		mod(`{ source = "url", sha512 = "` + hash512 + `" }`),
 		mod(`{ url = "https://e.com/a" }`),
@@ -164,5 +171,18 @@ func TestSchemaAcceptsExample(t *testing.T) {
 	}
 	if !schemaAccepts(t, compileSchema(t), string(data)) {
 		t.Error("schema rejects the example")
+	}
+}
+
+func TestPinErrorNamesTheWayOut(t *testing.T) {
+	for body, want := range map[string]string{
+		`{ source = "github", repo = "a/b", pin = "v" }`:   "use tag",
+		`{ source = "local", path = "jars/a", pin = "1" }`: "remove it",
+	} {
+		_, err := Parse([]byte(header + "[mods]\nx = " + body + "\n"))
+		if model.CodeOf(err) != model.CodeManifestInvalid || !strings.Contains(err.Error(), "mods.x.pin") ||
+			!strings.Contains(err.Error(), want) {
+			t.Errorf("%s: %v", body, err)
+		}
 	}
 }

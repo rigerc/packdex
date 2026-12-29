@@ -167,3 +167,12 @@ func wantCode(t *testing.T, err error, code model.Code) {
 		t.Fatalf("error = %v, want code %s", err, code)
 	}
 }
+
+// errorText is the message and hint a user sees.
+func errorText(err error) string {
+	var me *model.Error
+	if !errors.As(err, &me) {
+		return ""
+	}
+	return me.Error() + "\n" + me.Hint
+}

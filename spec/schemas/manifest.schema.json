@@ -394,11 +394,26 @@
           }
         },
         {
-          "not": {
+          "if": {
+            "properties": {
+              "source": {
+                "enum": [
+                  "github",
+                  "url",
+                  "local"
+                ]
+              }
+            },
             "required": [
-              "tag",
-              "pin"
+              "source"
             ]
+          },
+          "then": {
+            "not": {
+              "required": [
+                "pin"
+              ]
+            }
           }
         },
         {

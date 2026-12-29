@@ -2,8 +2,6 @@ package install
 
 import (
 	"bytes"
-	"errors"
-	"io/fs"
 	"os"
 	"path/filepath"
 
@@ -42,14 +40,25 @@ func (l Local) Set(side model.Side, dir string) Local {
 	return l
 }
 
-// ReadLocal reads the file strictly. A missing file is the zero value.
+// ReadLocal reads the file strictly. A missing file is the zero value. A file
+// that Git tracks, or that is reached through a link, is refused: a cloned pack
+// could otherwise choose the folder packdex writes to (SPEC section 7.1).
 func ReadLocal(packDir string) (Local, error) {
+	return readLocal(packDir, GitOptions{URL: "", Ref: "", Git: "", Env: nil})
+}
+
+// readLocal is ReadLocal with the git executable and environment to use.
+func readLocal(packDir string, git GitOptions) (Local, error) {
 	var l Local
 	path := filepath.Join(packDir, metaDir, localName)
-	data, err := os.ReadFile(path) //nolint:gosec // inside the pack folder
-	if errors.Is(err, fs.ErrNotExist) {
-		return l, nil
+	info, err := lstatLocal(packDir)
+	if err != nil || info == nil {
+		return l, err
 	}
+	if err := refuseTracked(packDir, info, git); err != nil {
+		return l, err
+	}
+	data, err := os.ReadFile(path) //nolint:gosec // inside the pack folder
 	if err != nil {
 		return l, ioFail(err, "cannot read %s", path)
 	}
@@ -85,6 +94,10 @@ func WriteLocal(packDir string, l Local) error {
 	data, err := toml.Marshal(l)
 	if err != nil {
 		return fail(model.CodeInternal, "", err, "cannot encode local.toml")
+	}
+	// Writing through a link would replace a file the pack chose.
+	if _, err := lstatLocal(packDir); err != nil {
+		return err
 	}
 	dir := filepath.Join(packDir, metaDir)
 	if err := os.MkdirAll(dir, dirMode); err != nil {

@@ -52,6 +52,29 @@ func TestSelectTarget(t *testing.T) {
 	}
 }
 
+func TestSelectTargetRefusesLinkedRunFolder(t *testing.T) {
+	for _, linked := range []string{"run", "run/client"} {
+		root := t.TempDir()
+		packDir, victim := filepath.Join(root, "pack"), filepath.Join(root, "victim")
+		put(t, root, map[string]string{"victim/keep": "x", "pack/packdex.toml": ""})
+		link := filepath.Join(packDir, filepath.FromSlash(linked))
+		if err := os.MkdirAll(filepath.Dir(link), 0o750); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Symlink(victim, link); err != nil {
+			t.Skipf("no symlinks here: %v", err)
+		}
+		q := TargetQuery{Side: model.SideClient, To: "", PackDir: packDir, Local: Local{}, WorkDir: root, Resolver: nil}
+		if _, err := SelectTarget(q); model.CodeOf(err) != model.CodeUnsafePath {
+			t.Errorf("%s as a link was accepted: %v", linked, err)
+		}
+		q.To = link
+		if _, err := SelectTarget(q); err != nil {
+			t.Errorf("--to through a link the user named was refused: %v", err)
+		}
+	}
+}
+
 func TestLocalRoundTrip(t *testing.T) {
 	dir := t.TempDir()
 	if l, err := ReadLocal(dir); err != nil || l != (Local{}) {

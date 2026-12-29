@@ -41,6 +41,9 @@ All stored paths are relative and use `/`. A path MUST NOT:
 - **[code]** begin with `.packdex/`
 - **[code]** pass through a symlink that leaves the target folder
 
+`run/`, `run/<side>` and `dist/` MUST NOT be links when packdex chooses them itself, since Git can store
+links and a cloned pack could send the output elsewhere. A folder named with `--to` may be one. **[code]**
+
 These apply to every path from the manifest, lock, imported archives and platform APIs. A violation
 is an error, never a silent skip.
 
@@ -105,7 +108,7 @@ Unknown fields are errors, so a typo cannot be ignored.
 |---|---|
 | `source` | `modrinth`, `curseforge`, `github`, `url` or `local`. Overrides `sources.prefer` |
 | `modrinth`, `curseforge` | Project ID or slug, when it differs from the key |
-| `pin` | Exact version number, Modrinth version ID or CurseForge file ID. MUST match exactly one file |
+| `pin` | Exact version number, Modrinth version ID or CurseForge file ID. MUST match exactly one file. An error with `source` `github` (use `tag`), `url` or `local` |
 | `channel` | Least stable type allowed: `release` (default), `beta`, `alpha` |
 | `repo`, `tag`, `asset` | GitHub. `asset` is a glob that MUST match one asset; without it the release MUST have one jar, ignoring `-sources`, `-dev` and `-javadoc` |
 | `url`, `sha512` | Direct HTTPS download. Both required |
@@ -386,8 +389,14 @@ An entry with no record the target accepts must be bundled. First matching row w
 | Anything else, including no license | Bundle, warn |
 
 "Stop" lists every blocked entry at once and writes nothing. `--strict` turns warnings into stops.
-`bundled.md` lists each bundled file, license and project link. The license lookup uses Modrinth,
-then ModDex.
+`bundled.md` lists each bundled file, license and project link.
+
+The license lookup uses Modrinth, then ModDex. Modrinth's answer is stored in the lock when the entry is
+resolved. For a file to be bundled from a platform that still has no license, `export` asks the catalog,
+which is ModDex, falling back to the platforms. This never fails the export and does not change the lock:
+without an answer there is no license. ModDex gives a license's display name, not an SPDX ID, so the name
+allows or forbids bundling only when it is such an ID or "All Rights Reserved"; otherwise the file is
+bundled with a warning.
 
 ### 6.4 Server pack
 
@@ -415,15 +424,19 @@ checked for files up to 1 MiB.
 `local.toml` holds `format = 1`, and `client` and `server`: absolute game folder paths. `install --to`
 inside a pack folder writes the path of its side.
 
-**Planned, not implemented yet:**
+`local.toml` MUST NOT hold commands or program paths, and MUST be refused if Git tracks it. Otherwise a
+cloned pack could choose a program to run or a folder to write to. **[code]**
 
-- `launcher link` and `launcher create` also write `[launcher]`: `name`, `instance`, and `managed`, which
-  is true when packdex created it.
-- `local.toml` MUST NOT hold commands or program paths, and MUST be refused if Git tracks it. Otherwise a
-  cloned pack could choose a program to run or a folder to write to. **[code]**
+- A file is tracked if the index of the repository around the pack folder holds it, changed or not, under
+  any spelling the file system treats as the same file. The error names the file and `git rm --cached`.
+- It is also refused if `.packdex` or `local.toml` is a symlink, or `.packdex` is itself a Git repository.
+- If there is a repository but Git is not installed or fails, the file is refused, since it cannot be shown
+  to be untracked. Without a `.git` in the pack folder or above it, or without the file, Git is not run.
+- The repository's configuration MUST NOT be able to run a program during this check.
 
-Today `[launcher]` is an unknown field and so an error, and packdex does not ask Git whether the file is
-tracked, so a cloned pack that commits it can choose the folder `install` writes to (task 0.4). The [local schema](schemas/local.schema.json) gains the table when the feature lands.
+**Planned, not implemented yet:** `launcher link` and `launcher create` also write `[launcher]`: `name`,
+`instance`, and `managed`, which is true when packdex created it. Today `[launcher]` is an unknown field
+and so an error. The [local schema](schemas/local.schema.json) gains the table when the feature lands.
 
 ### 7.2 `config.toml` and the cache
 
@@ -486,7 +499,7 @@ stderr.
 | 0 | Success, including with warnings |
 | 1 | Other failure |
 | 2 | Wrong usage, unknown command, or invalid `config.toml` |
-| 3 | Invalid or stale manifest or lock |
+| 3 | Invalid or stale manifest or lock, or a file written for a newer packdex |
 | 4 | Could not resolve: no version, conflict, ambiguous |
 | 5 | Network or platform failure |
 | 6 | Integrity: hash or size mismatch, unsafe path |

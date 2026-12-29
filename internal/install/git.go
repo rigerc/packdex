@@ -110,7 +110,14 @@ func gitEnv(base []string) []string {
 	return append(env, "GIT_TERMINAL_PROMPT=0", "GIT_ALLOW_PROTOCOL="+strings.Join(gitProtocols, ":"))
 }
 
+// run returns git's output without surrounding space.
 func (g gitRunner) run(args ...string) (string, error) {
+	out, err := g.output(args...)
+	return strings.TrimSpace(out), err
+}
+
+// output returns git's output as written.
+func (g gitRunner) output(args ...string) (string, error) {
 	// Line endings must not change installed files between systems.
 	full := append([]string{"-c", "core.autocrlf=false", "-c", "core.eol=lf", "-c", "core.longpaths=true"}, args...)
 	cmd := exec.CommandContext(g.ctx, g.exe, full...) //nolint:gosec // an argument list; URL and ref are validated
@@ -123,7 +130,7 @@ func (g gitRunner) run(args ...string) (string, error) {
 		}
 		return "", err
 	}
-	return strings.TrimSpace(stdout.String()), nil
+	return stdout.String(), nil
 }
 
 // redact removes the credentials of the remote from git's output.
