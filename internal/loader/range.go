@@ -108,8 +108,14 @@ func compareVersionText(a, b string) (int, bool) {
 	return compareVersion(version{components: x}, version{components: y}), true
 }
 
-// beforeSuffix cuts a "-beta" or "+..." suffix off a version text.
+// beforeSuffix cuts a "-beta" or "+..." suffix off a version text. A range
+// bound may also carry the crossover's forge prefix, which names the
+// Minecraft version, not the loader version: [1.20.1-47.1.110,) is about
+// 47.1.110, so the prefix must go before the components are compared.
 func beforeSuffix(text string) string {
+	if rest, ok := strings.CutPrefix(text, crossover+"-"); ok {
+		text = rest
+	}
 	if cut := strings.IndexAny(text, "-+"); cut >= 0 {
 		return text[:cut]
 	}

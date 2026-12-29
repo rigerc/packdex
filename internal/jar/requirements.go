@@ -48,7 +48,10 @@ func Requirements(path string) (map[string][]string, error) {
 			errs = append(errs, fmt.Errorf("%s!%s: %w", name, entry.Name, err))
 			continue
 		}
-		parseRequirements(data, out)
+		if err := parseRequirements(data, out); err != nil {
+			errs = append(errs, fmt.Errorf("%s!%s: %w", name, entry.Name, err))
+			continue
+		}
 	}
 	if len(errs) > 0 {
 		return out, badJar("cannot read all mod metadata of "+path, errors.Join(errs...))
@@ -61,7 +64,7 @@ func Requirements(path string) (map[string][]string, error) {
 // line, the way loaders accept it: the two-level NeoForge form
 // `[[dependencies.<owner>]]` with `type`, and the Forge form `[[dependencies]]`
 // with `mandatory`.
-func parseRequirements(data []byte, out map[string][]string) {
+func parseRequirements(data []byte, out map[string][]string) error {
 	data = bytes.TrimPrefix(data, []byte("\xef\xbb\xbf"))
 	lines := bufio.NewScanner(bytes.NewReader(data))
 	lines.Buffer(make([]byte, 0, 64*1024), int(defaultLimits().metadata))
@@ -133,4 +136,7 @@ func parseRequirements(data []byte, out map[string][]string) {
 		}
 	}
 	flush()
+	// A line longer than the limit, or a read failure, means the metadata
+	// was not read in full: the ranges parsed so far are incomplete.
+	return lines.Err()
 }

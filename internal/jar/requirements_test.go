@@ -1,6 +1,7 @@
 package jar
 
 import (
+	"strings"
 	"testing"
 )
 
@@ -83,6 +84,20 @@ versionRange="[21.1.65,)"
 				}
 			}
 		}
+	}
+}
+
+func TestRequirementsScannerError(t *testing.T) {
+	// A line longer than the metadata limit makes the scan incomplete; the
+	// error must surface so callers downgrade to a warning.
+	big := strings.Repeat("x", 2<<20)
+	path := writeJar(t, zipOf(t, map[string]string{neoForgeToml: "# " + big + "\n[[dependencies.main]]\nmodId=\"neoforge\"\nversionRange=\"[99,)\"\n"}))
+	got, err := Requirements(path)
+	if err == nil {
+		t.Fatal("an incomplete scan must be reported")
+	}
+	if got["neoforge"] != nil {
+		t.Fatalf("an incomplete scan must not yield ranges: %v", got)
 	}
 }
 

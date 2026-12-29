@@ -155,7 +155,7 @@ and two branches adding different mods usually merge cleanly.
 | `dependencies` | yes | Sorted keys of required dependencies |
 | `request` | no | Resolution fields copied from the manifest. **Absent = only a dependency** |
 | `moddex_id`, `license`, `mod_ids` | no | Absent = unknown |
-| `requirements` | no | Version ranges the jar's required dependencies declare, keyed by mod ID (`minecraft`, `neoforge`, `forge` only), read from the loader metadata. Resolution checks them against the pack's loader and Minecraft versions and re-checks them whenever the pack versions change; a jar that needs more fails with `loader_unsatisfied` unless `--force`, which warns. A pack installed exactly as locked is not re-resolved, so `install` warns about it instead |
+| `requirements` | no | Version ranges the jar's required dependencies declare, keyed by mod ID (`minecraft`, `neoforge`, `forge` only), read from the loader metadata. Resolution checks them against the pack's loader and Minecraft versions and re-checks them whenever the pack versions change; a jar that needs more fails with `loader_unsatisfied` unless `--force`, which warns. A pack installed exactly as locked is not re-resolved, so `install` warns about it instead. Absent means unknown: nothing is checked |
 
 Dependents are derived from `dependencies`; they are not stored.
 
@@ -331,8 +331,8 @@ accept. The `minecraft` ranges are checked against the pack's Minecraft version 
 so that they are re-checked whenever the pack versions change. A jar whose requirement does not
 hold is an error (`loader_unsatisfied`) unless `--force`; metadata that cannot be read, or that
 carries an unexpanded `${...}` placeholder, is skipped with a warning. Ranges compare versions by
-their numeric components, so a Forge-prefixed bound such as `1.20.1-47.1.0` counts as its own
-version; entries accepted with `--force` are not re-flagged until the pack versions change.
+their numeric components, so a Forge-prefixed bound such as `1.20.1-47.1.110` is compared by its
+Forge version; entries accepted with `--force` are not re-flagged until the pack versions change.
 
 ### 5.2 Dependencies
 
