@@ -316,7 +316,7 @@ func TestAmbiguousAdd(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			p := servedPack(t, twin(t))
-			p.env.Interactive, p.env.Stdin = c.interactive, strings.NewReader(c.stdin)
+			p.env.Interactive, p.env.StdinTerminal, p.env.Stdin = c.interactive, c.interactive, strings.NewReader(c.stdin)
 			before := p.both(t)
 			code, stdout, stderr := p.run(c.args...)
 			if code != c.exit {
@@ -396,7 +396,7 @@ func TestModDexDownIsDegraded(t *testing.T) {
 func TestChangeText(t *testing.T) {
 	t.Parallel()
 	p := servedPack(t, twin(t))
-	p.env.Interactive = true
+	p.env.Interactive, p.env.StdinTerminal = true, true
 	for _, step := range []struct {
 		args []string
 		want string

@@ -1,12 +1,10 @@
 package cli
 
 import (
-	"bufio"
 	"cmp"
 	"context"
 	"errors"
-	"fmt"
-	"strings"
+	"strconv"
 
 	"github.com/spf13/cobra"
 
@@ -41,11 +39,14 @@ the contents of config files. The lock must be up to date.`,
 		return r.doLocal(cmd, func(ctx context.Context, d *app.Deps) (Output, error) {
 			q.WorkDir, q.Progress = r.env.Dir, r.progress()
 			q.Packs = args
-			if len(args) > 1 && q.Output == "" && r.env.Interactive && !r.yes && !r.json {
-				_, _ = fmt.Fprintf(r.env.Stderr, "Folder for the site with these %d packs [%s]: ", len(args), app.SiteFolder)
+			if len(args) > 1 && q.Output == "" && r.mayAsk() {
 				// At end of input the default stands.
-				answer, _ := bufio.NewReader(r.env.Stdin).ReadString('\n')
-				q.Output = cmp.Or(strings.TrimSpace(answer), app.SiteFolder)
+				folder, err := r.prompts().Input(ctx,
+					"Folder for the site with these "+strconv.Itoa(len(args))+" packs", app.SiteFolder)
+				if err != nil {
+					return Output{Data: nil, Text: nil, Warnings: nil}, err
+				}
+				q.Output = folder
 			}
 			result, warnings, err := d.Site(ctx, q)
 			opened := false

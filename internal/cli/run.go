@@ -59,7 +59,7 @@ func (r *runner) runServer() *cobra.Command {
 				q.Stdin = r.env.Stdin
 			}
 			// --yes does not reach this: only the user can accept the EULA.
-			if r.env.Interactive && !r.json {
+			if r.canPrompt() {
 				q.Confirm = r.confirmEULA
 			}
 			res, warnings, err := d.RunServer(ctx, q)

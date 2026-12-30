@@ -1,0 +1,232 @@
+package cli
+
+import (
+	"bufio"
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"path/filepath"
+	"slices"
+	"strconv"
+	"strings"
+
+	"golang.org/x/term"
+
+	"github.com/rigerc/packdex/internal/app"
+	"github.com/rigerc/packdex/internal/model"
+)
+
+// prompter asks the user on stderr and reads the answers on stdin. packdex
+// prompts only what a flag, argument, environment variable or pipe can also
+// supply, and only when mayAsk says so.
+type prompter interface {
+	// Input asks for one line. An empty answer keeps the fallback.
+	Input(ctx context.Context, label, fallback string) (string, error)
+	// Select asks to pick one of the choices. It returns the index of the pick.
+	Select(ctx context.Context, label string, choices []string) (int, error)
+	// SelectMany asks to pick any number of the choices. It returns their
+	// indexes in the order of choices.
+	SelectMany(ctx context.Context, label string, choices []string) ([]int, error)
+	// Secret asks for a value that is not echoed back.
+	Secret(ctx context.Context, label string) (string, error)
+	// Confirm asks a yes or no question, which no is the default.
+	Confirm(ctx context.Context, label string) (bool, error)
+}
+
+// plainPrompt is the prompter without huh: plain lines on stderr, one line of
+// input at a time. The reader is shared, so answers left in it for later
+// questions are not lost.
+type plainPrompt struct {
+	r  *runner
+	in *bufio.Reader
+}
+
+// prompts returns the prompter of this run. It is plain whenever huh cannot
+// run, which includes every test.
+func (r *runner) prompts() prompter {
+	return plainPrompt{r: r, in: bufio.NewReader(r.env.Stdin)}
+}
+
+// choose is the prompt of an ambiguous add: which of the matches to use.
+func (r *runner) choose(ctx context.Context) func(string, []string) (string, error) {
+	p := r.prompts()
+	return func(name string, choices []string) (string, error) {
+		i, err := p.Select(ctx, clean(name)+" matches several projects:", choices)
+		if err != nil {
+			if model.CodeOf(err) == model.CodeAmbiguous {
+				err = &model.Error{Code: model.CodeAmbiguous, Message: "no project chosen for " + name,
+					Hint: "Run add again with one of these", Entries: choices, Err: nil}
+			}
+			return "", err
+		}
+		return choices[i], nil
+	}
+}
+
+// askInit prompts for what no flag gave. An empty answer keeps the default.
+func (r *runner) askInit(ctx context.Context, q *app.InitRequest) error {
+	p := r.prompts()
+	name, err := p.Input(ctx, "Pack name", filepath.Base(q.Dir))
+	if err != nil {
+		return err
+	}
+	if name != "" {
+		q.Name = name
+	}
+	version, err := p.Input(ctx, "Pack version", app.DefaultPackVersion)
+	if err != nil {
+		return err
+	}
+	if version != "" {
+		q.Version = version
+	}
+	minecraft, err := p.Input(ctx, "Minecraft version", "")
+	if err != nil {
+		return err
+	}
+	q.Minecraft = minecraft
+	return nil
+}
+
+func (p plainPrompt) Input(ctx context.Context, label, fallback string) (string, error) {
+	hint := ""
+	if fallback != "" {
+		hint = " [" + fallback + "]"
+	}
+	if _, err := fmt.Fprintf(p.r.env.Stderr, "%s%s: ", label, hint); err != nil {
+		return "", cannotRead(err)
+	}
+	answer, err := p.readLine(ctx)
+	if err != nil {
+		return "", err
+	}
+	if answer == "" {
+		return fallback, nil
+	}
+	return answer, nil
+}
+
+func (p plainPrompt) Select(ctx context.Context, label string, choices []string) (int, error) {
+	_, _ = fmt.Fprintln(p.r.env.Stderr, label)
+	for i, c := range choices {
+		_, _ = fmt.Fprintf(p.r.env.Stderr, "  %d) %s\n", i+1, clean(c))
+	}
+	_, _ = fmt.Fprint(p.r.env.Stderr, "Number: ")
+	answer, err := p.readLine(ctx)
+	if err != nil {
+		return 0, err
+	}
+	n, aerr := strconv.Atoi(answer)
+	if aerr != nil || n < 1 || n > len(choices) {
+		return 0, badPick
+	}
+	return n - 1, nil
+}
+
+func (p plainPrompt) SelectMany(ctx context.Context, label string, choices []string) ([]int, error) {
+	_, _ = fmt.Fprintln(p.r.env.Stderr, label)
+	for i, c := range choices {
+		_, _ = fmt.Fprintf(p.r.env.Stderr, "  %d) %s\n", i+1, clean(c))
+	}
+	_, _ = fmt.Fprint(p.r.env.Stderr, "Numbers, separated by commas (empty: nothing): ")
+	answer, err := p.readLine(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if answer == "" {
+		return nil, cancelled()
+	}
+	var out []int
+	for _, field := range strings.FieldsFunc(answer, func(r rune) bool { return r == ',' || r == ' ' }) {
+		n, aerr := strconv.Atoi(field)
+		if aerr != nil || n < 1 || n > len(choices) {
+			return nil, badPick
+		}
+		if !slices.Contains(out, n-1) {
+			out = append(out, n-1)
+		}
+	}
+	slices.Sort(out)
+	return out, nil
+}
+
+func (p plainPrompt) Secret(ctx context.Context, label string) (string, error) {
+	f, ok := p.r.env.Stdin.(*os.File)
+	if !ok {
+		return "", &model.Error{Code: model.CodeUsage, Message: "cannot read the value", Hint: "Pipe it in instead", Entries: nil, Err: nil}
+	}
+	if _, err := fmt.Fprintf(p.r.env.Stderr, "%s: ", label); err != nil {
+		return "", cannotRead(err)
+	}
+	type answer struct {
+		value []byte
+		err   error
+	}
+	done := make(chan answer, 1)
+	go func() {
+		typed, err := term.ReadPassword(int(f.Fd())) // #nosec G115 -- file descriptors are small
+		done <- answer{typed, err}
+	}()
+	var a answer
+	select {
+	case <-ctx.Done():
+		return "", cancelled()
+	case a = <-done:
+	}
+	_, _ = fmt.Fprintln(p.r.env.Stderr)
+	if a.err != nil {
+		return "", cannotRead(a.err)
+	}
+	return string(a.value), nil
+}
+
+func (p plainPrompt) Confirm(ctx context.Context, label string) (bool, error) {
+	if _, err := fmt.Fprintf(p.r.env.Stderr, "%s [y/N] ", label); err != nil {
+		return false, cannotRead(err)
+	}
+	answer, err := p.readLine(ctx)
+	if err != nil {
+		return false, err
+	}
+	answer = strings.ToLower(answer)
+	return answer == "y" || answer == "yes", nil
+}
+
+// readLine reads one line. At end of input the answer is empty, so the default
+// stands and the command reports what is missing. A cancelled context stops the
+// wait and cancels the command.
+func (p plainPrompt) readLine(ctx context.Context) (string, error) {
+	type answer struct {
+		line string
+		err  error
+	}
+	done := make(chan answer, 1)
+	go func() {
+		line, err := p.in.ReadString('\n')
+		done <- answer{line, err}
+	}()
+	select {
+	case <-ctx.Done():
+		return "", cancelled()
+	case a := <-done:
+		if a.err != nil && !errors.Is(a.err, io.EOF) {
+			return "", cannotRead(a.err)
+		}
+		return strings.TrimSpace(a.line), nil
+	}
+}
+
+// badPick is the error when an answer is not one of the choices. The caller
+// that knows what was being picked may reword it.
+var badPick = &model.Error{Code: model.CodeAmbiguous, Message: "the answer is not one of the choices", Hint: "", Entries: nil, Err: nil}
+
+// cancelled is the error when the user or the context ended the prompt.
+func cancelled() error {
+	return &model.Error{Code: model.CodeCancelled, Message: "cancelled", Hint: "", Entries: nil, Err: nil}
+}
+
+func cannotRead(err error) error {
+	return &model.Error{Code: model.CodeUsage, Message: "cannot read the answer", Hint: "", Entries: nil, Err: err}
+}
