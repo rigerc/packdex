@@ -1,9 +1,24 @@
 package jar
 
 import (
+	"slices"
 	"strings"
 	"testing"
+
+	"github.com/rigerc/packdex/internal/model"
 )
+
+// ranges reads the ranges a jar requires, "" for one that accepts anything.
+func ranges(path string) (map[string][]string, error) {
+	m, err := Read(path)
+	out := map[string][]string{}
+	for id, needs := range m.Requires {
+		for _, r := range needs {
+			out[id] = append(out[id], r.Range)
+		}
+	}
+	return out, err
+}
 
 func TestRequirements(t *testing.T) {
 	neoforge := `modLoader="javafml"
@@ -41,6 +56,7 @@ versionRange="[${neo_version},)"
 modId="neoforge"
 type="required"
 `
+	const main = "[[mods]]\nmodId=\"main\"\n"
 	tests := []struct {
 		name  string
 		files map[string]string
@@ -51,8 +67,9 @@ type="required"
 		{name: "jar for both loaders", files: map[string]string{neoForgeToml: neoforge, forgeToml: forge}, want: map[string][]string{"neoforge": {"[21.1.65,)"}}},
 		{name: "optional by owner", files: map[string]string{forgeToml: "[[dependencies.main]]\nmodId=\"forge\"\nmandatory=false # soft\nversionRange=\"[48,)\"\n"}, want: map[string][]string{}},
 		{name: "mandatory by owner", files: map[string]string{forgeToml: "[[dependencies.main]]\nmodId=\"forge\"\nmandatory=true\nversionRange=\"[47,)\"\n"}, want: map[string][]string{"forge": {"[47,)"}}},
-		{name: "placeholder is dropped", files: map[string]string{neoForgeToml: placeholder}, want: map[string][]string{}},
-		{name: "no range is nothing", files: map[string]string{neoForgeToml: noRange}, want: map[string][]string{}},
+		{name: "placeholder says nothing", files: map[string]string{neoForgeToml: main + placeholder}, want: map[string][]string{"neoforge": {""}}},
+		{name: "no range accepts anything", files: map[string]string{neoForgeToml: main + noRange}, want: map[string][]string{"neoforge": {""}}},
+		{name: "owner that is not in the jar", files: map[string]string{neoForgeToml: "[[mods]]\nmodId=\"a\"\n" + placeholder}, want: map[string][]string{}},
 		{name: "no metadata", files: map[string]string{"a.class": "x"}, want: map[string][]string{}},
 		{
 			name: "several owners may demand differently",
@@ -68,7 +85,7 @@ versionRange="[21.1.65,)"
 	}
 	for _, tt := range tests {
 		path := writeJar(t, zipOf(t, tt.files))
-		got, err := Requirements(path)
+		got, err := ranges(path)
 		if err != nil {
 			t.Errorf("%s: %v", tt.name, err)
 			continue
@@ -95,7 +112,7 @@ func TestRequirementsScannerError(t *testing.T) {
 	// error must surface so callers downgrade to a warning.
 	big := strings.Repeat("x", 2<<20)
 	path := writeJar(t, zipOf(t, map[string]string{neoForgeToml: "# " + big + "\n[[dependencies.main]]\nmodId=\"neoforge\"\nversionRange=\"[99,)\"\n"}))
-	got, err := Requirements(path)
+	got, err := ranges(path)
 	if err == nil {
 		t.Fatal("an incomplete scan must be reported")
 	}
@@ -106,7 +123,7 @@ func TestRequirementsScannerError(t *testing.T) {
 
 func TestRequirementsBroken(t *testing.T) {
 	path := writeJar(t, "not a jar")
-	_, err := Requirements(path)
+	_, err := ranges(path)
 	if err == nil {
 		t.Fatal("a broken jar must be reported")
 	}
@@ -114,16 +131,31 @@ func TestRequirementsBroken(t *testing.T) {
 
 func TestRequirementsTolerant(t *testing.T) {
 	// Loaders accept some TOML that is not strict; ranges still come out.
-	sloppy := `[[dependencies.main]]
+	sloppy := `[[mods]]
+modId = "main"
+[[dependencies.main]]
 modId = 'neoforge'
 versionRange = "[21,)"] # comment
 `
 	path := writeJar(t, zipOf(t, map[string]string{neoForgeToml: sloppy}))
-	got, err := Requirements(path)
+	got, err := ranges(path)
 	if err != nil {
 		t.Fatalf("%v", err)
 	}
 	if len(got["neoforge"]) != 1 || got["neoforge"][0] != "[21,)" {
 		t.Fatalf("got %v", got["neoforge"])
+	}
+}
+
+func TestRequirementSides(t *testing.T) {
+	dep := func(side string) string {
+		return "[[dependencies.main]]\nmodId=\"create\"\nversionRange=\"[6,)\"\nside=\"" + side + "\"\n"
+	}
+	got, err := Read(writeJar(t, zipOf(t, map[string]string{
+		neoForgeToml: modOf("main", "1") + dep("CLIENT") + dep("SERVER") + dep("BOTH") + dep("BOTH") + "[[dependencies.main]]\nmodId=\"not an id\"\n",
+	})))
+	want := []model.Requirement{{Range: "[6,)", Side: model.SideClient}, {Range: "[6,)", Side: model.SideServer}, {Range: "[6,)", Side: model.SideBoth}}
+	if err != nil || len(got.Requires) != 1 || !slices.Equal(got.Requires["create"], want) {
+		t.Fatalf("got %+v, %v", got.Requires, err)
 	}
 }

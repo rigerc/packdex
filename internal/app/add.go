@@ -409,8 +409,8 @@ func globLiteral(name string) string {
 // nameOf prefers the mod ID inside a jar over its file name.
 func nameOf(file, filename string) string {
 	// Broken metadata is reported when the entry is resolved.
-	if own, _, err := jar.ModIDs(file); err == nil && len(own) > 0 {
-		return own[0]
+	if read, err := jar.Read(file); err == nil && len(read.Mods) > 0 {
+		return slices.Min(slices.Collect(maps.Keys(read.Mods)))
 	}
 	return strings.TrimSuffix(filename, path.Ext(filename))
 }

@@ -11,6 +11,7 @@ import (
 	"slices"
 	"sync"
 
+	"github.com/rigerc/packdex/internal/fetch"
 	"github.com/rigerc/packdex/internal/jar"
 	"github.com/rigerc/packdex/internal/lock"
 	"github.com/rigerc/packdex/internal/manifest"
@@ -42,19 +43,13 @@ func (d *Deps) sync(ctx context.Context, p *Pack, keys []string, force bool) ([]
 			if err != nil {
 				return resolve.Download{}, err
 			}
-			own, _, err := jar.ModIDs(got.Path)
+			read, err := jar.Read(got.Path)
 			if err != nil {
 				mu.Lock()
 				broken[key] = model.Warning{Code: model.CodeIntegrity, Message: key + ": cannot read the mod metadata in " + f.Filename + ": " + err.Error(), Entries: []string{key}}
 				mu.Unlock()
 			}
-			requires, err := jar.Requirements(got.Path)
-			if err != nil {
-				mu.Lock()
-				broken[key] = model.Warning{Code: model.CodeIntegrity, Message: key + ": cannot read the mod metadata in " + f.Filename + ": " + err.Error(), Entries: []string{key}}
-				mu.Unlock()
-			}
-			return resolve.Download{Hashes: got.Hashes, Size: got.Size, ModIDs: own, Requires: requires}, nil
+			return resolve.Download{Hashes: got.Hashes, Size: got.Size, Metadata: read}, nil
 		},
 	}
 	// A nil pointer in an interface would not compare equal to nil.
@@ -69,15 +64,50 @@ func (d *Deps) sync(ctx context.Context, p *Pack, keys []string, force bool) ([]
 	if err != nil {
 		return nil, nil, err
 	}
+	readCached(ctx, fetcher, result.Lock)
 	if err := lock.Validate(result.Lock, p.Manifest); err != nil {
 		return nil, nil, err
 	}
+	unlisted := shipsJars(p.Dir)
+	problems := resolve.NewModProblems(resolve.CheckMods(p.Lock, p.Manifest, unlisted), resolve.CheckMods(result.Lock, p.Manifest, unlisted))
 	p.Lock = result.Lock
-	warnings := result.Warnings
+	warnings := slices.Concat(result.Warnings, modWarnings(problems))
 	for _, key := range slices.Sorted(maps.Keys(broken)) {
 		warnings = append(warnings, broken[key])
 	}
 	return warnings, result.Optional, nil
+}
+
+// readCached reads the jars that an import or an older packdex left unread, as
+// far as that needs no download. l is changed.
+func readCached(ctx context.Context, fetcher *fetch.Fetcher, l *lock.Lock) {
+	for _, key := range resolve.Unread(l) {
+		e := l.Entries[key]
+		got, ok := fetcher.Cached(ctx, e.File())
+		if !ok {
+			continue
+		}
+		// A broken jar was reported when it was resolved.
+		if read, err := jar.Read(got.Path); err == nil {
+			resolve.ReadInto(&e, read)
+			l.Entries[key] = e
+		}
+	}
+}
+
+// shipsJars reports whether the pack has mod jars among its plain files, which
+// the lock knows nothing about.
+func shipsJars(dir string) bool {
+	found, err := fs.Glob(os.DirFS(dir), "files/*/mods/*.jar")
+	return err != nil || len(found) > 0
+}
+
+func modWarnings(problems []resolve.ModProblem) []model.Warning {
+	out := make([]model.Warning, len(problems))
+	for i, p := range problems {
+		out[i] = model.Warning{Code: p.Code, Message: p.String(), Entries: []string{p.Key}}
+	}
+	return out
 }
 
 // onDisk is the content of both files when the pack was read; nil means the

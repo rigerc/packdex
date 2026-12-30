@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/rigerc/packdex/internal/jar"
 	"github.com/rigerc/packdex/internal/lock"
 	"github.com/rigerc/packdex/internal/manifest"
 	"github.com/rigerc/packdex/internal/model"
@@ -21,29 +22,8 @@ import (
 type Download struct {
 	Hashes model.Hashes // complete
 	Size   int64
-	ModIDs []string // the jar's own mod IDs, not those of nested jars
-	// Requires holds the version ranges of the jar's required dependencies,
-	// keyed by mod ID, as the loader metadata declares them.
-	Requires map[string][]string
-}
-
-// checkable are the dependency mod IDs whose version ranges a pack can check.
-var checkable = []string{"minecraft", model.LoaderNeoForge, "forge"}
-
-// lockRequirements keeps only what the pack check can use.
-func lockRequirements(requires map[string][]string) map[string][]string {
-	var out map[string][]string
-	for _, id := range checkable {
-		ranges := requires[id]
-		if len(ranges) == 0 {
-			continue
-		}
-		if out == nil {
-			out = map[string][]string{}
-		}
-		out[id] = slices.Clone(ranges)
-	}
-	return out
+	// Metadata is that of a mod jar.
+	Metadata jar.Metadata
 }
 
 // GitHubPicker chooses the release asset for a github entry.
@@ -281,8 +261,7 @@ func (r *Resolver) fromPlatform(ctx context.Context, p pack, j job, c candidate)
 	got.Size = cmp.Or(got.Size, d.Size)
 	e.Files[e.Source] = got
 	if needsIDs {
-		e.ModIDs = sortedIDs(d.ModIDs)
-		e.Requirements = lockRequirements(d.Requires)
+		ReadInto(e, d.Metadata)
 	}
 	return out, nil
 }
@@ -309,12 +288,6 @@ func newEntry(t model.Type, name, version string, file model.FileRef) lock.Entry
 	}
 	e.Files = map[model.Source]model.FileRef{file.Source: file}
 	return e
-}
-
-func sortedIDs(ids []string) []string {
-	ids = slices.Clone(ids)
-	slices.Sort(ids)
-	return slices.Compact(ids)
 }
 
 func (r *Resolver) fromGitHub(ctx context.Context, j job) (resolved, error) {
@@ -349,8 +322,7 @@ func (r *Resolver) fromGitHub(ctx context.Context, j job) (resolved, error) {
 	}
 	e := newEntry(j.typ, name, cmp.Or(rel.Version, file.Tag), file)
 	if j.typ == model.TypeMod {
-		e.ModIDs = sortedIDs(d.ModIDs)
-		e.Requirements = lockRequirements(d.Requires)
+		ReadInto(&e, d.Metadata)
 	}
 	return resolved{entry: e, deps: nil, published: rel.Published, slug: "", hint: ""}, nil
 }
@@ -395,8 +367,7 @@ func (r *Resolver) fromFile(ctx context.Context, j job) (resolved, error) {
 	stem := strings.TrimSuffix(name, path.Ext(name))
 	e := newEntry(j.typ, stem, stem, file)
 	if j.typ == model.TypeMod {
-		e.ModIDs = sortedIDs(d.ModIDs)
-		e.Requirements = lockRequirements(d.Requires)
+		ReadInto(&e, d.Metadata)
 	}
 	return resolved{entry: e, deps: nil, published: time.Time{}, slug: "", hint: ""}, nil
 }

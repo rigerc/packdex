@@ -47,7 +47,7 @@ func lockEntry(name string, pairing model.Pairing, refs ...model.FileRef) lock.E
 	}
 	return lock.Entry{
 		Type: model.TypeMod, Name: name, Version: "1", Side: model.SideBoth, Source: refs[0].Source,
-		Request: &manifest.Request{}, Dependencies: []string{}, ModDexID: 0, ModIDs: nil, License: "MIT",
+		Request: &manifest.Request{}, Dependencies: []string{}, ModDexID: 0, License: "MIT",
 		Pairing: pairing, Files: files,
 	}
 }

@@ -18,6 +18,11 @@ If a name matches several projects, a terminal asks which one.
 
 The output says which entry needs each new dependency, and lists optional
 dependencies that the pack does not have; those are never added by themselves.
+packdex also reads what the jars require of each other and warns when a mod is
+missing or has the wrong version. Local, GitHub and URL jars have no other
+source of dependencies, so add what the warning names yourself. To silence it,
+put the mod ID in the entry's
+[`ignore_dependencies`](/packdex/reference/manifest/).
 
 Give many references to one `add` rather than running it for each: packdex then
 asks Modrinth for them together. If some are wrong or have no file for the pack's

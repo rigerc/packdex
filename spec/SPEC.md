@@ -119,7 +119,7 @@ Unknown fields are errors, so a typo cannot be ignored.
 | `repo`, `tag`, `asset` | GitHub. `asset` is a glob that MUST match one asset; without it the release MUST have one jar, ignoring `-sources`, `-dev` and `-javadoc` |
 | `url`, `sha512` | Direct HTTPS download. Both required |
 | `path` | Local file under `jars/` |
-| `ignore_dependencies` | Declared dependencies to ignore, by key or slug: they are not added, and an exact version demanded of them does not count. Declared incompatibilities still do |
+| `ignore_dependencies` | Declared dependencies to ignore, by key, slug or mod ID: they are not added, and an exact version demanded of them does not count. Declared incompatibilities still do |
 
 **Policy fields** decide how the file is used. Changing one does not make the lock stale.
 
@@ -156,8 +156,10 @@ and two branches adding different mods usually merge cleanly.
 | `pairing` | yes | How the two platform files were matched (3.4) |
 | `dependencies` | yes | Sorted keys of required dependencies |
 | `request` | no | Resolution fields copied from the manifest. **Absent = only a dependency** |
-| `moddex_id`, `license`, `mod_ids` | no | Absent = unknown |
-| `requirements` | no | Version ranges the jar's required dependencies declare, keyed by mod ID (`minecraft`, `neoforge`, `forge` only), read from the loader metadata. Resolution checks them against the pack's loader and Minecraft versions and re-checks them whenever the pack versions change; a jar that needs more fails with `loader_unsatisfied` unless `--force`, which warns. A pack installed exactly as locked is not re-resolved, so `install` warns about it instead. Absent means unknown: nothing is checked |
+| `moddex_id`, `license` | no | Absent = unknown |
+| `mods` | no | The jar's own mod IDs with their versions, from its loader metadata. `""` is an unknown version |
+| `nested_mods` | no | The same for the jars inside it, the newest copy of each, and for the mod of a Fabric-only jar. **Absent = the jar was not read in full**; `{}` = nothing nested |
+| `requirements` | no | What the jar's loader metadata requires, by mod ID: a list of `range` (absent = any version) and `side` (`client` or `server`; absent = both). `minecraft`, `neoforge` and `forge` are checked as in 5.1, other mods as in 5.4. Absent = nothing checkable is known |
 
 Dependents are derived from `dependencies`; they are not stored.
 
@@ -371,6 +373,26 @@ on CurseForge.
 If the candidate list is incomplete, for example after an error on page two, the result is `pending`,
 not `none`.
 
+### 5.4 What mods need of each other
+
+The loader goes by what the jars declare, not the platforms, so the locked `requirements` on other mods are
+compared with the `mods` and `nested_mods` of the pack, for the client and the server apart:
+
+- Only mods that start on and are installed on that side count, both as needing and as having a mod.
+- The newest copy of a mod counts, whichever jar has it. Versions are ordered as Maven does.
+- Only required dependencies are checked. A mod in the entry's `ignore_dependencies`, by mod ID or by the key
+  of an entry that has it, is not. An unknown version or unreadable range is accepted.
+- Nothing is reported for a side while one of its jars was not read in full, or while `files/*/mods` has jars,
+  since those may have the mod.
+
+A mod that nothing has is `mod_missing`; one outside the range is `mod_version`. Both are warnings, never errors.
+Commands that resolve report only those that the old lock did not have; installing a pack as locked reports
+those of the installed side; `audit` reports all, and fails on them with `--strict`. packdex does not guess
+which project has a missing mod.
+
+Jars left unread by an import or an older packdex are read once they are in the download cache. Nothing is
+downloaded for it.
+
 ## 6. Import and export
 
 Exports MUST be reproducible: fixed zip timestamps (1980-01-01), sorted entries, no local paths.
@@ -581,4 +603,6 @@ Manifest `format`, `lock_version` and `state_version` change separately.
 - Adding an optional field also needs a new number, because unknown fields are errors.
 - A newer number than the tool knows: stop and say to upgrade. Never rewrite the file.
 - An older lock or state: migrate in memory, write on the next change.
+- `lock_version` 2 replaced `mod_ids` with `mods`, added `nested_mods`, and gave `requirements` sides and other
+  mods. Entries of a version 1 lock count as not read in full.
 - An older manifest: read it; `packdex migrate` rewrites it (**planned**, needed once there is a format 2).

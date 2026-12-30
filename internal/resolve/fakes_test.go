@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/rigerc/packdex/internal/catalog"
+	"github.com/rigerc/packdex/internal/jar"
 	"github.com/rigerc/packdex/internal/lock"
 	"github.com/rigerc/packdex/internal/manifest"
 	"github.com/rigerc/packdex/internal/model"
@@ -242,9 +243,23 @@ func (w *world) fetch(_ context.Context, _ string, f model.FileRef) (Download, e
 	return Download{
 		Hashes:   model.Hashes{SHA1: "sha1-" + f.Filename, SHA512: "sha512-" + f.Filename, Fingerprint: crc32.ChecksumIEEE([]byte(f.Filename))},
 		Size:     42,
-		ModIDs:   w.modIDs[f.ProjectID],
-		Requires: w.requires[f.ProjectID],
+		Metadata: w.metadata(f.ProjectID),
 	}, nil
+}
+
+// metadata is what the jars of a project say: its mods in version 1, and no
+// nested jars.
+func (w *world) metadata(project string) jar.Metadata {
+	out := jar.Metadata{Mods: map[string]string{}, Nested: map[string]string{}, Requires: map[string][]model.Requirement{}}
+	for _, id := range w.modIDs[project] {
+		out.Mods[id] = "1"
+	}
+	for id, ranges := range w.requires[project] {
+		for _, r := range ranges {
+			out.Requires[id] = append(out.Requires[id], model.Requirement{Range: r, Side: model.SideBoth})
+		}
+	}
+	return out
 }
 
 func (w *world) resolver() *Resolver {

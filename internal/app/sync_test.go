@@ -95,7 +95,7 @@ func TestSyncChecksRequirements(t *testing.T) {
 	if _, err = w.d.Sync(context.Background(), p, nil, true); err != nil {
 		t.Fatal(err)
 	}
-	if got := p.Lock.Entries["jei"].Requirements; len(got["neoforge"]) != 1 || got["neoforge"][0] != "[99,)" {
+	if got := p.Lock.Entries["jei"].Requirements; len(got["neoforge"]) != 1 || got["neoforge"][0].Range != "[99,)" {
 		t.Fatalf("requirements = %+v", got)
 	}
 	if err := p.Save(); err != nil {
@@ -144,7 +144,7 @@ func TestSyncChecksRequirements(t *testing.T) {
 	if _, err := w.d.Sync(context.Background(), p, nil, false); err != nil {
 		t.Fatal(err)
 	}
-	if got := p.Lock.Entries["jei"].Requirements; len(got["neoforge"]) != 1 || got["neoforge"][0] != "[21.1,)" {
+	if got := p.Lock.Entries["jei"].Requirements; len(got["neoforge"]) != 1 || got["neoforge"][0].Range != "[21.1,)" {
 		t.Fatalf("requirements = %+v", got)
 	}
 }

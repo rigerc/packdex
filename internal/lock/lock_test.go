@@ -52,7 +52,7 @@ func TestParseErrors(t *testing.T) {
 		name, doc string
 		code      model.Code
 	}{
-		{"newer", `{"lock_version":2,"new":true}`, model.CodeFormatTooNew},
+		{"newer", `{"lock_version":3,"new":true}`, model.CodeFormatTooNew},
 		{"not json", `{`, model.CodeLockInvalid},
 		{"duplicate key", head + `"a":{},"a":{}}}`, model.CodeLockInvalid},
 		{"two documents", head + `}}{}`, model.CodeLockInvalid},
@@ -70,7 +70,7 @@ func TestParseErrors(t *testing.T) {
 func mod(filename string, deps ...string) Entry {
 	return Entry{
 		Type: model.TypeMod, Name: "N", Version: "1", Side: model.SideBoth, Source: model.URL,
-		Request: &manifest.Request{}, Dependencies: deps, ModDexID: 0, ModIDs: nil, License: "",
+		Request: &manifest.Request{}, Dependencies: deps, ModDexID: 0, License: "",
 		Pairing: model.PairNone,
 		Files: map[model.Source]model.FileRef{model.URL: {
 			Source: model.URL, Filename: filename, Size: 1, URL: "https://e.com/a",
@@ -85,7 +85,7 @@ func pack(entries map[string]Entry) *Lock {
 
 func requiring(id, rng string) Entry {
 	e := mod("a.jar")
-	e.Requirements = map[string][]string{id: {rng}}
+	e.Requirements = map[string][]model.Requirement{id: {{Range: rng, Side: model.SideBoth}}}
 	return e
 }
 
@@ -95,7 +95,10 @@ func dependency(e Entry) Entry {
 }
 
 func modIDs(e Entry, side model.Side, ids ...string) Entry {
-	e.ModIDs, e.Side = ids, side
+	e.Mods, e.Side = map[string]string{}, side
+	for _, id := range ids {
+		e.Mods[id] = "1"
+	}
 	return e
 }
 
@@ -127,8 +130,9 @@ func TestValidate(t *testing.T) {
 		{"curseforge needs sha512", map[string]Entry{"c": curse}, nil, "sha512"},
 		{"record source", map[string]Entry{"a": wrongSource}, nil, "record says"},
 		{"requirements are fine", map[string]Entry{"a": requiring("neoforge", "[21.1.65,)")}, nil, ""},
-		{"unknown requirement", map[string]Entry{"a": requiring("sodium", "[1,)")}, nil, "mod id"},
-		{"empty requirement", map[string]Entry{"a": requiring("neoforge", "")}, nil, "non-empty range"},
+		{"unknown requirement", map[string]Entry{"a": requiring("so dium", "[1,)")}, nil, "mod id"},
+		{"requirement on a mod", map[string]Entry{"a": requiring("sodium", "")}, nil, ""},
+		{"bad range", map[string]Entry{"a": requiring("sodium", "\n")}, nil, "printable"},
 	}
 	for _, tt := range tests {
 		err := Validate(pack(tt.entries), tt.m)
@@ -169,7 +173,9 @@ func TestEncode(t *testing.T) {
 
 func TestRequirementsRoundTrip(t *testing.T) {
 	e := requiring("neoforge", "[21.1.65,)")
-	e.Requirements["minecraft"] = []string{"[1.21,1.22)", "[1.20,)"}
+	e.Requirements["minecraft"] = []model.Requirement{{Range: "[1.21,1.22)", Side: model.SideBoth}, {Range: "[1.20,)", Side: model.SideClient}}
+	e.Requirements["Mixed.Case"] = []model.Requirement{{Range: "", Side: model.SideBoth}}
+	e.Mods, e.NestedMods = map[string]string{"Own": "1", "vague": ""}, map[string]string{}
 	data, err := Encode(pack(map[string]Entry{"a": e}))
 	if err != nil {
 		t.Fatal(err)
@@ -182,12 +188,15 @@ func TestRequirementsRoundTrip(t *testing.T) {
 		t.Fatal(err)
 	}
 	got := l.Entries["a"].Requirements
+	if back := l.Entries["a"]; !reflect.DeepEqual(back.Mods, e.Mods) || back.NestedMods == nil || len(back.NestedMods) != 0 {
+		t.Fatalf("mods = %v, nested = %v", back.Mods, back.NestedMods)
+	}
 	if !reflect.DeepEqual(got, e.Requirements) {
 		t.Fatalf("round trip = %+v, want %+v", got, e.Requirements)
 	}
 	// Absent requirements stay absent.
 	plain, err := Encode(pack(map[string]Entry{"a": mod("a.jar")}))
-	if err != nil || strings.Contains(string(plain), "requirements") {
+	if err != nil || strings.Contains(string(plain), "requirements") || strings.Contains(string(plain), "mods") {
 		t.Fatalf("plain: %v %s", err, plain)
 	}
 }

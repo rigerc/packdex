@@ -164,7 +164,7 @@ func TestCheckRequirements(t *testing.T) {
 		{"no alias on 1.21.4", "1.21.4", "21.4.161", "minecraft", "[1.21.3]", true, false},
 		{"unreadable", "1.21.1", "21.1.200", "minecraft", "[1.21,1.21.x]", false, true},
 	} {
-		got := CheckRequirements(c.minecraft, c.version, map[string][]string{c.id: {c.rng}})
+		got := CheckRequirements(c.minecraft, c.version, map[string][]model.Requirement{c.id: {{Range: c.rng, Side: model.SideBoth}}, "other": {{Range: "[99,)"}}})
 		if c.unmet || c.unreadable {
 			if len(got) != 1 || got[0].ID != c.id || (len(got[0].Ranges) > 0) != c.unmet || (len(got[0].Unreadable) > 0) != c.unreadable {
 				t.Errorf("%s: %+v", c.name, got)
