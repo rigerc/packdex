@@ -28,12 +28,18 @@ const (
 
 // Launcher is the PandoraLauncher adapter.
 type Launcher struct {
-	rt launcher.Runtime
+	rt        launcher.Runtime
+	processes launcher.ProcessLister
 }
 
 // New returns a PandoraLauncher adapter that uses rt to run the launcher.
 func New(rt launcher.Runtime) *Launcher {
-	return &Launcher{rt: rt}
+	return newWith(rt, launcher.ListProcesses)
+}
+
+// newWith is New with its own process lister, for tests.
+func newWith(rt launcher.Runtime, processes launcher.ProcessLister) *Launcher {
+	return &Launcher{rt: rt, processes: processes}
 }
 
 // Name reports the launcher this adapter controls.
@@ -188,14 +194,54 @@ func (l *Launcher) Running(_ context.Context, i launcher.Instance) (launcher.Run
 		return launcher.RunningUnknown, err
 	}
 	_, err = os.Stat(filepath.Join(root, "original_mods"))
-	switch {
-	case err == nil:
-		return launcher.RunningYes, nil
-	case errors.Is(err, fs.ErrNotExist):
-		return launcher.RunningNo, nil
-	default:
+	marker := err == nil
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return launcher.RunningUnknown, nil
 	}
+	procs, perr := l.processes()
+	if perr == nil && alive(filepath.Base(root), []string{filepath.Join(root, ".minecraft"), i.Path}, procs) {
+		return launcher.RunningYes, nil
+	}
+	switch {
+	case !marker:
+		return launcher.RunningNo, nil
+	case perr != nil:
+		// Pandora moves mods/ to original_mods/ while the game runs, so
+		// without a way to look at processes the folder has to be believed.
+		return launcher.RunningYes, nil
+	case launcher.AnyProcess(procs, isPandora):
+		// The launcher is open and may be running the game itself.
+		return launcher.RunningYes, nil
+	default:
+		// The folder is left behind when the launcher is killed. Nothing is
+		// running, but the instance is not as Pandora left it either.
+		return launcher.RunningUnknown, nil
+	}
+}
+
+func isPandora(p launcher.Process) bool {
+	return strings.Contains(launcher.ProcessBase(p), "pandora_launcher")
+}
+
+// alive reports whether the game of an instance is running: Pandora started
+// with --run-instance for it, or a Java process in its game folder.
+func alive(name string, gameDirs []string, procs []launcher.Process) bool {
+	for _, p := range procs {
+		if !isPandora(p) {
+			continue
+		}
+		for n, arg := range p.Args {
+			if arg == "--run-instance="+name || arg == "--run-instance" && n+1 < len(p.Args) && p.Args[n+1] == name {
+				return true
+			}
+		}
+	}
+	for _, dir := range gameDirs {
+		if dir != "" && launcher.JavaUsing(dir, procs) {
+			return true
+		}
+	}
+	return false
 }
 
 // Start asks Pandora to run an instance, optionally joining a world or server.

@@ -508,7 +508,7 @@ func TestRunning(t *testing.T) {
 	dir := t.TempDir()
 	instDir := writeInstance(t, dir, "alpha", `{"minecraft_version":"1.21.1","loader":"neoforge"}`)
 	rt, _ := fakeRuntime(t, "modern", dir)
-	l := New(rt)
+	l := newWith(rt, func() ([]launcher.Process, error) { return nil, errors.ErrUnsupported })
 	inst := launcher.Instance{
 		Name: "alpha", Path: filepath.Join(instDir, ".minecraft"), Minecraft: "1.21.1", LoaderVersion: "21.1.269",
 	}
@@ -667,5 +667,62 @@ func TestHelpParsing(t *testing.T) {
 	}
 	if hasFlag(modernHelp, "--worldly") || hasFlag(upstreamHelp, "--world") {
 		t.Fatal("hasFlag false positive")
+	}
+}
+
+func TestRunningLooksAtProcesses(t *testing.T) {
+	dir := t.TempDir()
+	instDir := writeInstance(t, dir, "alpha", `{"minecraft_version":"1.21.1","loader":"neoforge"}`)
+	rt, _ := fakeRuntime(t, "modern", dir)
+	game := filepath.Join(instDir, ".minecraft")
+	inst := launcher.Instance{Name: "alpha", Path: game, Minecraft: "", LoaderVersion: ""}
+	marker := func() {
+		t.Helper()
+		if err := os.Mkdir(filepath.Join(instDir, "original_mods"), 0o750); err != nil {
+			t.Fatal(err)
+		}
+	}
+	running := func(procs ...launcher.Process) launcher.RunState {
+		t.Helper()
+		l := newWith(rt, func() ([]launcher.Process, error) { return procs, nil })
+		got, err := l.Running(context.Background(), inst)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return got
+	}
+	run := launcher.Process{Name: "pandora_launcher", Args: []string{"/usr/bin/pandora_launcher", "--run-instance", "alpha"}}
+	other := launcher.Process{Name: "pandora_launcher", Args: []string{"pandora_launcher", "--run-instance", "beta"}}
+	gui := launcher.Process{Name: "pandora_launcher", Args: []string{"pandora_launcher"}}
+	java := launcher.Process{Name: "java", Args: []string{"java", "--gameDir", game}}
+
+	// No marker: running only when the game is seen.
+	if got := running(); got != launcher.RunningNo {
+		t.Errorf("nothing = %v", got)
+	}
+	for name, p := range map[string]launcher.Process{
+		"started for it": run, "equals form": {Name: "pandora_launcher", Args: []string{"pandora_launcher", "--run-instance=alpha"}}, "java in the folder": java,
+	} {
+		if got := running(p); got != launcher.RunningYes {
+			t.Errorf("%s = %v", name, got)
+		}
+	}
+	if got := running(other, gui); got != launcher.RunningNo {
+		t.Errorf("another instance, no marker = %v", got)
+	}
+
+	marker()
+	if got := running(run); got != launcher.RunningYes {
+		t.Errorf("marker and the game = %v", got)
+	}
+	if got := running(gui); got != launcher.RunningYes {
+		t.Errorf("marker and an open launcher = %v", got)
+	}
+	// Left behind by a launcher that was killed: nothing is running.
+	if got := running(launcher.Process{Name: "bash", Args: []string{"bash", "--gameDir", game}}); got != launcher.RunningUnknown {
+		t.Errorf("stale marker = %v", got)
+	}
+	if got := running(); got != launcher.RunningUnknown {
+		t.Errorf("stale marker, no processes = %v", got)
 	}
 }

@@ -118,9 +118,9 @@ func instanceDir(t *testing.T, data, name, pack string, gameFolder string) strin
 	return dir
 }
 
-func newTestPrism(data string, procs processLister) *Prism {
+func newTestPrism(data string, procs launcher.ProcessLister) *Prism {
 	if procs == nil {
-		procs = func() ([]process, error) { return nil, nil }
+		procs = func() ([]launcher.Process, error) { return nil, nil }
 	}
 	return newPrism(launcher.Runtime{Options: launcher.Options{Dir: data}, Stdout: nil, Stderr: nil}, procs)
 }
@@ -379,11 +379,11 @@ func TestSetVersions(t *testing.T) {
 	running := instanceDir(t, data, "running", `{"components":[]}`, "minecraft")
 	game := filepath.Join(running, "minecraft")
 	base := newTestPrism(data, nil)
-	for name, procs := range map[string][]process{
-		"java":  {{name: "java", args: []string{"java", "--gameDir", game}}},
-		"prism": {{name: "prismlauncher", args: []string{"prismlauncher"}}},
+	for name, procs := range map[string][]launcher.Process{
+		"java":  {{Name: "java", Args: []string{"java", "--gameDir", game}}},
+		"prism": {{Name: "prismlauncher", Args: []string{"prismlauncher"}}},
 	} {
-		p := newTestPrism(data, func() ([]process, error) { return procs, nil })
+		p := newTestPrism(data, func() ([]launcher.Process, error) { return procs, nil })
 		err := p.SetVersions(context.Background(), launcher.Instance{Name: "running", Path: game},
 			launcher.Spec{Name: "running", Minecraft: "1.21.1", LoaderVersion: "21.1.200"})
 		if model.CodeOf(err) != model.CodeConflict {
@@ -399,7 +399,7 @@ func TestSetVersions(t *testing.T) {
 		t.Error("refused update changed the file")
 	}
 	// If processes cannot be listed, the update still happens.
-	p = newTestPrism(data, func() ([]process, error) { return nil, errors.New("no /proc") })
+	p = newTestPrism(data, func() ([]launcher.Process, error) { return nil, errors.New("no /proc") })
 	if err := p.SetVersions(context.Background(), launcher.Instance{Name: "running", Path: game},
 		launcher.Spec{Name: "running", Minecraft: "1.21.1", LoaderVersion: "21.1.200"}); err != nil {
 		t.Fatal(err)
@@ -461,21 +461,21 @@ func TestRunning(t *testing.T) {
 	}
 	inst := launcher.Instance{Name: "inst", Path: game}
 	tests := map[string]struct {
-		procs []process
+		procs []launcher.Process
 		err   error
 		want  launcher.RunState
 	}{
-		"java game dir": {procs: []process{{name: "java", args: []string{"java", "--gameDir", game}}}, want: launcher.RunningYes},
-		"java equals":   {procs: []process{{name: "javaw", args: []string{"javaw", "--gameDir=" + game}}}, want: launcher.RunningYes},
-		"java user dir": {procs: []process{{name: "java", args: []string{"java", "-Duser.dir=" + game}}}, want: launcher.RunningYes},
-		"java cwd":      {procs: []process{{name: "java", args: []string{"java"}, cwd: game}}, want: launcher.RunningYes},
-		"other process": {procs: []process{{name: "bash", args: []string{"bash", "--gameDir", game}}}, want: launcher.RunningUnknown},
+		"java game dir": {procs: []launcher.Process{{Name: "java", Args: []string{"java", "--gameDir", game}}}, want: launcher.RunningYes},
+		"java equals":   {procs: []launcher.Process{{Name: "javaw", Args: []string{"javaw", "--gameDir=" + game}}}, want: launcher.RunningYes},
+		"java user dir": {procs: []launcher.Process{{Name: "java", Args: []string{"java", "-Duser.dir=" + game}}}, want: launcher.RunningYes},
+		"java cwd":      {procs: []launcher.Process{{Name: "java", Args: []string{"java"}, Cwd: game}}, want: launcher.RunningYes},
+		"other process": {procs: []launcher.Process{{Name: "bash", Args: []string{"bash", "--gameDir", game}}}, want: launcher.RunningUnknown},
 		"no process":    {procs: nil, want: launcher.RunningUnknown},
 		"list error":    {err: errors.New("unsupported"), want: launcher.RunningUnknown},
 	}
 	for name, tt := range tests {
 		t.Run(name, func(t *testing.T) {
-			p := newTestPrism(data, func() ([]process, error) { return tt.procs, tt.err })
+			p := newTestPrism(data, func() ([]launcher.Process, error) { return tt.procs, tt.err })
 			got, err := p.Running(context.Background(), inst)
 			if err != nil || got != tt.want {
 				t.Fatalf("got %v, %v; want %v", got, err, tt.want)
@@ -539,52 +539,12 @@ func TestStart(t *testing.T) {
 	}
 }
 
-func TestProcessHelpers(t *testing.T) {
-	if processBase(process{name: "C:\\Program Files\\Java\\java.EXE"}) != "java.exe" {
-		t.Error("base from name")
-	}
-	if processBase(process{name: "x", args: []string{"/usr/bin/javaw", "--x"}}) != "javaw" {
-		t.Error("base from args")
-	}
-	for _, name := range []string{"java", "javaw", "java.exe", "JAVAW.EXE"} {
-		if !isJava(process{name: name, args: []string{name}}) {
-			t.Errorf("%s is not Java", name)
-		}
-	}
-	if isJava(process{name: "javac"}) || isJava(process{name: "notjava"}) {
-		t.Error("non-Java was Java")
-	}
-	if !isPrismProgram(process{name: "PrismLauncher.exe"}) || !isPrismProgram(process{args: []string{"/opt/prismlauncher/bin/prismlauncher"}}) {
+func TestIsPrismProgram(t *testing.T) {
+	if !isPrismProgram(launcher.Process{Name: "PrismLauncher.exe"}) || !isPrismProgram(launcher.Process{Args: []string{"/opt/prismlauncher/bin/prismlauncher"}}) {
 		t.Error("Prism program not found")
 	}
-	if isPrismProgram(process{name: "java"}) {
+	if isPrismProgram(launcher.Process{Name: "java"}) {
 		t.Error("Java was Prism")
-	}
-	procs := []process{{name: "a"}, {name: "java"}}
-	if !anyProcess(procs, isJava) || anyProcess(procs, isPrismProgram) {
-		t.Error("anyProcess wrong")
-	}
-	if samePath("", "x") || samePath("x", "") {
-		t.Error("empty path matched")
-	}
-	// The comparison must follow a link to the same folder.
-	folder := t.TempDir()
-	link := filepath.Join(t.TempDir(), "link")
-	if err := os.Symlink(folder, link); err != nil {
-		t.Log("no symlinks:", err)
-	} else if !samePath(folder, link) {
-		t.Error("symlinked folder did not match")
-	}
-	if javaUsing("", procs) || javaUsing(folder, []process{{name: "bash", cwd: folder}}) {
-		t.Error("javaUsing matched wrongly")
-	}
-	if !javaUsing(folder, []process{{name: "java", args: []string{"java", "--gameDir"}, cwd: folder}}) {
-		t.Error("javaUsing missed cwd")
-	}
-	if runtime.GOOS == "linux" {
-		if _, err := listProcesses(); err != nil {
-			t.Skip("cannot read /proc:", err)
-		}
 	}
 }
 
