@@ -1,0 +1,85 @@
+format = 1
+name = "Create Infinite Skyblock"
+version = "0.0.3"
+summary = "A Create Mod-focused modpack based around DrTrog's Skyblock Infinite map! Choose your seed and island type, and explore naturally generating structures across the void. Use Create Addons to choose your own adventure: Will you use Crafts & Additions to gene"
+minecraft = "1.20.1"
+
+[loader]
+name = "neoforge"
+version = "47.1.106"
+
+[mods]
+accelerated-decay = {}
+appleskin = {}
+architectury-api = {}
+badoptimizations = {}
+badpackets = {}
+balm = {}
+carry-on = {}
+cloth-config = {}
+clumps = {}
+comforts = {}
+controlling = {}
+copycats = {}
+corpse = {}
+crafting-tweaks = {}
+create = {}
+create-confectionery1-20-1_v1-1-0 = { source = "local", path = "jars/create-confectionery1.20.1_v1.1.0.jar" }
+create-curios-jetpack = {}
+create-deco = {}
+create-deco-additions = {}
+create-diesel-generators = {}
+create-encased = {}
+create-enchantment-industry = {}
+create-power-loader = {}
+create-steam-n-rails = {}
+createaddition = {}
+cull-leaves = {}
+curios = {}
+e4mc = {}
+embeddium = {}
+emi = { side = "client" }
+emi-create-schematics = {}
+emi-loot = {}
+emienchants = {}
+emiffect = {}
+emitrades = {}
+entityculling = {}
+experimental-settings-disabler = {}
+ferrite-core = {}
+freecam-forge-modrinth-1-2-1-1-20 = { source = "url", url = "https://cdn.modrinth.com/data/XeEZ3fK2/versions/j1bCo8QB/freecam-forge-modrinth-1.2.1%2B1.20.jar", sha512 = "b611b8daf1fcec6e25e5c4046549935059e30087f472ccdf8a2e8d39194b5981d419ff925ad44b5abf1544e1f239ddf8a6dec8610d3831ff91dd7d1a57407226", side = "client" }
+globalpacks = {}
+immediatelyfast = {}
+jade = {}
+jade-addons-forge = {}
+jei = { side = "client" }
+konkrete = {}
+kotlin-for-forge = {}
+l2backpack = {}
+l2library = {}
+lmd = {}
+memoryleakfix = {}
+midnightlib = {}
+modernfix = {}
+moonlight = {}
+more-vanilla-drawers = {}
+mouse-tweaks = {}
+oculus = {}
+okzoomer-forge-1-20-3-0-1 = { source = "local", path = "jars/okzoomer-forge-1.20-3.0.1.jar" }
+polymorph = {}
+radium = { side = "both" }
+rch-supplementaries-compat = { side = "both" }
+rightclickharvest = { side = "both" }
+rubidium-extra = {}
+saturn = {}
+searchables = {}
+shulkerboxtooltip = { side = "client" }
+storage-drawers-create-compat = {}
+storagedrawers = {}
+supplementaries = {}
+supplementaries-squared = {}
+trade-cycling = {}
+travelers-titles = {}
+xaeros-minimap = { side = "client" }
+xaeros-world-map = { side = "client" }
+yungs-api = {}

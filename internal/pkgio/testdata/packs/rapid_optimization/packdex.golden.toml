@@ -1,0 +1,41 @@
+format = 1
+name = "Rapid Optimization"
+version = "21.1Neo.2.5.2"
+summary = "A concise and ultimate optimization modpack!\nwith full cross-platform support across all versions."
+minecraft = "1.21.1"
+
+[loader]
+name = "neoforge"
+version = "21.1.268"
+
+[mods]
+acceleratedrendering-1-0-17-1-21-1-alpha = { source = "local", path = "jars/[加速渲染] acceleratedrendering-1.0.17-1.21.1-alpha.jar" }
+alltheleaks-1-1-16-1-21-1-neoforge = { source = "local", path = "jars/alltheleaks-1.1.16-1.21.1-neoforge.jar" }
+asynclogger = {}
+asyncparticles = {}
+badoptimizations = {}
+c2me-neoforge = {}
+cloth-config = {}
+entityculling = {}
+fism = {}
+fzzy-config = {}
+gnetum = {}
+immediatelyfast = {}
+iris = {}
+ixeris = {}
+jasione = {}
+kotlin-for-forge = {}
+krypton-fnp = {}
+lithium = {}
+modernfix = {}
+moreculling = {}
+obe = {}
+particle-core = {}
+ruok-neoforge_1-21-1_pre-release_5-1-7-4 = { source = "local", path = "jars/[钌] ruok-neoforge_1.21.1_Pre-Release_5-1.7.4.jar" }
+scalablelux = {}
+sodium = {}
+sodium-extra = {}
+zfastnoise = {}
+
+[resourcepacks]
+translations-for-sodium = {}
