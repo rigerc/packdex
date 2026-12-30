@@ -319,6 +319,54 @@ func DeleteEntry(src []byte, t model.Type, key string) ([]byte, error) {
 	return out, nil
 }
 
+// SetVersions changes the Minecraft and loader version, leaving every other
+// byte unchanged. The new Minecraft version is taken out of accept_minecraft,
+// where it cannot stay.
+func SetVersions(src []byte, minecraft, loaderVersion string) ([]byte, error) {
+	m, d, err := open(src)
+	if err != nil {
+		return nil, err
+	}
+	want := *m
+	want.Minecraft, want.Loader.Version = minecraft, loaderVersion
+	want.AcceptMinecraft = slices.DeleteFunc(slices.Clone(m.AcceptMinecraft), func(v string) bool { return v == minecraft })
+	sample := want
+	sample.Mods, sample.ResourcePacks, sample.Shaders = nil, nil, nil
+	if _, err := Render(&sample); err != nil {
+		return nil, err
+	}
+	var splices []splice
+	for _, it := range d.items {
+		value := ""
+		switch strings.Join(it.path, ".") {
+		case "minecraft":
+			value = quote(minecraft)
+		case "loader.version":
+			value = quote(loaderVersion)
+		case "accept_minecraft":
+			if len(want.AcceptMinecraft) == len(m.AcceptMinecraft) {
+				continue
+			}
+			if len(want.AcceptMinecraft) == 0 {
+				splices = append(splices, d.remove(it))
+				continue
+			}
+			value = quoteList(want.AcceptMinecraft)
+		default:
+			continue
+		}
+		splices = append(splices, splice{start: valueStart(d.src, it.keyEnd), end: it.end, text: value})
+	}
+	out := apply(src, splices)
+	if !unchanged(out, &want) {
+		return nil, &model.Error{
+			Code: model.CodeManifestInvalid, Message: "cannot change the versions in " + Filename + " precisely",
+			Hint: fmt.Sprintf("Set minecraft = %s and the loader's version = %s by hand, then run packdex install", quote(minecraft), quote(loaderVersion)), Entries: nil, Err: nil,
+		}
+	}
+	return out, nil
+}
+
 func (m *Manifest) setTable(t model.Type, entries map[string]Entry) {
 	switch t {
 	case model.TypeResourcePack:

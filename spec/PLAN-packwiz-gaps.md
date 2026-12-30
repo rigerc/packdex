@@ -1,6 +1,6 @@
 # Closing the gaps with packwiz: plan
 
-Exact formats: [SPEC.md](SPEC.md). Status: fixes 1 and 2 are built; the rest is proposed. Based on running both tools on
+Exact formats: [SPEC.md](SPEC.md). Status: fixes 1 to 3 are built; the rest is proposed. Based on running both tools on
 one NeoForge 1.21.1 pack on 2026-12-30 (packwiz fork `ccaa6e0`) and reading both codebases.
 
 **Base: PR #25** (`feat/check-mod-dependencies`, `e5cb6f4`), the last of the stack #22, #23, #25. Code and
@@ -18,7 +18,7 @@ What the stack already gives this plan:
 |---|---|---|---|
 | 1 | Import packwiz packs without a CurseForge key (done) | M | |
 | 2 | Accept files for other Minecraft versions (done) | M | #25, decision A |
-| 3 | Change the Minecraft version with a command | M | #25; better after 2 |
+| 3 | Change the Minecraft version with a command (done) | M | #25; better after 2 |
 | 4 | Recognise jars given to `add` | S | |
 | 5 | Prove pairing and exports in practice | S | CurseForge key, launchers |
 
@@ -59,34 +59,18 @@ What differs from the first draft of this plan:
 
 ## 3. Change the Minecraft version with a command
 
-**Now.** The user edits two fields and runs `install`. Every entry without a file is listed at once and
-nothing is written, which is right, but there is no way forward other than editing by hand.
+**Done**, as `update --minecraft` and `update --loader-version`. The rules are in SPEC 5.1. Before, the user edited two
+fields and ran `install`, and had to remove by hand every entry without a file. `migrate` stays reserved for file
+formats (SPEC 9).
 
-**Change.** Extend `update`:
+- An entry that another one needs is not dropped quietly: the one that needs it is named as in the way. If only a
+  jar asks for a dropped mod, that is a `mod_missing` warning, as after `rm`.
+- Pins are never released by it.
 
-```sh
-packdex update --minecraft 1.21.8 --check          # report only
-packdex update --minecraft 1.21.8                  # all or nothing
-packdex update --minecraft 1.21.8 --drop-missing   # remove what has no file
-packdex update --loader-version latest             # NeoForge only
-```
+What was added to the first draft of this plan:
 
-- `migrate` stays reserved for file formats (SPEC 9).
-- `Sync` already reports `mod_missing` and `mod_version` problems that the change would cause. `--check` shows
-  them too; as everywhere else they are warnings and do not block.
-- NeoForge comes from the lookup `init` uses, unless `--loader-version` is given.
-- `--check` groups entries: ready, no file, pinned. It exits 7 when the change would work and 4 when
-  something blocks it.
-- `--drop-missing` removes those entries from the manifest and lists them. It refuses to remove one
-  that a remaining entry requires according to the platforms (`dependencies`). If only a jar asks for it, that is
-  a `mod_missing` warning, as after `rm`. It never applies to network errors, only to `no_version`.
-- Pinned entries block with a hint to run `pin --remove`; they are never unpinned silently.
-- Both files are written together with the existing `Save`. Editing the two version fields needs a new
-  function in `internal/manifest/edit.go` that keeps comments and order.
-
-**Done when** tests cover: success, a blocked change that leaves both files byte-identical,
-`--drop-missing` with a platform dependent, a jar-only dependent and none, pins, a network
-failure, and a loader-only change.
+- **All blockers appear in one run**, also those that only show once the first ones are out of the way.
+- **Every jar that refuses the new version is named.** Resolution used to stop at the first one.
 
 ## 4. Recognise jars given to `add`
 
