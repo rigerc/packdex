@@ -3,6 +3,7 @@ module github.com/rigerc/packdex
 go 1.27.5
 
 require (
+	charm.land/bubbletea/v2 v2.2.0
 	charm.land/huh/v2 v2.0.3
 	github.com/charmbracelet/x/ansi v0.12.4
 	github.com/dlclark/regexp2 v1.12.0
@@ -22,7 +23,6 @@ require (
 
 require (
 	charm.land/bubbles/v2 v2.2.2 // indirect
-	charm.land/bubbletea/v2 v2.2.0 // indirect
 	charm.land/lipgloss/v2 v2.1.1 // indirect
 	github.com/atotto/clipboard v0.1.4 // indirect
 	github.com/catppuccin/go v0.3.0 // indirect

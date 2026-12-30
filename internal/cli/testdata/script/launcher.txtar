@@ -111,6 +111,19 @@ stderr 'Name of the new instance'
 stdout 'Created prism instance made'
 grep 'instance = .made.' .packdex/local.toml
 
+# A launcher that is given is not asked for again.
+stdin $WORK/pick2
+exec packdex launcher link prism
+! stderr 'Launcher:'
+stdout 'Linked prism instance existing'
+stdin $WORK/name
+exec packdex launcher create prism
+! stderr 'Launcher:'
+stdout 'Created prism instance named'
+stdin $WORK/empty
+! exec packdex launcher create nolauncher
+! stderr 'Name of the new instance'
+
 # With prompts held back, the missing arguments are a usage error again.
 env PACKDEX_TEST_TTY=
 stdin $WORK/empty
@@ -160,6 +173,10 @@ keep
 -- picks --
 1
 2
+-- pick2 --
+2
+-- name --
+named
 -- picks2 --
 1
 made

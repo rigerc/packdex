@@ -27,6 +27,14 @@ grep 'name = "asked4"' asked4/packdex.toml
 grep 'version = "0.1.0"' asked4/packdex.toml
 grep 'minecraft = "1.21.1"' asked4/packdex.toml
 
+# Flags that were given are kept and not asked for.
+stdin empty
+exec packdex init asked5 --name Given --pack-version 9.9.9 --minecraft 1.21.1 --loader-version 21.1.200
+! stderr 'Pack name'
+! stderr 'Minecraft version'
+grep 'name = "Given"' asked5/packdex.toml
+grep 'version = "9.9.9"' asked5/packdex.toml
+
 # A credential is still read when it is piped in, which is what CI gets.
 mkdir $WORK/keyring
 env PACKDEX_TEST_KEYRING=$WORK/keyring

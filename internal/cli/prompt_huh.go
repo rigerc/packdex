@@ -42,14 +42,21 @@ func (h huhPrompt) run(ctx context.Context, fields ...huh.Field) error {
 	form := huh.NewForm(huh.NewGroup(fields...)).
 		WithInput(h.r.env.Stdin).
 		WithOutput(h.r.env.Stderr)
-	err := form.RunWithContext(ctx)
+	return formResult(ctx, form.RunWithContext(ctx), form.State)
+}
+
+// formResult says how a form ended. Only a completed form has answers: a signal
+// such as SIGTERM ends it without an error, with the defaults still in place.
+func formResult(ctx context.Context, err error, state huh.FormState) error {
 	switch {
-	case err == nil:
-		return nil
-	case errors.Is(err, huh.ErrUserAborted):
+	case ctx.Err() != nil, errors.Is(err, huh.ErrUserAborted):
+		return cancelled()
+	case err != nil:
+		return cannotRead(err)
+	case state != huh.StateCompleted:
 		return cancelled()
 	default:
-		return cannotRead(err)
+		return nil
 	}
 }
 
@@ -73,8 +80,7 @@ func (h huhPrompt) Select(ctx context.Context, label string, choices []string) (
 	field := huh.NewSelect[string]().
 		Title(label).
 		Options(options(choices)...).
-		Value(&picked).
-		Filtering(true)
+		Value(&picked)
 	if err := h.run(ctx, field); err != nil {
 		return 0, err
 	}
@@ -83,12 +89,7 @@ func (h huhPrompt) Select(ctx context.Context, label string, choices []string) (
 
 func (h huhPrompt) SelectMany(ctx context.Context, label string, choices []string) ([]int, error) {
 	var picked []string
-	field := huh.NewMultiSelect[string]().
-		Title(label).
-		Options(options(choices)...).
-		Value(&picked).
-		Filtering(true)
-	if err := h.run(ctx, field); err != nil {
+	if err := h.run(ctx, multiSelect(label, choices).Value(&picked)); err != nil {
 		return nil, err
 	}
 	out := make([]int, 0, len(picked))
@@ -100,6 +101,15 @@ func (h huhPrompt) SelectMany(ctx context.Context, label string, choices []strin
 		out = append(out, i)
 	}
 	return out, nil
+}
+
+// multiSelect lists the choices. Starting it with an open filter would leave
+// nothing to toggle with: the space goes into the filter. The slash opens it.
+// huh takes the title out of the height of the list, so it is added here; else
+// the last choice is hidden.
+func multiSelect(label string, choices []string) *huh.MultiSelect[string] {
+	const title = 1
+	return huh.NewMultiSelect[string]().Title(label).Options(options(choices)...).Height(len(choices) + title)
 }
 
 func (h huhPrompt) Secret(ctx context.Context, label string) (string, error) {
@@ -129,7 +139,7 @@ func (h huhPrompt) Confirm(ctx context.Context, label string) (bool, error) {
 // gave. The Minecraft version is a pick of the releases Mojang publishes when
 // they were found, and the NeoForge version is a pick of the releases the maven
 // has for the line.
-func (h huhPrompt) Init(ctx context.Context, d *app.Deps, q *app.InitRequest, versions []string) error {
+func (h huhPrompt) Init(ctx context.Context, d *app.Deps, q *app.InitRequest) error {
 	var fields []huh.Field
 	name := ""
 	if q.Name == "" {
@@ -141,12 +151,13 @@ func (h huhPrompt) Init(ctx context.Context, d *app.Deps, q *app.InitRequest, ve
 		fields = append(fields, huh.NewInput().Title("Pack version").Placeholder(app.DefaultPackVersion).Value(&version))
 	}
 	minecraft := q.Minecraft
-	switch {
-	case minecraft != "":
-	case len(versions) > 0:
-		fields = append(fields, h.minecraftSelect(versions).Value(&minecraft))
-	default:
-		fields = append(fields, h.minecraftField().Value(&minecraft))
+	if minecraft == "" {
+		// Without the list the version is asked as text.
+		if versions, err := d.MinecraftVersions(ctx); err == nil && len(versions) > 0 {
+			fields = append(fields, h.minecraftSelect(versions).Value(&minecraft))
+		} else {
+			fields = append(fields, h.minecraftField().Value(&minecraft))
+		}
 	}
 	if len(fields) > 0 {
 		if err := h.run(ctx, fields...); err != nil {
@@ -194,7 +205,7 @@ func (huhPrompt) minecraftSelect(versions []string) *huh.Select[string] {
 	for i, v := range versions {
 		options[i] = huh.NewOption(v, v).Selected(i == 0)
 	}
-	return huh.NewSelect[string]().Title("Minecraft version").Options(options...).Filtering(true)
+	return huh.NewSelect[string]().Title("Minecraft version").Options(options...)
 }
 
 // minecraftField is the Minecraft question of the init form. It accepts what a

@@ -34,11 +34,9 @@ type prompter interface {
 	// Confirm asks a yes or no question, which no is the default.
 	Confirm(ctx context.Context, label string) (bool, error)
 	// Init asks for a new pack in one screen when the prompter can, or one by
-	// one. Only the values that no flag gave are asked. The versions are the
-	// Minecraft releases Mojang publishes, newest first; empty means no list
-	// was found and the version is asked as text. The prompter may also offer
-	// the NeoForge releases of the chosen line.
-	Init(ctx context.Context, d *app.Deps, q *app.InitRequest, versions []string) error
+	// one. Only the values that no flag gave are asked. The prompter may offer
+	// the Minecraft and NeoForge releases to pick from.
+	Init(ctx context.Context, d *app.Deps, q *app.InitRequest) error
 }
 
 // plainPrompt is the prompter without huh: plain lines on stderr, one line of
@@ -79,28 +77,26 @@ func (r *runner) choose(ctx context.Context) func(string, []string) (string, err
 	}
 }
 
-// askInit prompts for what no flag gave, one question at a time. Scripts and
-// tests get this: a list of choices needs a terminal.
-func (p plainPrompt) Init(ctx context.Context, _ *app.Deps, q *app.InitRequest, _ []string) error {
-	name, err := p.Input(ctx, "Pack name", filepath.Base(q.Dir))
-	if err != nil {
-		return err
+// Init prompts for what no flag gave, one question at a time. An empty answer
+// keeps the default. It needs no list of versions, so it fetches none.
+func (p plainPrompt) Init(ctx context.Context, _ *app.Deps, q *app.InitRequest) error {
+	for _, ask := range []struct {
+		label, fallback string
+		value           *string
+	}{
+		{"Pack name", filepath.Base(q.Dir), &q.Name},
+		{"Pack version", app.DefaultPackVersion, &q.Version},
+		{"Minecraft version", "", &q.Minecraft},
+	} {
+		if *ask.value != "" {
+			continue
+		}
+		answer, err := p.Input(ctx, ask.label, ask.fallback)
+		if err != nil {
+			return err
+		}
+		*ask.value = answer
 	}
-	if name != "" {
-		q.Name = name
-	}
-	version, err := p.Input(ctx, "Pack version", app.DefaultPackVersion)
-	if err != nil {
-		return err
-	}
-	if version != "" {
-		q.Version = version
-	}
-	minecraft, err := p.Input(ctx, "Minecraft version", "")
-	if err != nil {
-		return err
-	}
-	q.Minecraft = minecraft
 	return nil
 }
 
@@ -171,6 +167,11 @@ func (p plainPrompt) Secret(ctx context.Context, label string) (string, error) {
 	if !ok {
 		return "", &model.Error{Code: model.CodeUsage, Message: "cannot read the value", Hint: "Pipe it in instead", Entries: nil, Err: nil}
 	}
+	fd := int(f.Fd()) // #nosec G115 -- file descriptors are small
+	before, err := term.GetState(fd)
+	if err != nil {
+		return "", cannotRead(err)
+	}
 	if _, err := fmt.Fprintf(p.r.env.Stderr, "%s: ", label); err != nil {
 		return "", cannotRead(err)
 	}
@@ -180,12 +181,16 @@ func (p plainPrompt) Secret(ctx context.Context, label string) (string, error) {
 	}
 	done := make(chan answer, 1)
 	go func() {
-		typed, err := term.ReadPassword(int(f.Fd())) // #nosec G115 -- file descriptors are small
+		typed, err := term.ReadPassword(fd)
 		done <- answer{typed, err}
 	}()
 	var a answer
 	select {
 	case <-ctx.Done():
+		// The read goes on until the process ends, so it does not turn the
+		// echo of the terminal back on.
+		_ = term.Restore(fd, before)
+		_, _ = fmt.Fprintln(p.r.env.Stderr)
 		return "", cancelled()
 	case a = <-done:
 	}
