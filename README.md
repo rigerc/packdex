@@ -28,6 +28,7 @@ Put `dist/packdex` on your `PATH`. Then start a pack:
 packdex init my-pack --minecraft 1.21.1   # the newest NeoForge is picked
 cd my-pack
 packdex add jade               # by slug, ID or URL
+packdex add --missing          # find mods that jars in the pack need and it lacks
 packdex install                # into run/client
 packdex export modrinth        # into dist/
 ```

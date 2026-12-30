@@ -17,12 +17,21 @@ import (
 func (r *runner) addCommand() *cobra.Command {
 	var o app.AddOptions
 	var typ, source, channel, side string
+	var missing bool
 	cmd := &cobra.Command{
 		Use:   "add <ref...>",
 		Short: "Add mods, resource packs or shaders",
 		Long: "Add projects by slug, ID, mr: or cf: reference, Modrinth, CurseForge or GitHub URL,\n" +
-			"direct https file URL, or the path of a local jar.",
-		Args: cobra.MinimumNArgs(1),
+			"direct https file URL, or the path of a local jar.\n\n" +
+			"With --missing, name nothing: packdex looks for the projects that provide the mods\n" +
+			"that jars in the pack need and it lacks. A project is added only after its file was\n" +
+			"read and does bring the mod.",
+		Args: func(cmd *cobra.Command, args []string) error {
+			if missing {
+				return cobra.NoArgs(cmd, args)
+			}
+			return cobra.MinimumNArgs(1)(cmd, args)
+		},
 	}
 	cmd.RunE = func(cmd *cobra.Command, args []string) error {
 		return r.do(cmd, func(ctx context.Context, d *app.Deps) (Output, error) {
@@ -32,6 +41,10 @@ func (r *runner) addCommand() *cobra.Command {
 			opts.Channel, opts.Side = model.Channel(channel), model.Side(side)
 			if r.env.Interactive && !r.json && !r.yes {
 				opts.Choose = r.chooser()
+			}
+			if missing {
+				res, warnings, err := d.AddMissing(ctx, r.env.Dir, opts)
+				return result(res, warnings, err, addText)
 			}
 			res, warnings, err := d.Add(ctx, r.env.Dir, opts)
 			return result(res, warnings, err, addText)
@@ -48,6 +61,7 @@ func (r *runner) addCommand() *cobra.Command {
 	f.StringVar(&o.Tag, "tag", "", "GitHub: release tag")
 	f.BoolVar(&o.Force, "force", false, "accept declared incompatibilities and unmet loader or Minecraft requirements")
 	f.BoolVar(&o.DryRun, "dry-run", false, "show what would change and write nothing")
+	f.BoolVar(&missing, "missing", false, "add the projects that provide mods that jars in the pack need")
 	return cmd
 }
 
@@ -92,6 +106,22 @@ func addText(p *printer, res app.AddResult) {
 			}
 		}
 		p.line("optional for %s: %s", s.For, strings.Join(names, ", "))
+	}
+	for _, m := range res.Missing {
+		needed := make([]string, len(m.NeededBy))
+		for i, k := range m.NeededBy {
+			needed[i] = clean(k)
+		}
+		switch len(m.Candidates) {
+		case 0:
+			p.line("missing mod %s, needed by %s: no project was found that provides it", clean(m.Mod), strings.Join(needed, ", "))
+		default:
+			var names []string
+			for _, c := range m.Candidates {
+				names = append(names, clean(c.Ref)+" ("+clean(c.Name)+")")
+			}
+			p.line("missing mod %s, needed by %s: add one of %s", clean(m.Mod), strings.Join(needed, ", "), strings.Join(names, ", "))
+		}
 	}
 	if res.DryRun {
 		p.line("Dry run: nothing was written")

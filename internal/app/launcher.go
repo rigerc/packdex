@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"slices"
+	"strings"
 
 	"github.com/rigerc/packdex/internal/install"
 	"github.com/rigerc/packdex/internal/launcher"
@@ -12,6 +13,7 @@ import (
 	"github.com/rigerc/packdex/internal/launcher/pandora"
 	"github.com/rigerc/packdex/internal/launcher/prism"
 	"github.com/rigerc/packdex/internal/model"
+	"github.com/rigerc/packdex/internal/resolve"
 )
 
 // Warning codes of launcher commands.
@@ -85,6 +87,9 @@ type PlayRequest struct {
 	World   string
 	Server  string
 	Frozen  bool
+	// IgnoreMissingMods starts the game although a jar needs a mod that the
+	// pack lacks; the game will most likely stop at its own error screen.
+	IgnoreMissingMods bool
 	// Streams are given to the launcher program. With --json, Stdout should be
 	// stderr so stdout carries only the result.
 	Streams  LauncherStreams
@@ -390,12 +395,53 @@ func (d *Deps) Play(ctx context.Context, q PlayRequest) (PlayResult, []model.War
 		res.Actions = []InstallAction{}
 	}
 
-	// 5. Start.
+	// 5. Stop when a jar needs a mod that the pack lacks: the game would only
+	// show its "missing or unsupported mods" screen.
+	missing, err := playMissingMods(packDir)
+	if err != nil {
+		return res, warnings, err
+	}
+	if len(missing) > 0 {
+		if !q.IgnoreMissingMods {
+			return res, warnings, missingModsError(missing)
+		}
+		warnings = append(warnings, modWarnings(missing)...)
+	}
+
+	// 6. Start.
 	if err := adapter.Start(ctx, inst, launcher.Join{World: q.World, Server: q.Server}); err != nil {
 		return res, warnings, err
 	}
 	res.Started = true
 	return res, warnings, nil
+}
+
+// playMissingMods lists what the client would stop at, from the lock as the
+// install left it.
+func playMissingMods(packDir string) ([]resolve.ModProblem, error) {
+	p, err := OpenPack(packDir)
+	if err != nil {
+		return nil, err
+	}
+	return slices.DeleteFunc(resolve.CheckMods(p.Lock, p.Manifest, shipsJars(packDir)), func(x resolve.ModProblem) bool {
+		return x.Side != model.SideBoth && x.Side != model.SideClient
+	}), nil
+}
+
+func missingModsError(problems []resolve.ModProblem) error {
+	keys := make([]string, 0, len(problems))
+	lines := make([]string, 0, len(problems))
+	for _, p := range problems {
+		keys = append(keys, p.Key)
+		lines = append(lines, p.String())
+	}
+	slices.Sort(keys)
+	return &model.Error{
+		Code:    model.CodeConflict,
+		Message: "the game would not start: " + strings.Join(lines, "; "),
+		Hint:    "Run packdex add --missing to look for the mods, or --ignore-missing-mods to start anyway",
+		Entries: slices.Compact(keys), Err: nil,
+	}
 }
 
 func describeVersion(v string) string {

@@ -14,6 +14,7 @@ import (
 	"github.com/rigerc/packdex/internal/launcher"
 	"github.com/rigerc/packdex/internal/lock"
 	"github.com/rigerc/packdex/internal/model"
+	"github.com/rigerc/packdex/internal/resolve"
 	"github.com/rigerc/packdex/internal/userconfig"
 )
 
@@ -341,6 +342,43 @@ func TestPlayVersionMismatch(t *testing.T) {
 		}
 		if p.Lock.Minecraft != "1.21.1" || p.Lock.Loader.Version != "21.1.200" {
 			t.Fatalf("lock not updated: %+v", p.Lock)
+		}
+	})
+}
+
+func TestPlayMissingMods(t *testing.T) {
+	setup := func(t *testing.T, side model.Side) launcherSetup {
+		t.Helper()
+		s := newLauncherSetup(t, linked())
+		jarPath := filepath.Join(t.TempDir(), "addon.jar")
+		if err := os.WriteFile(jarPath, needyJar(t, "addon", "gone", "[2,)"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if _, _, err := s.d.Add(context.Background(), s.pack, AddOptions{Refs: []string{jarPath}, Side: side}); err != nil {
+			t.Fatal(err)
+		}
+		return s
+	}
+	t.Run("refused before the game starts", func(t *testing.T) {
+		s := setup(t, "")
+		res, _, err := s.d.Play(context.Background(), PlayRequest{WorkDir: s.pack})
+		wantCode(t, err, model.CodeConflict)
+		wantHint(t, err, "--ignore-missing-mods")
+		if !strings.Contains(err.Error(), `"gone"`) || res.Started || slices.Contains(s.fake.calls, "start") {
+			t.Fatalf("res=%+v calls=%v err=%v", res, s.fake.calls, err)
+		}
+	})
+	t.Run("ignored with a warning", func(t *testing.T) {
+		s := setup(t, "")
+		res, warnings, err := s.d.Play(context.Background(), PlayRequest{WorkDir: s.pack, IgnoreMissingMods: true})
+		if err != nil || !res.Started || len(warnings) != 1 || warnings[0].Code != resolve.WarnModMissing {
+			t.Fatalf("res=%+v warnings=%+v err=%v", res, warnings, err)
+		}
+	})
+	t.Run("a problem of the server side does not matter", func(t *testing.T) {
+		s := setup(t, model.SideServer)
+		if res, _, err := s.d.Play(context.Background(), PlayRequest{WorkDir: s.pack}); err != nil || !res.Started {
+			t.Fatalf("res=%+v err=%v", res, err)
 		}
 	})
 }

@@ -131,6 +131,8 @@ func TestJSONFailures(t *testing.T) {
 		{[]string{"pin", "nope", "--json"}, 4, model.CodeNotFound},
 		{[]string{"pair", "nope", "--json"}, 4, model.CodeNotFound},
 		{[]string{"add", "nope", "--json"}, 4, model.CodeNotFound},
+		{[]string{"add", "--missing", "jei", "--json"}, 2, model.CodeUsage},
+		{[]string{"add", "--missing", "--pin", "1", "--json"}, 2, model.CodeUsage},
 		{[]string{"export", "nowhere", "--json"}, 2, model.CodeUsage},
 		{[]string{"capture", "--json"}, 3, model.CodeStateInvalid},
 		{[]string{"init", "--json"}, 2, model.CodeUsage},
