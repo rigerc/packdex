@@ -7,6 +7,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/rigerc/packdex/internal/app"
+	"github.com/rigerc/packdex/internal/launcher"
 	"github.com/rigerc/packdex/internal/model"
 	"github.com/rigerc/packdex/internal/pkgio"
 )
@@ -90,33 +91,30 @@ func (r *runner) pickKeys(ctx context.Context, d *app.Deps) ([]string, error) {
 }
 
 // askLauncherInstance fills the launcher and instance of link and create from
-// the arguments, or asks for what is missing. For create the instance may be a
+// the arguments, and asks only for what is missing. For create the instance is a
 // new name to type; for link it is one of the instances the launcher has.
-func (r *runner) askLauncherInstance(ctx context.Context, d *app.Deps, ask bool, args []string, create bool) (string, string, error) {
-	if !ask {
+func (r *runner) askLauncherInstance(ctx context.Context, d *app.Deps, args []string, create bool) (string, string, error) {
+	if len(args) >= 2 {
 		return args[0], args[1], nil
 	}
-	launcher, err := r.pickLauncher(ctx)
-	if err != nil {
+	var name string
+	var err error
+	if len(args) == 1 {
+		// A wrong name fails before the next question.
+		if _, err = launcher.ParseName(args[0]); err != nil {
+			return "", "", err
+		}
+		name = args[0]
+	} else if name, err = r.pickLauncher(ctx); err != nil {
 		return "", "", err
 	}
-	instance := ""
-	switch {
-	case len(args) == 2:
-		instance = args[1]
-	case create:
+	var instance string
+	if create {
 		instance, err = r.pickNewInstance(ctx)
-	case len(args) == 1:
-		// The launcher is given: only the instance is asked.
-		instance, err = r.pickInstance(ctx, d, args[0])
-		launcher = args[0]
-	default:
-		instance, err = r.pickInstance(ctx, d, launcher)
+	} else {
+		instance, err = r.pickInstance(ctx, d, name)
 	}
-	if err != nil {
-		return "", "", err
-	}
-	return launcher, instance, nil
+	return name, instance, err
 }
 
 // pickLauncher asks which launcher to use.
@@ -171,8 +169,9 @@ func (r *runner) pickNewInstance(ctx context.Context) (string, error) {
 }
 
 // searchPick asks what to look for and which of the hits to add. It gives the
-// refs add takes: mr: or cf: plus the ID of the project.
-func (r *runner) searchPick(ctx context.Context, d *app.Deps, typ model.Type) ([]string, error) {
+// refs add takes: mr: or cf: plus the ID of the project. With a source it offers
+// only the projects that are there.
+func (r *runner) searchPick(ctx context.Context, d *app.Deps, typ model.Type, source model.Source) ([]string, error) {
 	p := r.prompts()
 	query, err := p.Input(ctx, "What are you looking for?", "")
 	if err != nil {
@@ -185,12 +184,15 @@ func (r *runner) searchPick(ctx context.Context, d *app.Deps, typ model.Type) ([
 	if err != nil {
 		return nil, err
 	}
-	if len(res.Hits) == 0 {
-		return nil, &model.Error{Code: model.CodeNotFound, Message: "no projects found for " + query, Hint: "Try another search with packdex search", Entries: nil, Err: nil}
+	var choices, found []string
+	for _, h := range res.Hits {
+		if ref := hitRef(h, source); ref != "" {
+			choices = append(choices, clean(h.Slug)+" ("+clean(h.Name)+")")
+			found = append(found, ref)
+		}
 	}
-	choices := make([]string, len(res.Hits))
-	for i, h := range res.Hits {
-		choices[i] = clean(h.Slug) + " (" + clean(h.Name) + ")"
+	if len(found) == 0 {
+		return nil, &model.Error{Code: model.CodeNotFound, Message: "no projects found for " + query, Hint: "Try another search with packdex search", Entries: nil, Err: nil}
 	}
 	picked, err := p.SelectMany(ctx, "Projects to add:", choices)
 	if err != nil {
@@ -201,20 +203,23 @@ func (r *runner) searchPick(ctx context.Context, d *app.Deps, typ model.Type) ([
 	}
 	refs := make([]string, len(picked))
 	for i, j := range picked {
-		refs[i] = hitRef(res.Hits[j])
+		refs[i] = found[j]
 	}
 	return refs, nil
 }
 
 // hitRef gives the reference add takes for a hit: the Modrinth ID when it has
-// one, else the CurseForge ID, else the slug.
-func hitRef(h app.SearchHit) string {
+// one, else the CurseForge ID, else the slug. With --source it is the ID there,
+// or "" when the project is not there.
+func hitRef(h app.SearchHit, source model.Source) string {
 	switch {
-	case h.ModrinthID != "":
+	case h.ModrinthID != "" && source != model.CurseForge:
 		return "mr:" + h.ModrinthID
-	case h.CurseForgeID != "":
+	case h.CurseForgeID != "" && source != model.Modrinth:
 		return "cf:" + h.CurseForgeID
-	default:
+	case source == "":
 		return h.Slug
+	default:
+		return ""
 	}
 }

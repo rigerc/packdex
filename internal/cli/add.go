@@ -38,7 +38,7 @@ func (r *runner) addCommand() *cobra.Command {
 	cmd.RunE = func(cmd *cobra.Command, args []string) error {
 		return r.do(cmd, func(ctx context.Context, d *app.Deps) (Output, error) {
 			if len(args) == 0 && !missing && r.mayAsk() {
-				picked, err := r.searchPick(ctx, d, model.Type(typ))
+				picked, err := r.searchPick(ctx, d, model.Type(typ), model.Source(source))
 				if err != nil {
 					return Output{Data: nil, Text: nil, Warnings: nil}, err
 				}

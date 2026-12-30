@@ -29,13 +29,7 @@ func (r *runner) initCommand() *cobra.Command {
 				}
 			}
 			if r.mayAsk() {
-				// The Minecraft versions Mojang publishes are what the pick
-				// offers; without them the version is asked as text.
-				var versions []string
-				if q.Minecraft == "" {
-					versions, _ = d.MinecraftVersions(ctx)
-				}
-				if err := r.prompts().Init(ctx, d, &q, versions); err != nil {
+				if err := r.prompts().Init(ctx, d, &q); err != nil {
 					return Output{Data: nil, Text: nil, Warnings: nil}, err
 				}
 			}
