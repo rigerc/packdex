@@ -1,12 +1,12 @@
 # Configuration
 
 modbox needs no configuration. Settings are per user, in `config.toml` in the
-`modbox` folder of your system's config folder:
+legacy `packdex` folder of your system's config folder:
 
 | System | Usual path |
 |---|---|
-| Linux | `~/.config/modbox/config.toml` |
-| macOS | `~/Library/Application Support/modbox/config.toml` |
+| Linux | `~/.config/packdex/config.toml` |
+| macOS | `~/Library/Application Support/packdex/config.toml` |
 | Windows | `%AppData%\modbox\config.toml` |
 
 `modbox config path` prints it.
@@ -24,7 +24,7 @@ concurrency = 8
 | `launchers.<name>.command` | on `PATH` | List: program and leading arguments for the launcher, such as `["flatpak", "run", "org.prismlauncher.PrismLauncher"]` |
 | `launchers.<name>.dir` | system launcher folder | Launcher data folder, an absolute path |
 | `catalog` | `auto` | Where to look projects up: `auto` uses ModDex and falls back to the platforms, `moddex` fails instead of falling back, `direct` never calls ModDex |
-| `cache_dir` | `modbox` in the user cache folder | Downloads and cached responses |
+| `cache_dir` | legacy `packdex` cache directory | Downloads and cached responses |
 | `concurrency` | `8` | Parallel downloads, 1 to 32 |
 
 Launcher settings use one of the names `prism`, `pandora` or `cmd-launcher`:
@@ -88,7 +88,7 @@ download URL of its file. Keep that in mind before you share the pack.
 
 ## Per pack, per computer
 
-`.modbox/local.toml` in a pack folder remembers the game folders given with
+`.packdex/local.toml` in a pack folder remembers the game folders given with
 `install --to` and the `[launcher]` instance linked by `modbox launcher link`
 or `create`. It is not for Git. See the
 [schema](spec/schemas/local.schema.json).

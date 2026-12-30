@@ -4,8 +4,8 @@ modbox is a command line tool that builds and maintains **NeoForge** modpacks
 and exports them for Modrinth and CurseForge. A pack is a folder of plain files
 that you keep in Git.
 
-- `modbox.toml` lists what you want.
-- `modbox.lock` records the exact files, with their hashes.
+- `packdex.toml` lists what you want.
+- `packdex.lock` records the exact files, with their hashes.
 - `files/` holds configs and other files that are copied as they are.
 
 It imports `.mrpack`, CurseForge zips and packwiz packs, installs into a client

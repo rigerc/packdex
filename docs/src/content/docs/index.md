@@ -7,8 +7,8 @@ modbox is a command line tool that builds and maintains **NeoForge** modpacks
 and exports them for Modrinth and CurseForge. A pack is a folder of plain files
 that you keep in Git.
 
-- `modbox.toml` lists what you want.
-- `modbox.lock` records the exact files, with their hashes.
+- `packdex.toml` lists what you want.
+- `packdex.lock` records the exact files, with their hashes.
 - `files/` holds configs and other files that are copied as they are.
 
 It imports `.mrpack`, CurseForge zips and packwiz packs, installs into a client
@@ -65,13 +65,13 @@ or set `CURSEFORGE_API_KEY`. Never put a key in a file of the pack.
 
 ## Documentation
 
-- [Configuration](/modbox/configuration/)
-- [Installation](/modbox/install/)
-- [Commands](/modbox/commands/)
-- Guides: [importing](/modbox/guides/importing/),
-  [exporting](/modbox/guides/exporting/),
-  [servers](/modbox/guides/servers/)
-- [Manifest reference](/modbox/reference/manifest/)
+- [Configuration](/packdex/configuration/)
+- [Installation](/packdex/install/)
+- [Commands](/packdex/commands/)
+- Guides: [importing](/packdex/guides/importing/),
+  [exporting](/packdex/guides/exporting/),
+  [servers](/packdex/guides/servers/)
+- [Manifest reference](/packdex/reference/manifest/)
 - [Format specification](https://github.com/rigerc/packdex/blob/main/spec/SPEC.md) and [JSON Schemas](https://github.com/rigerc/packdex/tree/main/spec/schemas)
 
 ## Credits
@@ -84,7 +84,7 @@ directly.
 
 ## Development
 
-See [CONTRIBUTING.md](/modbox/contributing/). `make check` runs every check.
+See [CONTRIBUTING.md](/packdex/contributing/). `make check` runs every check.
 
 The repository began as a CLI template. Its quality tooling was adapted from
 [`rigerc/go-agentic-template`](https://github.com/rigerc/go-agentic-template);
