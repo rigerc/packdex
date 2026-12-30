@@ -198,7 +198,14 @@ func (s *session) existingConstraints(ctx context.Context) error {
 				s.excluded = append(s.excluded, excluded{parent: k, source: source, project: d.ProjectID, version: d.VersionID})
 			case platform.DependencyRequired:
 				target := s.match(s.entries, source, d.ProjectID)
-				if d.VersionID != "" && target != "" {
+				if d.VersionID == "" || target == "" {
+					continue
+				}
+				ignored, err := s.ignores(ctx, k, target, d.ProjectID)
+				if err != nil {
+					return err
+				}
+				if !ignored {
 					s.pins[target] = append(s.pins[target], pinned{parent: k, source: source, version: d.VersionID})
 				}
 			case platform.DependencyOptional:
@@ -289,6 +296,23 @@ func (s *session) identify(ctx context.Context, w *wanted) error {
 		w.slug = proj.Slug
 	}
 	return nil
+}
+
+// ignores reports whether parent ignores its dependency on a project, which is
+// the entry key. As in add, the project's slug counts as well as the key.
+func (s *session) ignores(ctx context.Context, parent, key, project string) (bool, error) {
+	ignore := s.ignored(parent)
+	if len(ignore) == 0 {
+		return false, nil
+	}
+	if slices.Contains(ignore, key) {
+		return true, nil
+	}
+	proj, err := s.resolver.Platforms[s.entries[parent].Source].Project(ctx, project)
+	if err != nil && !soft(ctx, err) {
+		return false, named("dependency of "+parent, parent, err)
+	}
+	return proj.Slug != "" && slices.Contains(ignore, proj.Slug), nil
 }
 
 func (s *session) ignored(parent string) []string {

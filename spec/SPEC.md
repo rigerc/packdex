@@ -119,7 +119,7 @@ Unknown fields are errors, so a typo cannot be ignored.
 | `repo`, `tag`, `asset` | GitHub. `asset` is a glob that MUST match one asset; without it the release MUST have one jar, ignoring `-sources`, `-dev` and `-javadoc` |
 | `url`, `sha512` | Direct HTTPS download. Both required |
 | `path` | Local file under `jars/` |
-| `ignore_dependencies` | Declared dependencies not to add |
+| `ignore_dependencies` | Declared dependencies to ignore, by key or slug: they are not added, and an exact version demanded of them does not count. Declared incompatibilities still do |
 
 **Policy fields** decide how the file is used. Changing one does not make the lock stale.
 

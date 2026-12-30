@@ -59,7 +59,7 @@ These fields choose the file. Changing one makes the lock stale.
 | `repo`, `tag`, `asset` | For `github`. `asset` is a glob that matches one release asset; without it the release needs exactly one jar |
 | `url`, `sha512` | For `url`: an HTTPS download and its hash |
 | `path` | For `local`: a file under `jars/` |
-| `ignore_dependencies` | Declared dependencies not to add |
+| `ignore_dependencies` | Declared dependencies to ignore, by key or slug: they are not added, and an exact version demanded of them does not count. Declared incompatibilities still do |
 
 These say how the file is used.
 
