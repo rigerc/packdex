@@ -1,6 +1,11 @@
 package app
 
-import "github.com/rigerc/packdex/internal/userconfig"
+import (
+	"context"
+	"slices"
+
+	"github.com/rigerc/packdex/internal/userconfig"
+)
 
 // secretSet is shown instead of a credential.
 const secretSet = "set"
@@ -14,6 +19,8 @@ type ConfigEntry struct {
 	// Environment marks a value that an environment variable or flag gives, not
 	// the file.
 	Environment bool `json:"environment,omitempty"`
+	// Keyring marks a credential from the system keyring.
+	Keyring bool `json:"keyring,omitempty"`
 }
 
 // ConfigList returns every setting as packdex will use it.
@@ -29,14 +36,15 @@ func (d *Deps) ConfigList() ([]ConfigEntry, error) {
 			return nil, err
 		}
 		value := d.Config.Value(key)
-		fromEnv := value != file.Value(key)
+		inKeyring := slices.Contains(d.Config.Keyring, key)
+		fromEnv := value != file.Value(key) && !inKeyring
 		if key == "cache_dir" && value == "" {
 			value = d.cacheDir
 		}
 		if secret && value != "" {
 			value = secretSet
 		}
-		out = append(out, ConfigEntry{Key: key, Value: value, Secret: secret, Environment: fromEnv})
+		out = append(out, ConfigEntry{Key: key, Value: value, Secret: secret, Environment: fromEnv, Keyring: inKeyring})
 	}
 	return out, nil
 }
@@ -60,18 +68,25 @@ func (d *Deps) ConfigGet(key string) (ConfigEntry, error) {
 	return none, nil
 }
 
-// ConfigSet writes one setting to config.toml; "" removes it.
-func (d *Deps) ConfigSet(key, value string) (ConfigEntry, error) {
+// ConfigSet writes one setting to config.toml, or a credential to the keyring;
+// "" removes it.
+func (d *Deps) ConfigSet(ctx context.Context, key, value string) (ConfigEntry, error) {
 	var none ConfigEntry
 	key, secret, err := userconfig.Lookup(key)
 	if err != nil {
 		return none, err
 	}
+	if secret {
+		if err := d.setCredential(ctx, key, value); err != nil {
+			return none, err
+		}
+		if value != "" {
+			value = secretSet
+		}
+		return ConfigEntry{Key: key, Value: value, Secret: true, Environment: false, Keyring: value != ""}, nil
+	}
 	if err := userconfig.Set(d.ConfigPath, key, value); err != nil {
 		return none, err
 	}
-	if secret && value != "" {
-		value = secretSet
-	}
-	return ConfigEntry{Key: key, Value: value, Secret: secret, Environment: false}, nil
+	return ConfigEntry{Key: key, Value: value, Secret: false, Environment: false, Keyring: false}, nil
 }

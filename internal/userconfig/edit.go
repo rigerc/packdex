@@ -44,6 +44,37 @@ func launcherKey(key string) (name, field string, ok bool) {
 	return name, field, true
 }
 
+// CredentialKeys lists the settings that are secrets.
+func CredentialKeys() []string {
+	return slices.DeleteFunc(Keys(), func(key string) bool { return !strings.HasPrefix(key, credentialsTable+".") })
+}
+
+// field returns the credential with the given canonical key, or nil.
+func (c *Credentials) field(key string) *string {
+	switch key {
+	case "credentials.curseforge_api_key":
+		return &c.CurseForgeAPIKey
+	case "credentials.moddex_token":
+		return &c.ModDexToken
+	case "credentials.github_token":
+		return &c.GitHubToken
+	}
+	return nil
+}
+
+// AddFromKeyring puts a credential read from the keyring into c.
+func (c *Config) AddFromKeyring(key, value string) {
+	if field := c.Credentials.field(key); field != nil && value != "" {
+		*field = value
+		c.Keyring = append(c.Keyring, key)
+	}
+}
+
+// KeysInFile lists the credentials that are still in config.toml.
+func (c Config) KeysInFile() []string {
+	return slices.DeleteFunc(CredentialKeys(), func(key string) bool { return *c.InFile.field(key) == "" })
+}
+
 // Lookup returns the canonical form of key and whether its value is a secret.
 func Lookup(key string) (canonical string, secret bool, err error) {
 	for _, k := range Keys() {
@@ -75,12 +106,9 @@ func (c Config) Value(key string) string {
 		return strings.Join(c.JavaPaths, string(os.PathListSeparator))
 	case "accept_eula":
 		return strconv.FormatBool(c.AcceptEULA)
-	case "credentials.curseforge_api_key":
-		return c.Credentials.CurseForgeAPIKey
-	case "credentials.moddex_token":
-		return c.Credentials.ModDexToken
-	case "credentials.github_token":
-		return c.Credentials.GitHubToken
+	}
+	if credential := c.Credentials.field(key); credential != nil {
+		return *credential
 	}
 	if name, field, ok := launcherKey(key); ok {
 		lc := c.Launchers[name]
@@ -100,6 +128,13 @@ func (c Config) with(key, value string) (Config, string, error) {
 	}
 	if strings.ContainsFunc(value, unicode.IsControl) {
 		return bad(key + ": the value holds control characters")
+	}
+	if credential := c.InFile.field(key); credential != nil {
+		if value != "" {
+			return bad(key + " is a credential, which config.toml must not hold")
+		}
+		*credential = ""
+		return c, "", nil
 	}
 	literal := ""
 	if value != "" && key != "concurrency" && key != "java_paths" && key != "accept_eula" {
@@ -148,12 +183,6 @@ func (c Config) with(key, value string) (Config, string, error) {
 			return bad("accept_eula must be true or false")
 		}
 		c.AcceptEULA, literal = value == "true", value
-	case "credentials.curseforge_api_key":
-		c.Credentials.CurseForgeAPIKey = value
-	case "credentials.moddex_token":
-		c.Credentials.ModDexToken = value
-	case "credentials.github_token":
-		c.Credentials.GitHubToken = value
 	default:
 		name, field, ok := launcherKey(key)
 		if !ok {
@@ -204,7 +233,8 @@ func (c Config) with(key, value string) (Config, string, error) {
 
 // Set changes one setting in the file at path; "" removes it. Comments and
 // order are kept unless the file is written in a form that cannot be edited by
-// line. The file is replaced atomically with mode 0600.
+// line. The file is replaced atomically with mode 0600. A credential can only be
+// removed.
 func Set(path, key, value string) error {
 	key, _, err := Lookup(key)
 	if err != nil {

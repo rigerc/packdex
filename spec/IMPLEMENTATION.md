@@ -58,6 +58,7 @@ internal/cli/               commands, flags, prompts, text and JSON output, exit
 internal/app/               one function per command and the Deps wiring; no printing
 internal/model/             Key, RelPath, Side, Source, FileRef, Pairing, Error; no project imports
 internal/userconfig/        the user's config.toml: load and edit
+internal/secrets/           credentials in the system keyring
 internal/manifest/          packdex.toml: read, validate, comment-safe edit
 internal/lock/              packdex.lock: canonical read and write, validate, staleness
 internal/httpx/             User-Agent, retry, Retry-After, rate limit, ETag cache, safe redirects

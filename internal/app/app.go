@@ -22,6 +22,7 @@ import (
 	"github.com/rigerc/packdex/internal/platform/curseforge"
 	"github.com/rigerc/packdex/internal/platform/github"
 	"github.com/rigerc/packdex/internal/platform/modrinth"
+	"github.com/rigerc/packdex/internal/secrets"
 	"github.com/rigerc/packdex/internal/userconfig"
 )
 
@@ -42,6 +43,8 @@ type Deps struct {
 	Config  userconfig.Config
 	// ConfigPath is where config.toml lives.
 	ConfigPath string
+	// Secrets is where credentials are saved. NewDeps sets one that refuses.
+	Secrets secrets.Store
 	// Platforms holds curseforge only when there is an API key.
 	Platforms map[model.Source]platform.Platform
 	// CurseForge is always set; without a key its calls fail with CodeKeyMissing.
@@ -93,7 +96,7 @@ func NewDeps(version string, cfg userconfig.Config, configPath string, ep Endpoi
 		catalog.AutoOptions{Mode: catalog.Mode(cfg.Catalog), Timeout: 0, Sleep: nil})
 
 	return &Deps{
-		Version: version, Config: cfg, ConfigPath: configPath, Platforms: platforms, CurseForge: cf,
+		Version: version, Config: cfg, ConfigPath: configPath, Secrets: secrets.None{}, Platforms: platforms, CurseForge: cf,
 		GitHub: github.New(client("github", 0), ep.GitHub, cfg.Credentials.GitHubToken), Catalog: auto,
 		Loader: loader.New(client("", 0), ep.NeoForge), Now: time.Now,
 		files: client("", 0), cacheDir: cache,

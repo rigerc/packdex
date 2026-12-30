@@ -59,9 +59,9 @@ packdex import ~/Downloads/pack.mrpack --to my-pack
 ## CurseForge key
 
 A CurseForge API key is **optional**. packdex ships without one. To read files
-from CurseForge, get your own key from CurseForge and either set
-`CURSEFORGE_API_KEY` or run `packdex config set curseforge_api_key`. Never
-commit a key.
+from CurseForge, get your own key from CurseForge and run
+`packdex config set curseforge_api_key`, which saves it in your system's keyring,
+or set `CURSEFORGE_API_KEY`. Never put a key in a file of the pack.
 
 ## Documentation
 

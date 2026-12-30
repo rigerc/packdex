@@ -15,7 +15,7 @@ func (r *runner) whyCommand() *cobra.Command {
 		Short: "Show why an entry is in the pack",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return r.do(cmd, func(ctx context.Context, d *app.Deps) (Output, error) {
+			return r.doLocal(cmd, func(ctx context.Context, d *app.Deps) (Output, error) {
 				res, warnings, err := d.Why(ctx, r.env.Dir, args[0])
 				return result(res, warnings, err, func(p *printer, res app.WhyResult) {
 					if res.Requested {

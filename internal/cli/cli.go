@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -15,6 +16,7 @@ import (
 
 	"github.com/rigerc/packdex/internal/app"
 	"github.com/rigerc/packdex/internal/model"
+	"github.com/rigerc/packdex/internal/secrets"
 	"github.com/rigerc/packdex/internal/userconfig"
 )
 
@@ -31,6 +33,8 @@ type Env struct {
 	Dir        string // working folder
 	ConfigPath string // "" means the default
 	Endpoints  app.Endpoints
+	// Secrets is the keyring that holds the user's credentials; nil is none.
+	Secrets secrets.Store
 	// Interactive is true when prompts may be shown.
 	Interactive bool
 }
@@ -137,15 +141,22 @@ func (r *runner) root() *cobra.Command {
 type action func(ctx context.Context, d *app.Deps) (Output, error)
 
 // do builds the dependencies, runs fn and reports its result. Every RunE ends
-// with it.
-func (r *runner) do(cmd *cobra.Command, fn action) error {
-	d, err := r.deps()
+// with it or with doLocal.
+func (r *runner) do(cmd *cobra.Command, fn action) error { return r.run(cmd, fn, true) }
+
+// doLocal is do for a command that needs no credential. It does not
+// open the keyring, which may prompt.
+func (r *runner) doLocal(cmd *cobra.Command, fn action) error { return r.run(cmd, fn, false) }
+
+func (r *runner) run(cmd *cobra.Command, fn action, credentials bool) error {
+	d, warnings, err := r.deps(cmd.Context(), credentials)
 	if err != nil {
 		r.finish(Output{Data: nil, Text: nil, Warnings: nil}, false, err)
 		return &reported{err}
 	}
 	out, err := fn(cmd.Context(), d)
-	out.Warnings = append(out.Warnings, d.Catalog.Warnings()...)
+	// Asked for after fn, which may have moved a credential out of the file.
+	out.Warnings = slices.Concat(d.CredentialsInFile(), warnings, out.Warnings, d.Catalog.Warnings())
 	r.finish(out, d.Catalog.Degraded(), err)
 	if err != nil {
 		return &reported{err}
@@ -153,27 +164,40 @@ func (r *runner) do(cmd *cobra.Command, fn action) error {
 	return nil
 }
 
-func (r *runner) deps() (*app.Deps, error) {
+func (r *runner) deps(ctx context.Context, credentials bool) (*app.Deps, []model.Warning, error) {
 	path := r.env.ConfigPath
 	if path == "" {
 		p, err := userconfig.Path()
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		path = p
 	}
 	cfg, err := userconfig.Load(path, r.env.Getenv)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	switch r.catalog {
 	case "":
 	case "auto", "moddex", "direct":
 		cfg.Catalog = r.catalog
 	default:
-		return nil, &model.Error{Code: model.CodeUsage, Message: "--catalog must be auto, moddex or direct", Hint: "", Entries: nil, Err: nil}
+		return nil, nil, &model.Error{Code: model.CodeUsage, Message: "--catalog must be auto, moddex or direct", Hint: "", Entries: nil, Err: nil}
 	}
-	return app.NewDeps(r.env.Version, cfg, path, r.env.Endpoints)
+	var store secrets.Store = secrets.None{}
+	if r.env.Secrets != nil {
+		store = r.env.Secrets
+	}
+	var warnings []model.Warning
+	if credentials {
+		warnings = app.LoadCredentials(ctx, &cfg, store)
+	}
+	d, err := app.NewDeps(r.env.Version, cfg, path, r.env.Endpoints)
+	if err != nil {
+		return nil, nil, err
+	}
+	d.Secrets = store
+	return d, warnings, nil
 }
 
 type envelopeError struct {

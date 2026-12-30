@@ -36,6 +36,8 @@
     },
     "credentials": {
       "type": "object",
+      "deprecated": true,
+      "description": "Written by older versions and no longer used. packdex config set moves a credential to the system keyring.",
       "properties": {
         "curseforge_api_key": {
           "type": "string"

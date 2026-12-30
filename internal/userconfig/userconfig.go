@@ -41,11 +41,17 @@ type LauncherConfig struct {
 
 // Config is the content of config.toml.
 type Config struct {
-	Format      int         `toml:"format"`
-	Catalog     string      `toml:"catalog,omitempty"`
-	CacheDir    string      `toml:"cache_dir,omitempty"`
-	Concurrency int         `toml:"concurrency,omitempty"`
-	Credentials Credentials `toml:"credentials,omitempty"`
+	Format      int    `toml:"format"`
+	Catalog     string `toml:"catalog,omitempty"`
+	CacheDir    string `toml:"cache_dir,omitempty"`
+	Concurrency int    `toml:"concurrency,omitempty"`
+	// Credentials come from the environment and the keyring, never the file.
+	Credentials Credentials `toml:"-"`
+	// Keyring lists the keys of the Credentials that came from the keyring.
+	Keyring []string `toml:"-"`
+	// InFile holds credentials that an older packdex wrote to the file. They are
+	// not used, only reported and removed.
+	InFile Credentials `toml:"credentials,omitempty"`
 	// JavaPaths are Java programs that `run server` tries first.
 	JavaPaths []string `toml:"java_paths,omitempty"`
 	// AcceptEULA accepts Minecraft's EULA for `run server`. Only the user's own
@@ -64,8 +70,8 @@ func Path() (string, error) {
 	return filepath.Join(dir, "packdex", "config.toml"), nil
 }
 
-// Load reads path; a missing file gives the defaults. Environment variables win
-// over the file.
+// Load reads path; a missing file gives the defaults. Credentials come from
+// environment variables only; those of the keyring are added by the caller.
 func Load(path string, getenv func(string) string) (Config, error) {
 	cfg, err := read(path)
 	if err != nil {
@@ -97,11 +103,11 @@ type written struct {
 
 func read(path string) (Config, error) {
 	var cfg Config
+	noCredentials := Credentials{CurseForgeAPIKey: "", ModDexToken: "", GitHubToken: ""}
 	data, err := os.ReadFile(path) // #nosec G304 -- the user's own config file
 	if errors.Is(err, fs.ErrNotExist) {
-		return Config{Format: 1, Catalog: "", CacheDir: "", Concurrency: 0, Credentials: Credentials{
-			CurseForgeAPIKey: "", ModDexToken: "", GitHubToken: "",
-		}, JavaPaths: nil, AcceptEULA: false}, nil
+		return Config{Format: 1, Catalog: "", CacheDir: "", Concurrency: 0,
+			Credentials: noCredentials, Keyring: nil, InFile: noCredentials, JavaPaths: nil, AcceptEULA: false}, nil
 	}
 	if err != nil {
 		return cfg, invalid("cannot read config.toml", err)

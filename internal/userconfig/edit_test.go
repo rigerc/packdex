@@ -21,16 +21,16 @@ func TestSetKeepsComments(t *testing.T) {
 			"# mine\nformat = 1\ncatalog = 'direct' # why # not\n",
 		},
 		{
-			"hash inside a string", "format = 1\n[credentials]\ngithub_token = 'a#b' # old\n", "github_token", "c",
-			"format = 1\n[credentials]\ngithub_token = 'c' # old\n",
+			"hash inside a string", "format = 1\ncache_dir = '/a#b' # old\n", "cache_dir", "",
+			"format = 1\n",
 		},
 		{
 			"insert before the table", "format = 1\n\n[credentials]\ngithub_token = 'x'\n", "catalog", "moddex",
 			"format = 1\ncatalog = 'moddex'\n\n[credentials]\ngithub_token = 'x'\n",
 		},
 		{
-			"new table", "format = 1", "moddex_token", "t",
-			"format = 1\n\n[credentials]\nmoddex_token = 't'\n",
+			"new table", "format = 1", "launchers.prism.command", "prism",
+			"format = 1\n\n[launchers.prism]\ncommand = ['prism']\n",
 		},
 		{
 			"remove", "format = 1\nconcurrency = 4\n# end\n", "concurrency", "",
@@ -39,8 +39,8 @@ func TestSetKeepsComments(t *testing.T) {
 		{"remove what is not there", "format = 1\n", "catalog", "", "format = 1\n"},
 		{
 			// Not editable by line, so the file is rewritten.
-			"inline table", "format = 1\ncredentials = { github_token = 'x' }\n", "github_token", "y",
-			"format = 1\n\n[credentials]\ngithub_token = 'y'\n",
+			"inline table", "format = 1\ncredentials = { github_token = 'x', moddex_token = 'y' }\n", "github_token", "",
+			"format = 1\n\n[credentials]\nmoddex_token = 'y'\n",
 		},
 	}
 	for _, tt := range tests {

@@ -38,6 +38,8 @@ dist/
 *.tmp
 run/
 .packdex/
+.env
+.env.*
 -- answers --
 
 

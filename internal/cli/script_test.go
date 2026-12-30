@@ -23,6 +23,7 @@ import (
 
 	"github.com/rigerc/packdex/internal/app"
 	"github.com/rigerc/packdex/internal/cli"
+	"github.com/rigerc/packdex/internal/secrets"
 )
 
 func TestMain(m *testing.M) {
@@ -40,6 +41,54 @@ func (r redirect) RoundTrip(req *http.Request) (*http.Response, error) {
 	return http.DefaultTransport.RoundTrip(req)
 }
 
+// fileStore is a keyring that lasts from one command of a script to the next: a
+// folder with a file per secret. "" is a system without a keyring, and "locked"
+// one that fails.
+type fileStore string
+
+func (s fileStore) path(name string) (string, error) {
+	switch s {
+	case "":
+		return "", secrets.ErrUnavailable
+	case "locked":
+		return "", secrets.ErrTimeout
+	}
+	return filepath.Join(string(s), name), nil
+}
+
+func (s fileStore) Get(_ context.Context, name string) (string, error) {
+	path, err := s.path(name)
+	if err != nil {
+		return "", err
+	}
+	data, err := os.ReadFile(path) // #nosec G304 -- a test folder
+	if errors.Is(err, os.ErrNotExist) {
+		return "", secrets.ErrNotFound
+	}
+	return string(data), err
+}
+
+func (s fileStore) Set(_ context.Context, name, value string) error {
+	path, err := s.path(name)
+	if err != nil {
+		return err
+	}
+	return os.WriteFile(path, []byte(value), 0o600)
+}
+
+func (s fileStore) Delete(_ context.Context, name string) error {
+	path, err := s.path(name)
+	if err != nil {
+		return err
+	}
+	if err := os.Remove(path); errors.Is(err, os.ErrNotExist) {
+		return secrets.ErrNotFound
+	} else if err != nil {
+		return err
+	}
+	return nil
+}
+
 // runPackdex is the packdex command as the scripts run it.
 func runPackdex() {
 	server, err := url.Parse(os.Getenv("PACKDEX_TEST_URL"))
@@ -54,6 +103,7 @@ func runPackdex() {
 		Version: "test", Stdin: os.Stdin, Stdout: os.Stdout, Stderr: os.Stderr, Getenv: os.Getenv,
 		Environ: os.Environ(),
 		Dir:     dir, ConfigPath: os.Getenv("PACKDEX_TEST_CONFIG"), Interactive: os.Getenv("PACKDEX_TEST_TTY") != "",
+		Secrets: fileStore(os.Getenv("PACKDEX_TEST_KEYRING")),
 		Endpoints: app.Endpoints{
 			ModDex: server.String() + "/moddex", Modrinth: server.String() + "/v2",
 			CurseForge: server.String() + "/cf", GitHub: server.String() + "/gh",

@@ -40,7 +40,7 @@ func (r *runner) launcherList() *cobra.Command {
 		if len(args) == 1 {
 			q.Launcher = args[0]
 		}
-		return r.do(cmd, func(ctx context.Context, d *app.Deps) (Output, error) {
+		return r.doLocal(cmd, func(ctx context.Context, d *app.Deps) (Output, error) {
 			q.WorkDir, q.Environ, q.Streams = r.env.Dir, r.env.Environ, r.launcherStreams()
 			res, err := d.LauncherList(ctx, q)
 			if err != nil {
@@ -80,7 +80,7 @@ func (r *runner) launcherLink() *cobra.Command {
 	}
 	cmd.RunE = func(cmd *cobra.Command, args []string) error {
 		q.Launcher, q.Instance = args[0], args[1]
-		return r.do(cmd, func(ctx context.Context, d *app.Deps) (Output, error) {
+		return r.doLocal(cmd, func(ctx context.Context, d *app.Deps) (Output, error) {
 			q.WorkDir, q.Environ, q.Streams = r.env.Dir, r.env.Environ, r.launcherStreams()
 			res, err := d.LauncherLink(ctx, q)
 			if err != nil {
@@ -110,7 +110,7 @@ func (r *runner) launcherCreate() *cobra.Command {
 	}
 	cmd.RunE = func(cmd *cobra.Command, args []string) error {
 		q.Launcher, q.Instance = args[0], args[1]
-		return r.do(cmd, func(ctx context.Context, d *app.Deps) (Output, error) {
+		return r.doLocal(cmd, func(ctx context.Context, d *app.Deps) (Output, error) {
 			q.WorkDir, q.Environ, q.Streams = r.env.Dir, r.env.Environ, r.launcherStreams()
 			res, err := d.LauncherCreate(ctx, q)
 			if err != nil {
