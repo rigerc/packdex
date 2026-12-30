@@ -126,6 +126,35 @@ func TestSecondRunKeepsEverything(t *testing.T) {
 	}
 }
 
+// TestPinIsFilledInLater: a pin changes the ref of an existing setup action and
+// keeps what the user edited around it.
+func TestPinIsFilledInLater(t *testing.T) {
+	dir := t.TempDir()
+	apply(t, dir, "")
+	if got := workspace.InstalledRef(dir); got != "" {
+		t.Fatalf("InstalledRef without a pin: %q", got)
+	}
+	path := filepath.Join(dir, filepath.FromSlash(workspace.SetupAction))
+	edited := read(t, path) + "# mine\n"
+	if err := os.WriteFile(path, []byte(edited), 0o644); err != nil { //nolint:gosec // a test file
+		t.Fatal(err)
+	}
+	old := workspace.RefPlaceholder
+	for _, pin := range []string{"v1.2.3", "abc1234"} {
+		if got := decision(t, apply(t, dir, pin), workspace.SetupAction); got != workspace.Update {
+			t.Fatalf("%s: %v, want update", pin, got)
+		}
+		edited = strings.ReplaceAll(edited, "'"+old+"'", "'"+pin+"'")
+		if got := read(t, path); got != edited || workspace.InstalledRef(dir) != pin {
+			t.Fatalf("after pin %s:\n%s", pin, got)
+		}
+		old = pin
+	}
+	if got := decision(t, plan(t, dir, ""), workspace.SetupAction); got != workspace.Skip {
+		t.Errorf("without a pin: %v, want skip", got)
+	}
+}
+
 func TestIgnoreFilesGainMissingLines(t *testing.T) {
 	dir := t.TempDir()
 	if err := os.WriteFile(filepath.Join(dir, ".gitignore"), []byte("*.log\n"), 0o644); err != nil { //nolint:gosec // a test file

@@ -45,7 +45,8 @@ func TestPromptsOffNeverReadStdin(t *testing.T) {
 		{2, []string{"rm"}},               // keys may be picked
 		{2, []string{"launcher", "link"}}, // launcher and instance may be picked
 		{2, []string{"launcher", "create"}},
-		{2, []string{"export"}}, // the target may be picked
+		{2, []string{"export"}},                    // the target may be picked
+		{0, []string{"repo", "../ws", "--no-git"}}, // the pin and Pages have defaults
 	} {
 		t.Run(strings.Join(c.args, " "), func(t *testing.T) {
 			code, _, stderr := p.run(c.args...)

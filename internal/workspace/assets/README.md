@@ -114,7 +114,7 @@ Scripts are executable and use Bash. They locate the workspace relative to their
 
 ## GitHub automation
 
-The repository includes a validation workflow and an optional Pages deployment workflow. Both install a pinned Packdex build through `.github/actions/setup-packdex`; `packdex repo` filled in the ref. Re-run it with `--pin <tag-or-commit>` to change the pin. See [automation](docs/automation.md).
+The repository includes a validation workflow and, when it was made with `packdex repo --pages`, a Pages deployment workflow. They install a pinned Packdex build through `.github/actions/setup-packdex`; `packdex repo` filled in the ref. Re-run it with `--pin <tag-or-commit>` to change the pin. See [automation](docs/automation.md).
 
 ## Documentation
 

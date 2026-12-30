@@ -42,14 +42,49 @@ type File struct {
 	Mode fs.FileMode
 }
 
+// The files that the command treats in a special way.
+const (
+	// SetupAction holds the ref that CI installs.
+	SetupAction = ".github/actions/setup-packdex/action.yml"
+	// SiteWorkflow publishes the site, so it is only written when asked for.
+	SiteWorkflow = ".github/workflows/site.yml"
+)
+
+// installedRe finds the ref in the install step of the setup action.
+var installedRe = regexp.MustCompile(`cmd/packdex@'([A-Za-z0-9._+-]+)'`)
+
+// InstalledRef gives the ref that the setup action in dir installs, or "" when
+// there is no such file, or no ref was filled in yet.
+func InstalledRef(dir string) string {
+	data, err := os.ReadFile(filepath.Join(dir, filepath.FromSlash(SetupAction))) // #nosec G304 -- inside the chosen folder
+	if err != nil {
+		return ""
+	}
+	if m := installedRe.FindSubmatch(data); m != nil && string(m[1]) != RefPlaceholder {
+		return string(m[1])
+	}
+	return ""
+}
+
+// repin changes the ref of an existing setup action and nothing else in it. It
+// returns nil when there is nothing to change.
+func repin(old []byte, pin string) []byte {
+	m := installedRe.FindSubmatch(old)
+	if pin == "" || m == nil || string(m[1]) == pin {
+		return nil
+	}
+	// Quoted, the ref stands in the check and in the install step only.
+	return []byte(strings.ReplaceAll(string(old), "'"+string(m[1])+"'", "'"+pin+"'"))
+}
+
 // Decision says what happens to one file. Create writes a new one, Update
-// keeps it and adds the missing lines of the template, Skip leaves it alone.
+// keeps it and adds the missing lines or the pin, Skip leaves it alone.
 type Decision int
 
 const (
 	// Create writes a new file.
 	Create Decision = iota
-	// Update keeps the file and adds the missing lines of the template.
+	// Update keeps the file and adds the missing lines or the pin.
 	Update
 	// Skip leaves the file alone.
 	Skip
@@ -227,14 +262,15 @@ func NewPlan(dir string, pin string) (*Plan, error) {
 		case err != nil:
 			return nil, ioError("cannot read "+f.Path, err)
 		default:
+			var changed []byte
 			if lines, ok := mergeable[f.Path]; ok {
-				if merged := merge(old, lines); merged != nil {
-					item.Decision, item.Data = Update, merged
-				} else {
-					item.Decision = Skip
-				}
-			} else {
-				item.Decision = Skip
+				changed = merge(old, lines)
+			} else if f.Path == SetupAction {
+				changed = repin(old, pin)
+			}
+			item.Decision = Skip
+			if changed != nil {
+				item.Decision, item.Data = Update, changed
 			}
 		}
 		p.Items = append(p.Items, item)

@@ -27,7 +27,7 @@ The validation script treats an empty workspace as valid. For populated workspac
 
 ## Publishing the site
 
-`.github/workflows/site.yml` builds the site and deploys it to GitHub Pages for public repositories. See [site publishing](site-publishing.md).
+`packdex repo --pages` adds `.github/workflows/site.yml`, also to an existing workspace. It builds the site and deploys it to GitHub Pages for public repositories. See [site publishing](site-publishing.md).
 
 ## Security
 

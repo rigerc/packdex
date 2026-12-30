@@ -1,6 +1,7 @@
 package app_test
 
 import (
+	"context"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -140,6 +141,58 @@ func TestRepoPagesNeedsCI(t *testing.T) {
 	_, _, err := runRepo(t, "v1.2.3", app.RepoRequest{Dir: t.TempDir(), Pages: true, NoCI: true})
 	if model.CodeOf(err) != model.CodeUsage {
 		t.Errorf("--pages with --no-ci: %v, want usage", err)
+	}
+}
+
+func TestRepoPagesIsOptIn(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "ws")
+	site := filepath.Join(dir, ".github", "workflows", "site.yml")
+	if _, _, err := runRepo(t, "v1.2.3", app.RepoRequest{Dir: dir, NoGit: true}); err != nil {
+		t.Fatal(err)
+	}
+	if exists(t, site) {
+		t.Fatal("the publishing workflow was written without --pages")
+	}
+	if _, _, err := runRepo(t, "v1.2.3", app.RepoRequest{Dir: dir, NoGit: true, Pages: true}); err != nil {
+		t.Fatal(err)
+	}
+	if !exists(t, site) {
+		t.Fatal("--pages did not add the workflow")
+	}
+}
+
+func TestRepoMissing(t *testing.T) {
+	dir := t.TempDir()
+	for name, c := range map[string]struct {
+		version string
+		q       app.RepoRequest
+		want    app.RepoMissing
+	}{
+		"dev build":    {"dev", app.RepoRequest{}, app.RepoMissing{Pin: true, Pages: true}},
+		"release":      {"1.2.3", app.RepoRequest{}, app.RepoMissing{Pages: true}},
+		"flags":        {"dev", app.RepoRequest{Pin: "v1.0.0", Pages: true}, app.RepoMissing{}},
+		"no workflows": {"dev", app.RepoRequest{NoCI: true}, app.RepoMissing{}},
+	} {
+		c.q.Dir = dir
+		got, err := newRepoDeps(c.version).RepoMissing(c.q)
+		if err != nil || got != c.want {
+			t.Errorf("%s: %+v, %v; want %+v", name, got, err, c.want)
+		}
+	}
+	if _, err := newRepoDeps("dev").RepoMissing(app.RepoRequest{Dir: dir, Pin: "a b"}); model.CodeOf(err) != model.CodeUsage {
+		t.Errorf("bad pin: %v, want usage", err)
+	}
+}
+
+func TestRepoCancelledWritesNothing(t *testing.T) {
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	dir := filepath.Join(t.TempDir(), "ws")
+	if _, _, err := newRepoDeps("v1.2.3").Repo(ctx, app.RepoRequest{Dir: dir}); model.CodeOf(err) != model.CodeCancelled {
+		t.Errorf("cancelled: %v", err)
+	}
+	if exists(t, dir) {
+		t.Error("a cancelled run wrote files")
 	}
 }
 

@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/rigerc/packdex/internal/install"
@@ -47,37 +48,69 @@ type RepoResult struct {
 	DryRun         bool `json:"dry_run"`
 }
 
-// Repo writes a workspace for several packs into a folder. It never overwrites
-// a file: existing ones are kept, and .gitignore and .gitattributes only gain
-// missing lines. It refuses to run in or below a pack.
-func (d *Deps) Repo(_ context.Context, q RepoRequest) (RepoResult, []model.Warning, error) {
-	res := RepoResult{Dir: q.Dir, Created: []string{}, Updated: []string{}, Skipped: []string{}, DryRun: q.DryRun}
+// RepoMissing says what a request leaves open, for a prompt to fill in.
+type RepoMissing struct {
+	Pin   bool // CI would install nothing: no ref was given, found or written before
+	Pages bool // the Pages workflow is not there and was not asked for
+}
+
+// RepoMissing checks the request, so that nothing is asked for a folder that
+// Repo refuses, and says what is worth asking.
+func (d *Deps) RepoMissing(q RepoRequest) (RepoMissing, error) {
+	if err := checkRepo(q); err != nil {
+		return RepoMissing{Pin: false, Pages: false}, err
+	}
+	if q.NoCI {
+		return RepoMissing{Pin: false, Pages: false}, nil
+	}
+	_, err := os.Lstat(filepath.Join(q.Dir, filepath.FromSlash(workspace.SiteWorkflow)))
+	return RepoMissing{Pin: d.repoPin(q) == "", Pages: !q.Pages && errors.Is(err, fs.ErrNotExist)}, nil
+}
+
+func checkRepo(q RepoRequest) error {
 	if q.Pages && q.NoCI {
-		return res, nil, usage("--no-ci leaves out the workflows that --pages adds", "Drop one of the two flags")
+		return usage("--no-ci leaves out the workflows that --pages adds", "Drop one of the two flags")
 	}
 	if _, err := FindPack(q.Dir); err == nil {
-		return res, nil, usage(q.Dir+" is in or below a pack", "Create the workspace next to it, not inside a pack")
+		return usage(q.Dir+" is in or below a pack", "Create the workspace next to it, not inside a pack")
 	}
 	if info, err := os.Lstat(q.Dir); err == nil && !info.IsDir() {
-		return res, nil, usage(q.Dir+" is not a folder", "Choose a folder for the workspace, or run packdex repo in a new one")
+		return usage(q.Dir+" is not a folder", "Choose a folder for the workspace, or run packdex repo in a new one")
 	}
-	pin, warnings := d.repoPin(q.Pin)
-	res.Pin = pin
+	if q.Pin != "" {
+		return workspace.CheckRef(q.Pin)
+	}
+	return nil
+}
 
-	plan, err := workspace.NewPlan(q.Dir, pin)
+// Repo writes a workspace for several packs into a folder. It never overwrites
+// a file: existing ones are kept, .gitignore and .gitattributes only gain
+// missing lines, and the setup action only gets another pin. It refuses to run
+// in or below a pack.
+func (d *Deps) Repo(ctx context.Context, q RepoRequest) (RepoResult, []model.Warning, error) {
+	res := RepoResult{Dir: q.Dir, Created: []string{}, Updated: []string{}, Skipped: []string{}, DryRun: q.DryRun}
+	if err := checkRepo(q); err != nil {
+		return res, nil, err
+	}
+	var warnings []model.Warning
+	if !q.NoCI {
+		res.Pin = d.repoPin(q)
+		if res.Pin == "" {
+			warnings = append(warnings, model.Warning{
+				Code:    WarnRepoPin,
+				Message: fmt.Sprintf("packdex %s has no version to pin: give --pin <tag-or-commit>, or CI fails at the setup step", d.Version),
+				Entries: nil,
+			})
+		}
+	}
+
+	plan, err := workspace.NewPlan(q.Dir, res.Pin)
 	if err != nil {
 		return res, warnings, err
 	}
-	if q.NoCI {
-		kept := plan.Items[:0]
-		for _, item := range plan.Items {
-			if strings.HasPrefix(item.Path, ".github/") {
-				continue
-			}
-			kept = append(kept, item)
-		}
-		plan.Items = kept
-	}
+	plan.Items = slices.DeleteFunc(plan.Items, func(item workspace.Planned) bool {
+		return q.NoCI && strings.HasPrefix(item.Path, ".github/") || !q.Pages && item.Path == workspace.SiteWorkflow
+	})
 	for _, item := range plan.Items {
 		switch item.Decision {
 		case workspace.Create:
@@ -89,6 +122,9 @@ func (d *Deps) Repo(_ context.Context, q RepoRequest) (RepoResult, []model.Warni
 		}
 	}
 
+	if err := ctx.Err(); err != nil {
+		return res, warnings, &model.Error{Code: model.CodeCancelled, Message: "cancelled", Hint: "", Entries: nil, Err: err}
+	}
 	git := !q.NoGit && !hasGit(q.Dir)
 	res.GitInitialized = git
 	if q.DryRun {
@@ -111,21 +147,18 @@ func (d *Deps) Repo(_ context.Context, q RepoRequest) (RepoResult, []model.Warni
 	return res, warnings, nil
 }
 
-// repoPin resolves the ref that CI installs. An explicit pin stands; else it
-// comes from the running packdex, which a dev or dirty build cannot give.
-func (d *Deps) repoPin(explicit string) (string, []model.Warning) {
-	if explicit != "" {
-		return explicit, nil // NewPlan validates the characters
+// repoPin resolves the ref that CI installs. An explicit pin stands, then the
+// one a workspace already has; else it comes from the running packdex, which a
+// dev or dirty build cannot give.
+func (d *Deps) repoPin(q RepoRequest) string {
+	if q.Pin != "" {
+		return q.Pin
 	}
-	pin, ok := workspace.Ref(d.Version)
-	if ok {
-		return pin, nil
+	if pin := workspace.InstalledRef(q.Dir); pin != "" {
+		return pin
 	}
-	return "", []model.Warning{{
-		Code:    WarnRepoPin,
-		Message: fmt.Sprintf("packdex %s has no version to pin: give --pin <tag-or-commit>, or CI fails at the setup step", d.Version),
-		Entries: nil,
-	}}
+	pin, _ := workspace.Ref(d.Version)
+	return pin
 }
 
 // hasGit reports whether dir or a folder above it is already a repository.
