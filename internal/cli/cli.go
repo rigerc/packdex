@@ -35,6 +35,8 @@ type Env struct {
 	Endpoints  app.Endpoints
 	// Secrets is the keyring that holds the user's credentials; nil is none.
 	Secrets secrets.Store
+	// Open shows a file in the user's browser; nil is not possible.
+	Open func(path string) error
 	// Interactive is true when prompts may be shown.
 	Interactive bool
 }

@@ -41,7 +41,7 @@ All stored paths are relative and use `/`. A path MUST NOT:
 - **[code]** begin with `.packdex/`
 - **[code]** pass through a symlink that leaves the target folder
 
-`run/`, `run/<side>`, `dist/` and `dist/site/` MUST NOT be links when packdex chooses them itself, since Git can store
+`run/`, `run/<side>`, `dist/` and `website/` MUST NOT be links when packdex chooses them itself, since Git can store
 links and a cloned pack could send the output elsewhere. A folder named with `--to` or `--output` may be one. **[code]**
 
 These apply to every path from the manifest, lock, imported archives and platform APIs. A violation
@@ -528,12 +528,12 @@ commands that resolve fail with `key_missing`.
 
 ### 6.6 Web pages
 
-`packdex site [pack folder...]` writes `index.html`, `cabin.woff2` and `cabin-OFL.txt` (the font and its license) to `dist/site`
-or `--output`. It needs a current lock and does not change the pack.
+`packdex site [pack folder...]` writes `index.html`, `cabin.woff2` and `cabin-OFL.txt` (the font and its license) to `website/`
+in the pack, or to `--output`. It needs a current lock and does not change the pack.
 
 For several packs, `index.html` is a front page, and each pack gets the same files in a folder named with the
 slug of its name. A later pack with a slug that is taken adds its version; if that is taken too, it is an error.
-`dist/site` is then in the current folder. A run replaces the site that packdex wrote there before, including
+`--output` is then required, and asked for in a terminal. A run replaces the site that packdex wrote there before, including
 pages of packs that are not named any more. Pages that do not belong to a front page stay.
 
 The front page lists each project once. Projects of two packs are the same if they share a project ID on Modrinth

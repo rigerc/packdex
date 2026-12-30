@@ -87,7 +87,7 @@ func TestSite(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	dir := filepath.Join(w.dir, "dist", "site")
+	dir := filepath.Join(w.dir, "website")
 	want := SitePage{Name: "Test", Path: filepath.Join(dir, "index.html"), Projects: 3}
 	if got.Output != dir || !slices.Equal(got.Pages, []SitePage{want}) {
 		t.Fatalf("result = %+v", got)
@@ -112,7 +112,7 @@ func TestSite(t *testing.T) {
 	if _, _, err := w.d.Site(context.Background(), request); err != nil || snapshot(t, dir) != first {
 		t.Fatalf("a second build differs: %v", err)
 	}
-	if err := os.RemoveAll(filepath.Join(w.dir, "dist")); err != nil {
+	if err := os.RemoveAll(dir); err != nil {
 		t.Fatal(err)
 	}
 	if snapshot(t, w.dir) != before {
@@ -141,11 +141,11 @@ func TestSiteOutput(t *testing.T) {
 	if err := run(""); model.CodeOf(err) != model.CodePackNotFound {
 		t.Errorf("no pack: %v", err)
 	}
-	if err := os.Symlink(elsewhere, filepath.Join(w.dir, "dist")); err != nil {
+	if err := os.Symlink(elsewhere, filepath.Join(w.dir, "website")); err != nil {
 		t.Skip("no symlinks here")
 	}
 	if err := run("", w.dir); model.CodeOf(err) != model.CodeUnsafePath {
-		t.Errorf("dist is a link: %v", err)
+		t.Errorf("website is a link: %v", err)
 	}
 }
 
@@ -248,11 +248,15 @@ func TestSiteOfSeveralPacks(t *testing.T) {
 	}
 	copyPack("0.2.0")
 	request := SiteRequest{WorkDir: work, Packs: []string{w.dir, second}, Output: "", Progress: nil}
+	if _, _, err := w.d.Site(context.Background(), request); model.CodeOf(err) != model.CodeUsage || !strings.Contains(err.Error(), "folder") {
+		t.Fatalf("no --output: %v", err)
+	}
+	request.Output = "ours"
 	got, warnings, err := w.d.Site(context.Background(), request)
 	if err != nil {
 		t.Fatal(err)
 	}
-	dir := filepath.Join(work, "dist", "site")
+	dir := filepath.Join(work, "ours")
 	if got.Front != filepath.Join(dir, "index.html") || len(got.Pages) != 2 || got.Pages[0].Path != filepath.Join(dir, "test", "index.html") ||
 		got.Pages[1].Path != filepath.Join(dir, "test-0-2-0", "index.html") {
 		t.Fatalf("result = %+v", got)

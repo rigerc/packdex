@@ -37,6 +37,7 @@ dist/
 dist/
 *.tmp
 run/
+website/
 .packdex/
 .env
 .env.*

@@ -8,9 +8,9 @@ config files. With several packs it also writes a front page that compares them.
 rules, but not its pages for quests.
 
 ```
-packdex site                            # this pack, to dist/site/index.html
-packdex site packs/a packs/b            # a front page, and dist/site/<slug>/index.html for each
-packdex site --output public
+packdex site                            # this pack, to website/index.html in it
+packdex site --open                     # and shows it in the browser
+packdex site a b --output my-website    # a front page, and my-website/<slug>/index.html for each
 ```
 
 ## 1. Decisions
@@ -34,7 +34,8 @@ D5. **One output folder holds one site.** Each build replaces what an earlier bu
 including pages of packs that are no longer named. It only touches pages with
 `<meta name="generator" content="packdex">` and the two font files beside them, and removes only those that link
 up to a front page; other files, such as
-`CNAME`, stay. An `index.html` without that mark is an error. The default `dist/site` goes through
+`CNAME`, stay. An `index.html` without that mark is an error. The default is `website/` in the pack, which pack makers can find and
+upload. A site with several packs belongs to none of them, so it needs `--output`. The default goes through
 `install.RefuseLinks`. This replaces `packsite`'s `--prune`.
 
 D6. **No credentials.** The command does not open the keyring, and asks Modrinth without a token even if
@@ -120,7 +121,7 @@ compact rows and both themes in a browser, on wide and phone widths and without 
 Notes:
 
 - **Step 3:** tests also cover a name with `</script>`, an `index.html` that is not ours, a linked
-  `dist`, a second build with identical bytes, and a pack folder that is unchanged apart from `dist/`.
+  `website`, a second build with identical bytes, and a pack folder that is unchanged apart from `website/`.
   A release needs the font's licence: `cabin-OFL.txt` is written beside each page.
 - **Step 4:** a slug comes from the pack's name, as for exports. If two packs have the same one, the
   first named keeps it and the next gets its version behind it; if that is taken too, it is an error.

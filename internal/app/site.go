@@ -16,6 +16,9 @@ import (
 	"github.com/rigerc/packdex/internal/site"
 )
 
+// SiteFolder is where the page of a pack goes, in the pack.
+const SiteFolder = "website"
+
 // WarnDetailsMissing names projects that the page shows without a description.
 const WarnDetailsMissing model.Code = "details_missing"
 
@@ -23,7 +26,8 @@ const WarnDetailsMissing model.Code = "details_missing"
 type SiteRequest struct {
 	WorkDir string
 	Packs   []string // pack folders; none is the pack the user is working in
-	// Output is "" for dist/site: of the pack, or of WorkDir for several.
+	// Output is "" for SiteFolder in the pack. Several packs need one, since their
+	// site belongs to none of them.
 	Output   string
 	Progress Progress
 }
@@ -186,11 +190,10 @@ func openSitePacks(q SiteRequest) ([]*Pack, error) {
 // link, and the pages must not become part of a pack.
 func siteOutput(q SiteRequest, packs []*Pack) (string, error) {
 	if q.Output == "" {
-		root := packs[0].Dir
 		if len(packs) > 1 {
-			root = q.WorkDir
+			return "", usage("a site with several packs needs a folder of its own", "Add --output with a folder, such as --output my-website")
 		}
-		return filepath.Join(root, "dist", "site"), install.RefuseLinks(root, "dist", "site")
+		return filepath.Join(packs[0].Dir, SiteFolder), install.RefuseLinks(packs[0].Dir, SiteFolder)
 	}
 	dir := absFrom(q.WorkDir, q.Output)
 	for _, p := range packs {

@@ -8,10 +8,13 @@ need, and the paths of its config files.
 With several packs it also writes a front page that lists every project with the
 packs that have it, and compares two packs or two versions of one.
 
-The page is a folder of plain files for any web host. Its name, version and
-summary come from packdex.toml, and the descriptions, icons and categories of
-the projects from Modrinth and CurseForge. It never shows the contents of config
-files. The lock must be up to date.
+The page goes into the folder website in the pack. To publish it, upload that
+folder to any web host. A site with several packs belongs to none of them, so
+name a folder for it with --output.
+
+The name, version and summary come from packdex.toml, and the descriptions, icons
+and categories of the projects from Modrinth and CurseForge. The page never shows
+the contents of config files. The lock must be up to date.
 
 ```
 packdex site [pack folder...] [flags]
@@ -21,7 +24,8 @@ packdex site [pack folder...] [flags]
 
 ```
   -h, --help[=true|false]   help for site
-      --output string       folder for the pages (default: dist/site in the pack, or in the current folder for several)
+      --open[=true|false]   show the page in your browser
+      --output string       folder for the page (default: website in the pack; needed for several packs)
 ```
 
 ### Options inherited from parent commands
