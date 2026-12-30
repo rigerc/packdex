@@ -106,6 +106,27 @@ func TestModProblems(t *testing.T) {
 	}
 }
 
+func TestWronglyReadRequirementsAreReadAgain(t *testing.T) {
+	ctx := context.Background()
+	w := standard(t)
+	w.write("addon.jar", needyJar(t, "addon", "gone", "[2,)"))
+	w.add("addon.jar", "jei")
+
+	// An older packdex dropped requirements it could not parse, but did think
+	// it had read the jar: its nested mods are known.
+	p := w.pack()
+	e := p.Lock.Entries["addon"]
+	e.Requirements, e.NestedMods = nil, map[string]string{}
+	p.Lock.Entries["addon"] = e
+	if err := p.Save(); err != nil {
+		t.Fatal(err)
+	}
+	res, _, err := w.d.Audit(ctx, w.dir, false)
+	if err != nil || !slices.ContainsFunc(res.Findings, func(f Finding) bool { return f.Kind == FindModMissing && f.Key == "addon" }) {
+		t.Fatalf("audit = %+v, %v", res, err)
+	}
+}
+
 func TestVersion1LockIsFilledFromTheCache(t *testing.T) {
 	ctx := context.Background()
 	w := standard(t)

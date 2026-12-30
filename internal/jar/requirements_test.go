@@ -72,6 +72,14 @@ type="required"
 		{name: "owner that is not in the jar", files: map[string]string{neoForgeToml: "[[mods]]\nmodId=\"a\"\n" + placeholder}, want: map[string][]string{}},
 		{name: "no metadata", files: map[string]string{"a.class": "x"}, want: map[string][]string{}},
 		{
+			name: "comment after the header",
+			files: map[string]string{neoForgeToml: main + "[[dependencies.main]] #optional\nmodId=\"neoforge\"\ntype=\"required\"\nversionRange=\"[21.1.235,)\"\n" +
+				"[[dependencies.main]]#optional\nmodId=\"linearbearing\"\ntype=\"required\"\nversionRange=\"[1.3.5,)\"\n" +
+				"[[dependencies.\"main\"]]   # quoted owner\nmodId=\"quoted\"\ntype=\"required\"\n" +
+				"[[dependencies.other]] #owned by a mod that is not in the jar\nmodId=\"stranger\"\ntype=\"required\"\n"},
+			want: map[string][]string{"neoforge": {"[21.1.235,)"}, "linearbearing": {"[1.3.5,)"}, "quoted": {""}},
+		},
+		{
 			name: "several owners may demand differently",
 			files: map[string]string{neoForgeToml: `[[dependencies.one]]
 modId="neoforge"
