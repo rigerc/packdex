@@ -277,6 +277,41 @@ func hasWarning(r Report, code model.Code, key string) bool {
 	return slices.ContainsFunc(r.Warnings, func(w model.Warning) bool { return w.Code == code && slices.Contains(w.Entries, key) })
 }
 
+func TestExportServerModsOnClient(t *testing.T) {
+	for _, on := range []bool{false, true} {
+		o := tablePack(t)
+		e := o.Lock.Entries["mr"]
+		e.Side = model.SideServer
+		o.Lock.Entries["mr"] = e
+		o.Manifest.ServerModsOnClient = on
+
+		_, files, _ := export(t, o)
+		var index mrIndex
+		if err := json.Unmarshal([]byte(files["modrinth.index.json"]), &index); err != nil {
+			t.Fatal(err)
+		}
+		want := mrEnv{Client: "unsupported", Server: "required"}
+		if on {
+			want.Client = "required"
+		}
+		found := false
+		for _, f := range index.Files {
+			if f.Path == "mods/mr.jar" {
+				found = *f.Env == want
+			}
+		}
+		if !found {
+			t.Errorf("on=%v: mr.jar does not have env %v", on, want)
+		}
+
+		o.Target = TargetCurseForge
+		_, files, _ = export(t, o)
+		if _, ok := files["overrides/mods/mr.jar"]; ok != on {
+			t.Errorf("on=%v: in the CurseForge zip: %v", on, ok)
+		}
+	}
+}
+
 func TestExportBlockedStrictAndCheck(t *testing.T) {
 	no, yes := false, true
 	o := tablePack(t)

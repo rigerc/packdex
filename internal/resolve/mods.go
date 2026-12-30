@@ -153,7 +153,7 @@ func settings(m *manifest.Manifest, key string) manifest.Entry {
 }
 
 func entrySide(l *lock.Lock, m *manifest.Manifest, key string) model.Side {
-	return l.Entries[key].EffectiveSide(settings(m, key))
+	return l.Entries[key].EffectiveSide(m, key)
 }
 
 func newModCheck(l *lock.Lock, m *manifest.Manifest, side model.Side) *modCheck {

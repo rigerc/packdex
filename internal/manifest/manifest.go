@@ -28,8 +28,9 @@ type rawManifest struct {
 		Name    string `toml:"name"`
 		Version string `toml:"version"`
 	} `toml:"loader"`
-	Targets []model.Source `toml:"targets"`
-	Sources struct {
+	Targets            []model.Source `toml:"targets"`
+	ServerModsOnClient bool           `toml:"server_mods_on_client"`
+	Sources            struct {
 		Prefer []model.Source `toml:"prefer"`
 	} `toml:"sources"`
 	Mods          map[string]rawEntry `toml:"mods"`
@@ -173,8 +174,9 @@ func (c checker) manifest(raw rawManifest) (*Manifest, error) {
 	m := &Manifest{
 		Format: int(format), Name: raw.Name, Version: raw.Version, Summary: raw.Summary,
 		Authors: raw.Authors, License: raw.License, Minecraft: raw.Minecraft, AcceptMinecraft: raw.Accept,
-		Loader:  model.Loader{Name: raw.Loader.Name, Version: raw.Loader.Version},
-		Targets: targets, Prefer: prefer, Mods: nil, ResourcePacks: nil, Shaders: nil,
+		Loader:             model.Loader{Name: raw.Loader.Name, Version: raw.Loader.Version},
+		ServerModsOnClient: raw.ServerModsOnClient,
+		Targets:            targets, Prefer: prefer, Mods: nil, ResourcePacks: nil, Shaders: nil,
 	}
 	seen := map[string]string{}
 	for _, t := range []struct {

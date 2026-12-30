@@ -34,7 +34,8 @@ writes nothing. `--strict` also stops on warnings. `dist/bundled.md` lists each
 bundled file with its license and project link. This is a helper, not legal
 advice: checking licenses is your job.
 
-A CurseForge zip leaves out server-only entries. A server zip holds `mods/`,
+A CurseForge zip leaves out server-only entries, unless the manifest has
+`server_mods_on_client = true`. A server zip holds `mods/`,
 `files/common`, `files/server` and `bundled.md`. It does not contain NeoForge.
 Every jar in it is redistributed, so the table applies to all of them.
 

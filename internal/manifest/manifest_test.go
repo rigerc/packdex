@@ -257,6 +257,24 @@ func FuzzEdit(f *testing.F) {
 
 func first(out []byte, _ error) []byte { return out }
 
+func TestServerModsOnClient(t *testing.T) {
+	m, err := Parse([]byte(header))
+	if err != nil || m.ServerModsOnClient {
+		t.Fatalf("default: %v, %v", m, err)
+	}
+	m, err = Parse([]byte("server_mods_on_client = true\n" + header))
+	if err != nil || !m.ServerModsOnClient {
+		t.Fatalf("set: %v, %v", m, err)
+	}
+	out, err := Render(m)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if again, err := Parse(out); err != nil || !again.ServerModsOnClient {
+		t.Fatalf("rendered: %s, %v", out, err)
+	}
+}
+
 func TestAcceptMinecraftSurvivesEditing(t *testing.T) {
 	src := strings.Replace(header, "format = 1", "format = 2\naccept_minecraft = [\"1.21\", \"1.20\"] # close enough", 1) + "[mods]\n"
 	out, err := SetEntry([]byte(src), model.TypeMod, "x", Entry{})
