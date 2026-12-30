@@ -9,6 +9,7 @@ const sidebar = [
   { label: 'Guides', items: [
     { label: 'Importing', link: '/guides/importing' },
     { label: 'Exporting', link: '/guides/exporting' },
+    { label: 'Publishing a page', link: '/guides/publishing-a-page' },
     { label: 'Servers', link: '/guides/servers' },
     { label: 'Configuration', link: '/configuration' },
   ] },

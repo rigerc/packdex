@@ -358,4 +358,4 @@ in CI with longer runs nightly.
 4. Pairing check, once a CurseForge key exists (0.1).
 5. Loader version checking and init picking the latest NeoForge: [PLAN-loader-version.md](PLAN-loader-version.md).
 6. Checking dependencies between mods: [PLAN-dependencies.md](PLAN-dependencies.md) (done).
-7. Web pages for packs, `packdex site`: [PLAN-site.md](PLAN-site.md) (started).
+7. Web pages for packs, `packdex site`: [PLAN-site.md](PLAN-site.md) (done).

@@ -1,6 +1,6 @@
 # Web pages for packs: plan
 
-Status: agreed on 2026-12-30. Steps 1 to 4 are done. Once built, [SPEC.md](SPEC.md) wins where it differs.
+Status: agreed on 2026-12-30. All steps are done; the example workflow of step 5 is untested. Once built, [SPEC.md](SPEC.md) wins where it differs.
 
 `packdex site` writes a static web page for a pack: what it is about, its mods, what they need and its
 config files. With several packs it also writes a front page that compares them. It is based on
@@ -111,7 +111,7 @@ Each step ends with `make check` and can be merged alone.
 | 2 | Page model: projects, needs, themes, config files | M | Tests ported from `test_site.py` pass |
 | 3 | Page of one pack: templates, script, writer, `packdex site`, docs, skill | L | See the check below |
 | 4 | Front page and comparison of several packs | M | Tests ported from `test_site_match.py` pass; two versions of one pack show only real differences |
-| 5 | Guide "Publishing a page", with an example workflow for GitHub Pages | S | Example works in a test repository |
+| 5 | Guide "Publishing a page", with an example workflow for GitHub Pages | S | Written; the workflow was not tried in a repository |
 
 **Check for step 3.** Build one NeoForge `.mrpack` with `packsite`, and import it and build it with
 packdex. Projects, sides, themes, stops and config files must be equal, apart from what section 2

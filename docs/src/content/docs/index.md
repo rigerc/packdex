@@ -71,6 +71,7 @@ or set `CURSEFORGE_API_KEY`. Never put a key in a file of the pack.
 - [Commands](/packdex/commands/)
 - Guides: [importing](/packdex/guides/importing/),
   [exporting](/packdex/guides/exporting/),
+  [publishing a page](/packdex/guides/publishing-a-page/),
   [servers](/packdex/guides/servers/)
 - [Manifest reference](/packdex/reference/manifest/)
 - [Format specification](https://github.com/rigerc/packdex/blob/main/spec/SPEC.md) and [JSON Schemas](https://github.com/rigerc/packdex/tree/main/spec/schemas)

@@ -16,7 +16,8 @@ mods need which.
 It goes into the folder `website` in the pack. Open `index.html` there, or let
 `--open` show it in your browser. To publish the page, upload the whole folder to
 a web host. Run the command again after you change the pack, and upload the folder
-again. `--output` names another folder.
+again. `--output` names another folder. See
+[publishing a page](/packdex/guides/publishing-a-page/).
 
 The name, version and `summary` come from `packdex.toml`. Descriptions, icons and
 categories come from Modrinth, and for projects that are only on CurseForge from
