@@ -3,7 +3,7 @@
 Remove entries and the dependencies nothing else needs
 
 ```
-packdex rm <key...> [flags]
+packdex rm [key...] [flags]
 ```
 
 ### Options

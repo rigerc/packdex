@@ -5,6 +5,9 @@ Add mods, resource packs or shaders
 Add projects by slug, ID, mr: or cf: reference, Modrinth, CurseForge or GitHub URL,
 direct https file URL, or the path of a local jar.
 
+Without a reference and with prompts allowed, packdex asks what to look for and
+which of the hits to add.
+
 With --missing, name nothing: packdex looks for the projects that provide the mods
 that jars in the pack need and it lacks. A project is added only after its file was
 read and does bring the mod.

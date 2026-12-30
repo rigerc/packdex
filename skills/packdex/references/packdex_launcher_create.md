@@ -6,7 +6,7 @@ Create an instance with the pack's Minecraft and NeoForge versions, without
 overwriting anything, and link it to this pack for packdex play.
 
 ```
-packdex launcher create <launcher> <instance> [flags]
+packdex launcher create [launcher] [instance] [flags]
 ```
 
 ### Options

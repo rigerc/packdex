@@ -20,6 +20,8 @@ func (r *runner) addCommand() *cobra.Command {
 		Short: "Add mods, resource packs or shaders",
 		Long: "Add projects by slug, ID, mr: or cf: reference, Modrinth, CurseForge or GitHub URL,\n" +
 			"direct https file URL, or the path of a local jar.\n\n" +
+			"Without a reference and with prompts allowed, packdex asks what to look for and\n" +
+			"which of the hits to add.\n\n" +
 			"With --missing, name nothing: packdex looks for the projects that provide the mods\n" +
 			"that jars in the pack need and it lacks. A project is added only after its file was\n" +
 			"read and does bring the mod.",
@@ -27,11 +29,21 @@ func (r *runner) addCommand() *cobra.Command {
 			if missing {
 				return cobra.NoArgs(cmd, args)
 			}
+			if r.mayAsk() && len(args) == 0 {
+				return nil // the picker asks what to look for
+			}
 			return cobra.MinimumNArgs(1)(cmd, args)
 		},
 	}
 	cmd.RunE = func(cmd *cobra.Command, args []string) error {
 		return r.do(cmd, func(ctx context.Context, d *app.Deps) (Output, error) {
+			if len(args) == 0 && !missing && r.mayAsk() {
+				picked, err := r.searchPick(ctx, d, model.Type(typ))
+				if err != nil {
+					return Output{Data: nil, Text: nil, Warnings: nil}, err
+				}
+				args = picked
+			}
 			opts := o
 			opts.Refs = args
 			opts.Type, opts.Source = model.Type(typ), model.Source(source)

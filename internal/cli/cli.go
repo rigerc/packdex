@@ -69,6 +69,9 @@ type runner struct {
 	noInput bool
 	catalog string
 	dir     string // --dir, as given
+	// prompter is the one prompter of this run, created on demand. Sharing it
+	// keeps answers that the reader has buffered for later questions.
+	prompter prompter
 }
 
 // envOff reports whether a variable holds prompts back. It counts as set when

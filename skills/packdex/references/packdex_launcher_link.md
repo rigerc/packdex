@@ -6,7 +6,7 @@ Link an existing instance to this pack for packdex play. The link is kept in
 .packdex/local.toml, which is not for Git.
 
 ```
-packdex launcher link <launcher> <instance> [flags]
+packdex launcher link [launcher] [instance] [flags]
 ```
 
 ### Options

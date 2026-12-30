@@ -87,9 +87,9 @@ func isListItem(key string) bool {
 type credentialKind int
 
 const (
-	askCredential credentialKind = iota // a terminal, and prompts are allowed
-	denyCredential                      // a terminal, but prompts are not allowed
-	pipeCredential                      // piped input, read as it is
+	askCredential  credentialKind = iota // a terminal, and prompts are allowed
+	denyCredential                       // a terminal, but prompts are not allowed
+	pipeCredential                       // piped input, read as it is
 )
 
 // credentialHow decides where the value comes from: a terminal asks, a terminal

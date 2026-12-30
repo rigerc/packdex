@@ -3,7 +3,7 @@
 Build a pack file for Modrinth, CurseForge or a server
 
 ```
-packdex export modrinth|curseforge|server [flags]
+packdex export [modrinth|curseforge|server] [flags]
 ```
 
 ### Options

@@ -48,11 +48,16 @@ type plainPrompt struct {
 
 // prompts returns the prompter of this run: huh when the terminal can drive it,
 // else the plain prompter, which covers scripts, tests and every other stdin.
+// One run has one prompter, so that answers left in the reader are not lost.
 func (r *runner) prompts() prompter {
-	if r.useHuh() {
-		return huhPrompt{r: r}
+	if r.prompter == nil {
+		if r.useHuh() {
+			r.prompter = huhPrompt{r: r}
+		} else {
+			r.prompter = plainPrompt{r: r, in: bufio.NewReader(r.env.Stdin)}
+		}
 	}
-	return plainPrompt{r: r, in: bufio.NewReader(r.env.Stdin)}
+	return r.prompter
 }
 
 // choose is the prompt of an ambiguous add: which of the matches to use.

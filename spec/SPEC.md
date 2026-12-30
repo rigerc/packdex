@@ -706,6 +706,12 @@ not `0` or `false`. `--yes` skips the other prompts, but never the one for the E
 command fails fast and names what is missing; piped input is still read where a command reads a value from
 stdin. A cancelled prompt, for example with Ctrl+C, ends the command with `cancelled` and exit 1.
 
+When prompts are allowed, a command also accepts a missing argument that a picker fills in: `export` asks for
+the target, `rm` asks for the entries and a confirmation, `launcher link` and `create` ask for the launcher and
+the instance (`create` asks for a new name), and `add` without references asks what to look for and which of
+the hits to add, as `mr:` or `cf:` references. `add --missing` keeps the projects that earlier rounds of the
+same run added when the rest is cancelled.
+
 ## 9. Versioning
 
 Manifest `format`, `lock_version` and `state_version` change separately.
