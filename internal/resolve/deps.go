@@ -284,11 +284,16 @@ func (s *session) identify(ctx context.Context, w *wanted) error {
 		}
 		w.project = rel.File.ProjectID
 	}
-	var err error
-	if w.id, err = s.lookup(ctx, w.source, w.project); err != nil {
-		return named("dependency of "+w.parent, w.parent, err)
+	ignores := len(s.ignored(w.parent)) > 0
+	// The other platform's ID only helps to find what this one does not, and
+	// the catalog allows few requests. An ignored key may be known by either.
+	if ignores || s.match(s.entries, w.source, w.project) == "" {
+		var err error
+		if w.id, err = s.lookup(ctx, w.source, w.project); err != nil {
+			return named("dependency of "+w.parent, w.parent, err)
+		}
 	}
-	if len(s.ignored(w.parent)) > 0 {
+	if ignores {
 		proj, err := pl.Project(ctx, w.project)
 		if err != nil && !soft(ctx, err) {
 			return named("dependency of "+w.parent, w.parent, err)
