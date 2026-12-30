@@ -26,6 +26,7 @@ if ! "${GO:-go}" run github.com/yardenshoham/cobra-to-skills@v0.1.0 generate "$b
 	--description "Build and maintain NeoForge modpacks for Modrinth and CurseForge with the packdex CLI. Use when creating, importing, updating, auditing, installing, test-running or exporting a NeoForge modpack, when adding or removing mods, resource packs or shaders, or when a folder has packdex.toml or packdex.lock." \
 	--notes '"Pass `--json` to get one JSON object on stdout: check `ok`, then read `data`, or `error.code` and `error.hint`. Progress goes to stderr."' \
 	--notes '"packdex prompts only in a terminal, and never with `--json`. `--yes` skips prompts, except the one for the Minecraft EULA."' \
+	--notes '"Use `-C <folder>` to work on a pack in another folder. Other relative paths in the command then start from that folder too."' \
 	--notes '"Pass `--accept-eula` to `run server` only when the user has said that they accept the Minecraft EULA."' \
 	--notes '"Preview a change where the command allows it: `add --dry-run`, `install --dry-run`, `update --check`, `export --check`."' \
 	--notes '"Use `--force` and `--overwrite` only when the user agrees: they accept incompatibilities and replace edited files."' \
