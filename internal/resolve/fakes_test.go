@@ -133,6 +133,7 @@ type world struct {
 	fetchErr error
 	mu       sync.Mutex
 	fetched  []string
+	lookups  []string // project IDs the catalog was asked for
 }
 
 func newWorld(t *testing.T) *world {
@@ -140,7 +141,7 @@ func newWorld(t *testing.T) *world {
 	mk := func(s model.Source) *fake {
 		return &fake{source: s, mu: sync.Mutex{}, projects: map[string]platform.Project{}, releases: map[string][]platform.Release{}, err: nil, hashErr: nil, calls: 0}
 	}
-	return &world{t: t, mr: mk(mr), cf: mk(cf), ids: nil, partial: false, catErr: nil, modIDs: map[string][]string{}, requires: map[string]map[string][]string{}, fetchErr: nil, mu: sync.Mutex{}, fetched: nil}
+	return &world{t: t, mr: mk(mr), cf: mk(cf), ids: nil, partial: false, catErr: nil, modIDs: map[string][]string{}, requires: map[string]map[string][]string{}, fetchErr: nil, mu: sync.Mutex{}, fetched: nil, lookups: nil}
 }
 
 func (w *world) on(s model.Source) *fake {
@@ -204,6 +205,9 @@ func (w *world) link(slug string) {
 }
 
 func (w *world) Lookup(_ context.Context, ref catalog.Ref) (catalog.Identity, error) {
+	w.mu.Lock()
+	w.lookups = append(w.lookups, ref.Value)
+	w.mu.Unlock()
 	if w.catErr != nil {
 		return catalog.Identity{}, w.catErr
 	}

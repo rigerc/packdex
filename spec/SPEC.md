@@ -350,6 +350,9 @@ names both parents. A dependency that is not in the manifest and has no `release
 
 After `rm`, entries without a `request` that nothing needs are removed.
 
+The other platform's ID is looked up only when no entry has the dependency under its own platform's ID, or
+when the parent has `ignore_dependencies`.
+
 ### 5.3 Pairing by size
 
 Used when hashes are unavailable. Candidates are the counterpart project's files for the same
