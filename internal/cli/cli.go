@@ -1,4 +1,4 @@
-// Package cli defines the packdex commands: flags, prompts, and text or JSON
+// Package cli defines the Modbox commands: flags, prompts, and text or JSON
 // output. The work itself is in internal/app.
 package cli
 
@@ -27,7 +27,7 @@ type Env struct {
 	Stdout  io.Writer
 	Stderr  io.Writer
 	Getenv  func(string) string
-	// Environ is the whole environment, as for os.Environ. Programs that packdex
+	// Environ is the whole environment, as for os.Environ. Programs that Modbox
 	// starts for a server get it without the credentials.
 	Environ    []string
 	Dir        string // working folder
@@ -80,7 +80,7 @@ func Run(ctx context.Context, env Env, args []string) int {
 	// Cobra found the mistake: unknown command, bad flag, wrong arguments.
 	// A flag error can stop parsing before --json is seen.
 	r.json = r.json || wantsJSON(args)
-	usage := &model.Error{Code: model.CodeUsage, Message: err.Error(), Hint: "Run packdex --help", Entries: nil, Err: nil}
+	usage := &model.Error{Code: model.CodeUsage, Message: err.Error(), Hint: "Run modbox --help", Entries: nil, Err: nil}
 	r.finish(Output{Data: nil, Text: nil, Warnings: nil}, false, usage)
 	return ExitCode(usage)
 }
@@ -119,7 +119,7 @@ func (r *reported) Unwrap() error { return r.err }
 
 func (r *runner) root() *cobra.Command {
 	root := &cobra.Command{
-		Use:           "packdex",
+		Use:           "modbox",
 		Short:         "Build and maintain NeoForge modpacks for Modrinth and CurseForge",
 		Version:       r.env.Version,
 		SilenceErrors: true,

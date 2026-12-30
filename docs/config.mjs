@@ -6,6 +6,6 @@ export default {
   basePath: isProduction ? "/packdex" : "/",
   github: "https://github.com/rigerc/packdex/",
   githubDocs: "https://github.com/rigerc/packdex/",
-  title: "packdex",
-  description: "Build and maintain NeoForge modpacks for Modrinth and CurseForge.",
+  title: "Modbox",
+  description: "Build and manage reproducible Minecraft modpacks.",
 }

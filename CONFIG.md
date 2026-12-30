@@ -1,15 +1,15 @@
 # Configuration
 
-packdex needs no configuration. Settings are per user, in `config.toml` in the
-`packdex` folder of your system's config folder:
+modbox needs no configuration. Settings are per user, in `config.toml` in the
+`modbox` folder of your system's config folder:
 
 | System | Usual path |
 |---|---|
-| Linux | `~/.config/packdex/config.toml` |
-| macOS | `~/Library/Application Support/packdex/config.toml` |
-| Windows | `%AppData%\packdex\config.toml` |
+| Linux | `~/.config/modbox/config.toml` |
+| macOS | `~/Library/Application Support/modbox/config.toml` |
+| Windows | `%AppData%\modbox\config.toml` |
 
-`packdex config path` prints it.
+`modbox config path` prints it.
 
 ```toml
 format = 1
@@ -24,7 +24,7 @@ concurrency = 8
 | `launchers.<name>.command` | on `PATH` | List: program and leading arguments for the launcher, such as `["flatpak", "run", "org.prismlauncher.PrismLauncher"]` |
 | `launchers.<name>.dir` | system launcher folder | Launcher data folder, an absolute path |
 | `catalog` | `auto` | Where to look projects up: `auto` uses ModDex and falls back to the platforms, `moddex` fails instead of falling back, `direct` never calls ModDex |
-| `cache_dir` | `packdex` in the user cache folder | Downloads and cached responses |
+| `cache_dir` | `modbox` in the user cache folder | Downloads and cached responses |
 | `concurrency` | `8` | Parallel downloads, 1 to 32 |
 
 Launcher settings use one of the names `prism`, `pandora` or `cmd-launcher`:
@@ -35,15 +35,15 @@ command = ["prismlauncher"]
 dir = "/home/you/.local/share/PrismLauncher"
 ```
 
-The command is passed as a list, never through a shell. packdex removes its own
+The command is passed as a list, never through a shell. modbox removes its own
 credentials from the launcher's environment and never passes account or offline
 flags.
 
 ```sh
-packdex config set concurrency 4
-packdex config set catalog ""           # remove a setting
-packdex config get catalog
-packdex config list
+modbox config set concurrency 4
+modbox config set catalog ""           # remove a setting
+modbox config get catalog
+modbox config list
 ```
 
 The flag `--catalog` wins for one run.
@@ -62,33 +62,33 @@ All of them are optional.
 | `github_token` | `GITHUB_TOKEN` | A GitHub token, for a higher GitHub rate limit |
 
 ```sh
-packdex config set curseforge_api_key      # asks without showing it
-packdex config set curseforge_api_key ""   # delete it
-packdex config list                        # shows "set" and where it comes from
+modbox config set curseforge_api_key      # asks without showing it
+modbox config set curseforge_api_key ""   # delete it
+modbox config list                        # shows "set" and where it comes from
 ```
 
 `config set` saves a credential in the system keyring: the macOS Keychain, the
 Windows Credential Manager, or a Secret Service such as GNOME Keyring or KWallet
-on Linux. packdex never writes one to a file. Where there is no keyring, as on
+on Linux. modbox never writes one to a file. Where there is no keyring, as on
 most servers and in CI, use the environment variable. It also wins over the
 keyring.
 
 Older versions kept credentials in a `[credentials]` table of `config.toml`.
-packdex no longer uses them and warns until they are gone: `config set` saves the
+modbox no longer uses them and warns until they are gone: `config set` saves the
 credential in the keyring and removes it from the file. If the file was ever
 committed or shared, get a new key from the service instead of moving the old one.
 
 Public Modrinth projects need no token, and one does not raise Modrinth's rate
 limit. Create it in your Modrinth account settings with only the scopes to read
-projects and versions: packdex never writes to Modrinth. Modrinth ignores a token
+projects and versions: modbox never writes to Modrinth. Modrinth ignores a token
 that is wrong or has expired, so the private project is then "not found".
 
-A private project you add is named in `packdex.toml`, and `packdex.lock` holds the
+A private project you add is named in `modbox.toml`, and `modbox.lock` holds the
 download URL of its file. Keep that in mind before you share the pack.
 
 ## Per pack, per computer
 
-`.packdex/local.toml` in a pack folder remembers the game folders given with
-`install --to` and the `[launcher]` instance linked by `packdex launcher link`
+`.modbox/local.toml` in a pack folder remembers the game folders given with
+`install --to` and the `[launcher]` instance linked by `modbox launcher link`
 or `create`. It is not for Git. See the
 [schema](spec/schemas/local.schema.json).

@@ -1,6 +1,6 @@
 # Quality checks from go-agentic-template, adapted to the larger CLI codebase.
 GO ?= go
-BIN := dist/packdex
+BIN := dist/modbox
 LINTER_BIN := ./custom-gcl
 COVERAGE_FILE := coverage.out
 COVERAGE_MIN ?= 80
@@ -77,10 +77,10 @@ fuzz:
 
 build:
 	@mkdir -p dist
-	$(GO) build -trimpath -ldflags '$(LDFLAGS)' -o $(BIN) ./cmd/packdex
+	$(GO) build -trimpath -ldflags '$(LDFLAGS)' -o $(BIN) ./cmd/modbox
 
 run:
-	$(GO) run -ldflags '$(LDFLAGS)' ./cmd/packdex
+	$(GO) run -ldflags '$(LDFLAGS)' ./cmd/modbox
 
 audit:
 	@command -v govulncheck >/dev/null 2>&1 || { \

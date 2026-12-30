@@ -1,4 +1,4 @@
-// Package main is the packdex command.
+// Package main is the modbox command.
 package main
 
 import (

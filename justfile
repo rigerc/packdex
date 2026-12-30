@@ -2,7 +2,7 @@
 # ================================================================================
 set shell := ["zsh", "-cu"]
 
-PACKAGE := "packdex"
+PACKAGE := "modbox"
 PACKAGE_BIN := "./bin/" + PACKAGE
 PACKAGE_CMD := "./cmd/" + PACKAGE
 VERSION := `git describe --tags --always --dirty 2>/dev/null || echo dev`

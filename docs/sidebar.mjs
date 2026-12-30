@@ -4,7 +4,7 @@ const commands = [
 ];
 
 const sidebar = [
-  { label: 'packdex', link: '/' },
+  { label: 'Modbox', link: '/' },
   { label: 'Install', link: '/install' },
   { label: 'Guides', items: [
     { label: 'Importing', link: '/guides/importing' },

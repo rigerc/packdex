@@ -1,11 +1,11 @@
-# packdex
+# Modbox
 
-packdex is a command line tool that builds and maintains **NeoForge** modpacks
+modbox is a command line tool that builds and maintains **NeoForge** modpacks
 and exports them for Modrinth and CurseForge. A pack is a folder of plain files
 that you keep in Git.
 
-- `packdex.toml` lists what you want.
-- `packdex.lock` records the exact files, with their hashes.
+- `modbox.toml` lists what you want.
+- `modbox.lock` records the exact files, with their hashes.
 - `files/` holds configs and other files that are copied as they are.
 
 It imports `.mrpack`, CurseForge zips and packwiz packs, installs into a client
@@ -18,42 +18,42 @@ You need Go 1.27.5 or newer to build it.
 
 ```sh
 git clone https://github.com/rigerc/packdex
-cd packdex
-make build                     # writes dist/packdex
+cd modbox
+make build                     # writes dist/modbox
 ```
 
-Put `dist/packdex` on your `PATH`. Then start a pack:
+Put `dist/modbox` on your `PATH`. Then start a pack:
 
 ```sh
-packdex init my-pack --minecraft 1.21.1   # the newest NeoForge is picked
+modbox init my-pack --minecraft 1.21.1   # the newest NeoForge is picked
 cd my-pack
-packdex add jade               # by slug, ID or URL
-packdex install                # into run/client
-packdex export modrinth        # into dist/
+modbox add jade               # by slug, ID or URL
+modbox install                # into run/client
+modbox export modrinth        # into dist/
 ```
 
 Or start from a pack you already have:
 
 ```sh
-packdex import ~/Downloads/pack.mrpack --to my-pack
+modbox import ~/Downloads/pack.mrpack --to my-pack
 ```
 
 Play a pack through a supported launcher (Prism, Pandora or cmd-launcher):
 
 ```sh
-packdex launcher create prism my-pack   # or launcher link for an existing instance
-packdex play                            # install the client side and start it
+modbox launcher create prism my-pack   # or launcher link for an existing instance
+modbox play                            # install the client side and start it
 ```
 
 ## Limits
 
 - NeoForge only. Minecraft 1.20.1 or later. No Forge, Fabric or Quilt.
-- packdex does not download Minecraft or NeoForge for the client. `packdex play`
+- modbox does not download Minecraft or NeoForge for the client. `modbox play`
   installs a pack into a launcher instance (Prism, Pandora or cmd-launcher) and
   asks the launcher to fetch the game and start it. `run server` installs the
   server's NeoForge for local testing.
 - Pairing a mod's Modrinth and CurseForge files by size is probable, not
-  proven. packdex says which entries are unproven. How often size pairing is
+  proven. modbox says which entries are unproven. How often size pairing is
   right has not been measured yet (see `scripts/paircheck`).
 - The CurseForge export for Minecraft 1.20.1 uses a loader ID that is not
   verified against the CurseForge app.
@@ -62,9 +62,9 @@ packdex play                            # install the client side and start it
 
 ## CurseForge key
 
-A CurseForge API key is **optional**. packdex ships without one. To read files
+A CurseForge API key is **optional**. modbox ships without one. To read files
 from CurseForge, get your own key from CurseForge and run
-`packdex config set curseforge_api_key`, which saves it in your system's keyring,
+`modbox config set curseforge_api_key`, which saves it in your system's keyring,
 or set `CURSEFORGE_API_KEY`. Never put a key in a file of the pack.
 
 ## Documentation
@@ -80,10 +80,10 @@ or set `CURSEFORGE_API_KEY`. Never put a key in a file of the pack.
 
 ## Credits
 
-packdex can use [ModDex](https://moddex.gg) to find projects and to link a mod's
-Modrinth and CurseForge pages. Ratings it shows are reviews from ModDex. packdex
+modbox can use [ModDex](https://moddex.gg) to find projects and to link a mod's
+Modrinth and CurseForge pages. Ratings it shows are reviews from ModDex. modbox
 is an independent project and is not made or endorsed by ModDex, Modrinth,
-CurseForge or NeoForged. If ModDex is unavailable, packdex asks the platforms
+CurseForge or NeoForged. If ModDex is unavailable, modbox asks the platforms
 directly.
 
 ## Development
