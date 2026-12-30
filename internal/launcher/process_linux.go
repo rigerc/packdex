@@ -1,6 +1,6 @@
 //go:build linux
 
-package prism
+package launcher
 
 import (
 	"os"
@@ -9,15 +9,15 @@ import (
 	"strings"
 )
 
-// listProcesses reads the command lines and working folders of local processes
+// ListProcesses reads the command lines and working folders of local processes
 // from /proc. Processes that cannot be read are skipped.
-func listProcesses() ([]process, error) {
+func ListProcesses() ([]Process, error) {
 	entries, err := os.ReadDir("/proc")
 	if err != nil {
 		return nil, err
 	}
 	self := os.Getpid()
-	out := make([]process, 0, 64)
+	out := make([]Process, 0, 64)
 	for _, entry := range entries {
 		if !entry.IsDir() {
 			continue
@@ -42,7 +42,7 @@ func listProcesses() ([]process, error) {
 		if link, err := os.Readlink(filepath.Join(dir, "cwd")); err == nil {
 			cwd = link
 		}
-		out = append(out, process{name: filepath.Base(parts[0]), args: parts, cwd: cwd})
+		out = append(out, Process{Name: filepath.Base(parts[0]), Args: parts, Cwd: cwd})
 	}
 	return out, nil
 }

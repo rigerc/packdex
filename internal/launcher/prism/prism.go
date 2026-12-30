@@ -28,13 +28,13 @@ const (
 // Prism is the Prism Launcher adapter.
 type Prism struct {
 	rt        launcher.Runtime
-	processes processLister
+	processes launcher.ProcessLister
 }
 
 // New returns the Prism adapter for rt. Tests pass their own process lister.
-func New(rt launcher.Runtime) *Prism { return newPrism(rt, listProcesses) }
+func New(rt launcher.Runtime) *Prism { return newPrism(rt, launcher.ListProcesses) }
 
-func newPrism(rt launcher.Runtime, processes processLister) *Prism {
+func newPrism(rt launcher.Runtime, processes launcher.ProcessLister) *Prism {
 	return &Prism{rt: rt, processes: processes}
 }
 
@@ -355,10 +355,10 @@ func (p *Prism) SetVersions(ctx context.Context, i launcher.Instance, s launcher
 		return ioFail(err, "cannot inspect %s", instDir)
 	}
 	if procs, err := p.processes(); err == nil {
-		if javaUsing(i.Path, procs) {
+		if launcher.JavaUsing(i.Path, procs) {
 			return fail(model.CodeConflict, "Close the game and run packdex play again", nil, "instance %s is running", i.Name)
 		}
-		if anyProcess(procs, isPrismProgram) {
+		if launcher.AnyProcess(procs, isPrismProgram) {
 			return fail(model.CodeConflict, "Quit Prism Launcher and run packdex play again", nil,
 				"Prism Launcher is open, so it would overwrite changes to instance %s", i.Name)
 		}
@@ -431,7 +431,7 @@ func (p *Prism) Running(ctx context.Context, i launcher.Instance) (launcher.RunS
 	if err != nil {
 		return launcher.RunningUnknown, nil
 	}
-	if javaUsing(i.Path, procs) {
+	if launcher.JavaUsing(i.Path, procs) {
 		return launcher.RunningYes, nil
 	}
 	return launcher.RunningUnknown, nil
@@ -461,3 +461,7 @@ func (p *Prism) Start(ctx context.Context, i launcher.Instance, j launcher.Join)
 }
 
 var _ launcher.Launcher = (*Prism)(nil)
+
+func isPrismProgram(p launcher.Process) bool {
+	return strings.Contains(launcher.ProcessBase(p), "prismlauncher")
+}

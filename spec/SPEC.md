@@ -283,8 +283,11 @@ Rules:
 - **Prism** has no command to ask whether an instance is running. A Java process using its game folder
   proves it is running; otherwise the state is unknown. Prism holds instance settings in memory, so
   versions are changed only while Prism is closed.
-- **Pandora** moves `mods/` to `original_mods/` in the instance folder while the game runs. If that folder
-  exists, treat the instance as running. Its file syncing can replace `options.txt` or link folders
+- **Pandora** moves `mods/` to `original_mods/` in the instance folder while the game runs, and puts it back
+  when the game ends. The folder is only a hint, since it stays when the launcher is killed. The instance is
+  running when a `pandora_launcher --run-instance <name>` or a Java process in its game folder exists. If the
+  folder exists and a Pandora launcher is open, or processes cannot be listed, it is also running. If the
+  folder exists and nothing of Pandora is alive, the state is unknown (warn and continue), not running. Its file syncing can replace `options.txt` or link folders
   out of the instance, so `create` sets `disable_file_syncing`, and `link` warns when it is off.
 - **Pandora** releases may lack `list`, `--world` and `--server`. Check `--help` before using them. If an
   option the user asked for is missing, stop and say so.
