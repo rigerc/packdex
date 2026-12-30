@@ -24,8 +24,12 @@ LLM agent framework, without an explicit requirement.
 - `just lint` builds `custom-gcl` via golangci-lint v2.15.0 as needed.
   A plain `golangci-lint run` does **not** load the anti-slop module plugin.
 - `skills/packdex/` is generated from the `--help` text; do not edit it. Run
-  `make skill` after changing a command or flag and commit the result. Its notes
-  and description are in `scripts/skill.sh`.
+  `just skill` (or `make skill`) after changing a command or flag and commit the
+  result. Its notes and description are in `scripts/skill.sh`.
+- The pre-commit hook (`.githooks/pre-commit`, enabled by `just hooks-install`)
+  runs `make skill` and stages `skills/packdex/`, so the skill is regenerated
+  on every commit. Run `just skill` yourself only to see the result earlier. Do
+  not skip the hook with `--no-verify`.
 - `just fuzz` runs every fuzz target briefly.
 - `just audit` requires `govulncheck` and checks module vulnerabilities.
 - Live tests (`go test -tags live ./tests/live`) call the real services with
@@ -49,6 +53,8 @@ LLM agent framework, without an explicit requirement.
 - `internal/install/`: install plan, transaction, state, `local.toml`, Git
   sources.
 - `internal/pkgio/`, `internal/license/`: importers, exporters, bundling rules.
+- `internal/site/`: the web page of a pack; no network code. `assets/` has its
+  template, styles, script and font.
 - `internal/userconfig/`: the user's `config.toml`.
 - `internal/secrets/`: credentials in the system keyring.
 - `internal/launcher/`: launcher adapters (`prism`, `pandora`, `cmdlauncher`)
@@ -82,7 +88,7 @@ failure paths. No global mutable state and no `init` registration. Errors are
 or any file.
 
 When commands or flags change, update `README.md`, `docs/`, tests and the agent
-skill (`make skill`). When a file format or setting changes, update `spec/SPEC.md`, its schema and `docs/`.
+skill (`just skill`). When a file format or setting changes, update `spec/SPEC.md`, its schema and `docs/`.
 
 ## Changes and security
 

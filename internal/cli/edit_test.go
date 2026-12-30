@@ -38,7 +38,7 @@ func newEditPack(t *testing.T) editPack {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := io.WriteString(meta, "[[mods]]\nmodId = \"mine\"\n"); err != nil {
+	if _, err := io.WriteString(meta, "[[mods]]\nmodId = \"mine\"\ndisplayName = \"Mine & Yours\"\n"); err != nil {
 		t.Fatal(err)
 	}
 	if err := z.Close(); err != nil {

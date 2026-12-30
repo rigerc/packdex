@@ -22,7 +22,7 @@ COVERED_PACKAGES := ./internal/app/... ./internal/cli/... ./internal/model/... \
 	./internal/platform/... ./internal/catalog/... ./internal/manifest/... ./internal/lock/... \
 	./internal/httpx/... ./internal/jar/... ./internal/fetch/... ./internal/license/... \
 	./internal/loader/... ./internal/resolve/... ./internal/install/... ./internal/pkgio/... ./internal/userconfig/... \
-	./internal/secrets/... \
+	./internal/secrets/... ./internal/site/... \
 	./internal/launcher ./internal/launcher/prism ./internal/launcher/pandora \
 	./internal/launcher/cmdlauncher ./internal/server/...
 GO_DIRS := cmd internal scripts tests
@@ -100,9 +100,10 @@ secrets-selftest:
 	sh scripts/secrets-selftest.sh $(GITLEAKS)
 
 # The agent skill in skills/packdex is generated from the --help text. `build`
-# does not update it: `check` would then hide an outdated one.
-skill: build
-	GO='$(GO)' sh scripts/skill.sh $(BIN)
+# does not update it: `check` would then hide an outdated one. `skill` builds
+# packdex itself; `skill-check` reuses the binary that `check` builds anyway.
+skill:
+	GO='$(GO)' sh scripts/skill.sh
 
 skill-check: build
 	GO='$(GO)' sh scripts/skill.sh --check $(BIN)

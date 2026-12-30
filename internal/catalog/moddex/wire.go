@@ -17,6 +17,7 @@ type wireProject struct {
 	Type       string        `json:"type"`
 	Available  *bool         `json:"available"`
 	Summary    string        `json:"summary"`
+	LogoURL    string        `json:"logo_url"`
 	CurseForge *wireCFList   `json:"curseforge"`
 	Modrinth   *wireModrinth `json:"modrinth"`
 	Rating     *struct {
@@ -112,6 +113,7 @@ func (p wireProject) info(named model.Source) catalog.Info {
 		Summary:         p.Summary,
 		License:         "",
 		PageURLs:        map[model.Source]string{},
+		IconURL:         p.LogoURL,
 		Archived:        false,
 		Delisted:        p.Available != nil && !*p.Available,
 		Rating:          p.rating(),

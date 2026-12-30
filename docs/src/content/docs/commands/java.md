@@ -16,8 +16,10 @@ A pack can recommend memory and JVM flags for the client and the server. They
 are in [`packdex.toml`](/packdex/reference/manifest/#memory-and-jvm-flags), so
 everyone who uses the pack gets them.
 
-[`packdex run server`](/packdex/commands/run/#memory-and-jvm-flags) applies the
-server's settings. `packdex play` does not apply the client's yet.
+[`packdex play`](/packdex/commands/play/#memory-and-jvm-flags) applies the
+client's settings, and
+[`packdex run server`](/packdex/commands/run/#memory-and-jvm-flags) the
+server's.
 
 `set` changes what you name and leaves the rest. JVM flags replace the whole
 list. An empty value removes one setting, and `unset` removes all of one side.

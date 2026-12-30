@@ -324,6 +324,45 @@ func writeAtomic(path string, data []byte) error {
 	return nil
 }
 
+// instanceDir finds the folder of an existing instance.
+func (p *Prism) instanceDir(name string) (string, error) {
+	data, err := p.dataDir()
+	if err != nil {
+		return "", err
+	}
+	if err := requireDataDir(data); err != nil {
+		return "", err
+	}
+	dir, err := p.instancesDir(data)
+	if err != nil {
+		return "", err
+	}
+	instDir := filepath.Join(dir, name)
+	if info, err := os.Stat(instDir); errors.Is(err, fs.ErrNotExist) || err == nil && !info.IsDir() {
+		return "", fail(model.CodeNotFound, "Run packdex launcher list prism", nil, "instance %s was not found in %s", name, dir)
+	} else if err != nil {
+		return "", ioFail(err, "cannot inspect %s", instDir)
+	}
+	return instDir, nil
+}
+
+// requireClosed refuses while the instance or Prism Launcher is running: Prism
+// keeps instance settings in memory and writes them back.
+func (p *Prism) requireClosed(i launcher.Instance) error {
+	procs, err := p.processes()
+	if err != nil {
+		return nil //nolint:nilerr // this system cannot list processes
+	}
+	if launcher.JavaUsing(i.Path, procs) {
+		return fail(model.CodeConflict, "Close the game and run packdex play again", nil, "instance %s is running", i.Name)
+	}
+	if launcher.AnyProcess(procs, isPrismProgram) {
+		return fail(model.CodeConflict, "Quit Prism Launcher and run packdex play again", nil,
+			"Prism Launcher is open, so it would overwrite changes to instance %s", i.Name)
+	}
+	return nil
+}
+
 // SetVersions implements launcher.Launcher. It refuses while the instance or
 // Prism Launcher is running, since Prism keeps instance settings in memory.
 func (p *Prism) SetVersions(ctx context.Context, i launcher.Instance, s launcher.Spec) error {
@@ -337,31 +376,12 @@ func (p *Prism) SetVersions(ctx context.Context, i launcher.Instance, s launcher
 		return fail(model.CodeUsage, "The pack needs a Minecraft and NeoForge version", nil,
 			"cannot set versions without a Minecraft and NeoForge version")
 	}
-	data, err := p.dataDir()
+	instDir, err := p.instanceDir(i.Name)
 	if err != nil {
 		return err
 	}
-	if err := requireDataDir(data); err != nil {
+	if err := p.requireClosed(i); err != nil {
 		return err
-	}
-	dir, err := p.instancesDir(data)
-	if err != nil {
-		return err
-	}
-	instDir := filepath.Join(dir, i.Name)
-	if info, err := os.Stat(instDir); errors.Is(err, fs.ErrNotExist) || err == nil && !info.IsDir() {
-		return fail(model.CodeNotFound, "Run packdex launcher list prism", nil, "instance %s was not found in %s", i.Name, dir)
-	} else if err != nil {
-		return ioFail(err, "cannot inspect %s", instDir)
-	}
-	if procs, err := p.processes(); err == nil {
-		if launcher.JavaUsing(i.Path, procs) {
-			return fail(model.CodeConflict, "Close the game and run packdex play again", nil, "instance %s is running", i.Name)
-		}
-		if launcher.AnyProcess(procs, isPrismProgram) {
-			return fail(model.CodeConflict, "Quit Prism Launcher and run packdex play again", nil,
-				"Prism Launcher is open, so it would overwrite changes to instance %s", i.Name)
-		}
 	}
 	path := filepath.Join(instDir, packName)
 	info, err := os.Lstat(path)

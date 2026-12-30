@@ -69,6 +69,7 @@ type Info struct {
 	Summary     string
 	License     string
 	PageURLs    map[model.Source]string
+	IconURL     string
 	Archived    bool
 	Delisted    bool
 	Rating      *Rating // nil: unavailable

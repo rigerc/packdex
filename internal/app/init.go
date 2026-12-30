@@ -141,7 +141,7 @@ func (d *Deps) initLoader(ctx context.Context, minecraft, version string) (model
 
 // ignored is what stays out of a pack's Git repository. packdex reads no .env
 // file, but people keep API keys in them.
-var ignored = []string{"run/", "dist/", ".packdex/", ".env", ".env.*"}
+var ignored = []string{"run/", "dist/", SiteFolder + "/", ".packdex/", ".env", ".env.*"}
 
 // scaffold adds the folders and ignore lines of a pack folder to dir.
 func scaffold(dir string) error {

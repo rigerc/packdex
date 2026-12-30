@@ -34,7 +34,11 @@
         "managed": {
           "type": "boolean",
           "default": false,
-          "description": "True when packdex created the instance and may change its versions."
+          "description": "True when packdex created the instance and may change its versions and Java settings."
+        },
+        "java": {
+          "$ref": "#/definitions/java",
+          "description": "The Java settings packdex last wrote into the instance. Written by packdex, to see what was changed in the launcher."
         }
       },
       "required": [

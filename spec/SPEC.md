@@ -41,8 +41,8 @@ All stored paths are relative and use `/`. A path MUST NOT:
 - **[code]** begin with `.packdex/`
 - **[code]** pass through a symlink that leaves the target folder
 
-`run/`, `run/<side>` and `dist/` MUST NOT be links when packdex chooses them itself, since Git can store
-links and a cloned pack could send the output elsewhere. A folder named with `--to` may be one. **[code]**
+`run/`, `run/<side>`, `dist/` and `website/` MUST NOT be links when packdex chooses them itself, since Git can store
+links and a cloned pack could send the output elsewhere. A folder named with `--to` or `--output` may be one. **[code]**
 
 These apply to every path from the manifest, lock, imported archives and platform APIs. A violation
 is an error, never a silent skip.
@@ -319,12 +319,54 @@ Instances are in `instances/` below the data folder. Prism's setting `InstanceDi
 3. Compare Minecraft and NeoForge versions with the versions the pack needs. If they differ, update an
    instance that packdex created, with the launcher closed; for any other instance, stop and say what
    to change. With `--frozen`, a stale lock is refused before changing the instance.
+   Then apply the client's Java settings, as described below.
 4. Install as in 4.3, with the game folder as the target.
 5. Check the lock as the install left it. A `mod_missing` or `mod_version` problem on the client side
    (section 5.4) stops `play` with exit 4, `conflict`: the game would only show NeoForge's error screen.
    `--ignore-missing-mods` turns the problems into warnings and goes on.
 6. Start. `prism` and `pandora` return once the launcher has accepted the request; `cmd-launcher` stays
    in the foreground until the game ends.
+
+**Java settings.** `launcher create` and `play` write the effective client settings of 2.4 into an instance that
+packdex created, also with `--frozen`: they are not part of the lock.
+
+| Launcher | File | `memory`, `min_memory` | `flags` |
+|---|---|---|---|
+| `prism` | `instance.cfg`, in `[General]` or above the first section | `OverrideMemory`, `MaxMemAlloc`, `MinMemAlloc` | `OverrideJavaArgs`, `JvmArgs` |
+| `pandora` | `info_v1.json` | `memory`: `enabled`, `max`, `min` | `jvm_flags`: `enabled`, `flags` |
+| `cmd-launcher` | `instance.toml`, table `[config]` | `max_memory`, `min_memory` | `java_args` |
+
+Sizes are in MB. An override that is switched off is not set. In `cmd-launcher`, which has no switches, `0`, an
+empty text and the defaults of a new instance (512 and 4096) are not set. If only one size is set, the other gets
+the launcher's default, with the minimum lowered to the maximum or the maximum raised to the minimum; for Prism
+the maximum is then left out.
+
+`[launcher.java]` in `local.toml` records what packdex last wrote. Each field is decided on its own:
+
+| The pack or `local.toml` | Record | The instance | `play` |
+|---|---|---|---|
+| sets it | any | has the same value | records it |
+| sets it | equal to the instance | has another value | writes and records it |
+| sets it | none | does not set it | writes and records it |
+| sets it | any | anything else | keeps the user's value and warns, `java_kept` |
+| does not set it | equal to the instance | sets it | switches it off and drops the record |
+| does not set it | any | anything else | leaves it alone and drops the record |
+
+- The user's value also stays when the pack's other size does not fit it, and when the user switched off an
+  override that both sizes share.
+- Without a record, a size equal to the pack's is not recorded while the other size is the user's.
+- With nothing set and no record, the instance is not read.
+- An instance that packdex did not create is never written. `play` and `launcher link` only warn when it differs.
+  `link` never writes Java settings. Linking another instance drops the record.
+- If the settings cannot be read or written, for example because Prism is open, `play` and `create` warn with
+  `java_not_applied` and go on, and the record stays as it was. The record is written directly after the instance,
+  so it is right when a later step fails.
+- Settings of the pack and `local.toml` that do not fit together stop `play` and `create` before any change.
+- Warnings MUST NOT show the instance's flags, which can hold a secret. The result has `java_settings`: the
+  pack's values that the instance has, `updated`, and `removed`.
+- **Pandora** may be open: it watches `info_v1.json` and reads it again before it uses or changes a setting.
+  packdex waits half a second after the write, since Pandora notices the change with a delay. It adds its global
+  JVM flags to those of the instance.
 
 Rules:
 
@@ -584,6 +626,43 @@ each CurseForge file is looked up on Modrinth by its `sha1` or `sha512`:
 `rm` leaves CurseForge entries that are not locked as they are while there is no key, with the same warning. Other
 commands that resolve fail with `key_missing`.
 
+### 6.6 Web pages
+
+`packdex site [pack folder...]` writes `index.html`, `cabin.woff2` and `cabin-OFL.txt` (the font and its license) to `website/`
+in the pack, or to `--output`. It needs a current lock and does not change the pack.
+
+For several packs, `index.html` is a front page, and each pack gets the same files in a folder named with the
+slug of its name. A later pack with a slug that is taken adds its version; if that is taken too, it is an error.
+`--output` is then required, and asked for in a terminal. A run replaces the site that packdex wrote there before, including
+pages of packs that are not named any more. Pages that do not belong to a front page stay.
+
+The front page lists each project once. Projects of two packs are the same if they share a project ID on Modrinth
+or CurseForge, or a file, or else a mod ID, but a mod ID MUST NOT join projects that a platform keeps apart. Two
+copies have the same version if they share a file or have the same version on one platform. Copies from different
+sources are compared by the version in their jars. If either is unknown, the page MUST say that the version may
+differ.
+
+| On the page | From |
+|---|---|
+| Name, version, summary, Minecraft, loader | manifest |
+| Project name | The platform, else the lock. For `url` and `local` mods the name that the jar gives itself, else its mod ID |
+| Description, icon | Modrinth, else the catalog |
+| Categories, and the order of well-known mods | Modrinth |
+| Side | Effective side; where that is `both`, the detected side |
+| What a mod needs | `dependencies`, and `requirements` that exactly one other entry meets |
+| Config files | Paths in `files/` |
+
+- The page MUST NOT show jar names, hashes, download counts or the contents of files. Files in `mods/`,
+  `resourcepacks/` and `shaderpacks/` below `files/` are only counted. Hidden files and
+  `config/embersquesting/`, whose names give away hidden quests, are left out.
+- Modrinth MUST be asked without the user's token, and the keyring is not opened.
+- If Modrinth cannot be reached, nothing is written. Projects that no platform describes give the warning
+  `details_missing`.
+- An `index.html` without packdex's `generator` mark MUST NOT be replaced, and then nothing is written. A page
+  folder that is a link is refused. Other files stay.
+- The same pack and the same answers give the same bytes. The page itself makes no API requests; it loads icons
+  from the platforms' image hosts.
+
 ## 7. Local and user settings
 
 ### 7.1 `local.toml`
@@ -605,7 +684,8 @@ the rules of 2.4. **[code]**
 - The repository's configuration MUST NOT be able to run a program during this check.
 
 `launcher link` and `launcher create` write `[launcher]`: `name`, `instance`, and `managed`, which is
-true when packdex created it. The [local schema](schemas/local.schema.json) includes the table. Commands that
+true when packdex created it. `play` and `create` also write `[launcher.java]`, the record of 4.4: the same
+fields as `[java.client]`, but `min_memory` may be more than `memory`. The [local schema](schemas/local.schema.json) includes the table. Commands that
 write `local.toml` keep the tables and fields they do not change.
 
 ### 7.2 `config.toml` and the cache

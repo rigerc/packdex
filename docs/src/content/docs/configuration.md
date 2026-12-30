@@ -93,6 +93,7 @@ download URL of its file. Keep that in mind before you share the pack.
 
 `.packdex/local.toml` in a pack folder remembers the game folders given with
 `install --to` and the `[launcher]` instance linked by `packdex launcher link`
-or `create`. Its `[java.client]` and `[java.server]` tables override the pack's
+or `create`, with the Java settings packdex last wrote into it
+(`[launcher.java]`, not for editing). Its `[java.client]` and `[java.server]` tables override the pack's
 [memory and JVM flags](/packdex/commands/java/). It is not for Git. See the
 [schema](https://github.com/rigerc/packdex/blob/main/spec/schemas/local.schema.json).

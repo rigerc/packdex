@@ -14,7 +14,7 @@ LDFLAGS := "-X main.version=" + VERSION
 # Also updates the agent skill in skills/packdex
 build:
 	go build -ldflags "{{LDFLAGS}}" -o {{PACKAGE_BIN}} {{PACKAGE_CMD}}
-	sh scripts/skill.sh {{PACKAGE_BIN}}
+	sh scripts/skill.sh
 	@size=$(stat -c %s {{PACKAGE_BIN}} 2>/dev/null || stat -f %z {{PACKAGE_BIN}} 2>/dev/null); \
 	echo "Build size: $(awk "BEGIN {printf \"%.2f MB\", $size/1048576}")"
 

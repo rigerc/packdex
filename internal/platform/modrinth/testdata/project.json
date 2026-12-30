@@ -13,6 +13,10 @@
  },
  "downloads": 271812547,
  "status": "approved",
+ "categories": [
+  "optimization"
+ ],
+ "icon_url": "https://cdn.modrinth.com/data/AANobbMI/295862f4724dc3f78df3447ad6072b2dcd3ef0c9_96.webp",
  "loaders": [
   "fabric",
   "neoforge",
