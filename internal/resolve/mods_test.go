@@ -21,7 +21,7 @@ func jarred(key, version string, side model.Side, nested map[string]string, requ
 	if nested == nil {
 		nested = map[string]string{}
 	}
-	ReadInto(&e, jar.Metadata{Mods: map[string]string{key: version}, Nested: nested, Requires: requires})
+	ReadInto(&e, jar.Metadata{Name: "", Mods: map[string]string{key: version}, Nested: nested, Requires: requires})
 	return e
 }
 

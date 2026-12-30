@@ -55,6 +55,8 @@ func TestNewDefaults(t *testing.T) {
 	}
 }
 
+const sodiumIcon = "https://cdn.modrinth.com/data/AANobbMI/295862f4724dc3f78df3447ad6072b2dcd3ef0c9_96.webp"
+
 func TestProject(t *testing.T) {
 	c := serve(t, func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != "/project/sodium" {
@@ -68,7 +70,8 @@ func TestProject(t *testing.T) {
 		t.Fatal(err)
 	}
 	if p.ID != "AANobbMI" || p.Type != model.TypeMod || p.Side != model.SideClient ||
-		p.License != "LicenseRef-Polyform-Shield-1.0.0" || p.PageURL != "https://modrinth.com/mod/sodium" {
+		p.License != "LicenseRef-Polyform-Shield-1.0.0" || p.PageURL != "https://modrinth.com/mod/sodium" ||
+		p.IconURL != sodiumIcon || !slices.Equal(p.Categories, []string{"optimization"}) {
 		t.Fatalf("project: %+v", p)
 	}
 	for _, ref := range []string{"missing", "", ".."} {
@@ -179,7 +182,8 @@ func TestSearch(t *testing.T) {
 	if facets != want || limit != "100" {
 		t.Fatalf("facets %s, limit %s", facets, limit)
 	}
-	if len(got) != 2 || got[0].ID != "AANobbMI" || got[0].License == "" || got[0].Side != model.SideClient {
+	if len(got) != 2 || got[0].ID != "AANobbMI" || got[0].License == "" || got[0].Side != model.SideClient ||
+		got[0].IconURL != sodiumIcon || got[0].Categories != nil {
 		t.Fatalf("got %+v", got)
 	}
 	if _, err := c.Search(context.Background(), platform.Query{

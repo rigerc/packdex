@@ -125,6 +125,7 @@ func TestProject(t *testing.T) {
 		case r.URL.Path == "/v1/mods/5":
 			m := modOf(t, 5, 6552, "shade")
 			m.Status, m.AllowModDistribution = 8, nil
+			m.Logo.ThumbnailURL = "https://media.forgecdn.net/shade.png"
 			m.LatestFiles = []file{fileOf(t, 1, 5, 1, "Client")}
 			return 200, data(m)
 		case r.URL.Path == "/v1/mods/6":
@@ -145,7 +146,8 @@ func TestProject(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if byID.Type != model.TypeShader || byID.Side != model.SideClient || !byID.Archived || byID.Distribution != nil || byID.License != "" {
+	if byID.Type != model.TypeShader || byID.Side != model.SideClient || !byID.Archived || byID.Distribution != nil || byID.License != "" ||
+		byID.IconURL != "https://media.forgecdn.net/shade.png" {
 		t.Fatalf("project = %+v", byID)
 	}
 	bySlug, err := c.Project(ctx, "jei")

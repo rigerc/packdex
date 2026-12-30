@@ -250,7 +250,7 @@ func (w *world) fetch(_ context.Context, _ string, f model.FileRef) (Download, e
 // metadata is what the jars of a project say: its mods in version 1, and no
 // nested jars.
 func (w *world) metadata(project string) jar.Metadata {
-	out := jar.Metadata{Mods: map[string]string{}, Nested: map[string]string{}, Requires: map[string][]model.Requirement{}}
+	out := jar.Metadata{Name: "", Mods: map[string]string{}, Nested: map[string]string{}, Requires: map[string][]model.Requirement{}}
 	for _, id := range w.modIDs[project] {
 		out.Mods[id] = "1"
 	}

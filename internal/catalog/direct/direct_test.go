@@ -53,6 +53,7 @@ func project(source model.Source, id, slug string) platform.Project {
 	return platform.Project{
 		Source: source, ID: id, Slug: slug, Name: slug, Summary: "about " + slug, Type: model.TypeMod, Side: "",
 		License: string(source) + "-license", PageURL: "https://example.test/" + id, Downloads: 0, Archived: false, Distribution: nil,
+		IconURL: "https://example.test/" + id + ".png", Categories: nil,
 	}
 }
 
@@ -221,12 +222,13 @@ func TestInfo(t *testing.T) {
 	id := catalog.Identity{ModDexID: 0, ModrinthID: "AAAA", CurseForgeID: "1", Slug: "", Name: "", Type: ""}
 	info, err := c.Info(context.Background(), id)
 	if err != nil || info.License != "modrinth-license" || !info.Archived || info.ModDexAvailable || info.Rating != nil ||
-		len(info.PageURLs) != 2 || info.Identity.Name != "sodium" {
+		len(info.PageURLs) != 2 || info.Identity.Name != "sodium" ||
+		info.IconURL != "https://example.test/AAAA.png" {
 		t.Fatalf("info = %+v, %v", info, err)
 	}
 	mr.err = coded(model.CodeNetwork)
 	info, err = c.Info(context.Background(), id)
-	if err != nil || info.License != "curseforge-license" {
+	if err != nil || info.License != "curseforge-license" || info.IconURL != "https://example.test/1.png" {
 		t.Fatalf("one down = %+v, %v", info, err)
 	}
 	cf.err = coded(model.CodeKeyMissing)

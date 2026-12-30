@@ -17,8 +17,8 @@ func sortedKeys[V any](m map[string]V) []string {
 	return slices.Sorted(maps.Keys(m))
 }
 
-// slug makes a pack name safe for a file name.
-func slug(name string) string {
+// Slug makes a pack name safe for a file name and for the address of a page.
+func Slug(name string) string {
 	var b strings.Builder
 	dash := false
 	for _, r := range strings.ToLower(name) {

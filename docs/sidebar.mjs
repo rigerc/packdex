@@ -1,6 +1,6 @@
 const commands = [
   'init', 'import', 'add', 'rm', 'update', 'pin', 'pair', 'search', 'info', 'why', 'ls', 'audit', 'diff',
-  'install', 'play', 'launcher', 'run', 'capture', 'export', 'java', 'config', 'completion',
+  'install', 'play', 'launcher', 'run', 'capture', 'export', 'site', 'java', 'config', 'completion',
 ];
 
 const sidebar = [
@@ -9,6 +9,7 @@ const sidebar = [
   { label: 'Guides', items: [
     { label: 'Importing', link: '/guides/importing' },
     { label: 'Exporting', link: '/guides/exporting' },
+    { label: 'Publishing a page', link: '/guides/publishing-a-page' },
     { label: 'Servers', link: '/guides/servers' },
     { label: 'Configuration', link: '/configuration' },
   ] },
