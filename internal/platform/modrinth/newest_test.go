@@ -49,7 +49,7 @@ func TestNewest(t *testing.T) {
 	mods := platform.Filter{Minecraft: "1.20.1", Loaders: []string{"neoforge", "forge"}}
 	packs := platform.Filter{Minecraft: "1.20.1", Loaders: nil}
 	query := func(project, hash string, f platform.Filter, channel model.Channel) platform.NewestQuery {
-		return platform.NewestQuery{ProjectID: project, SHA512: hash, Filter: f, Channel: channel}
+		return platform.NewestQuery{Project: project, SHA512: hash, Filter: f, Channel: channel}
 	}
 	c.Warm(context.Background(), platform.Needs{Projects: nil, Releases: nil, Hashes: nil, Newest: []platform.NewestQuery{
 		query("a", "shared", mods, ""), query("e", "empty", mods, model.ChannelRelease), query("f", "forge", mods, ""),
@@ -88,7 +88,7 @@ func TestNewestFailure(t *testing.T) {
 	calls := 0
 	c := serve(t, func(w http.ResponseWriter, _ *http.Request) { calls++; w.WriteHeader(http.StatusNotFound) })
 	f := platform.Filter{Minecraft: "1.21.1", Loaders: []string{"neoforge"}}
-	q := platform.NewestQuery{ProjectID: "a", SHA512: "x", Filter: f, Channel: ""}
+	q := platform.NewestQuery{Project: "a", SHA512: "x", Filter: f, Channel: ""}
 	beta := q
 	beta.Channel = model.ChannelBeta
 	c.Warm(context.Background(), platform.Needs{Projects: nil, Releases: nil, Hashes: nil, Newest: []platform.NewestQuery{q, beta}})

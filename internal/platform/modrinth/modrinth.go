@@ -66,6 +66,7 @@ type apiProject struct {
 	Downloads   int64    `json:"downloads"`
 	Status      string   `json:"status"`
 	Updated     string   `json:"updated"`
+	Versions    []string `json:"versions"`
 	Loaders     []string `json:"loaders"`
 	License     struct {
 		ID string `json:"id"`
@@ -142,7 +143,7 @@ func (c *Client) Project(ctx context.Context, ref string) (platform.Project, err
 		}
 	}
 	project := p.convert(typ)
-	c.memo.addProject(project, p.Updated)
+	c.memo.addProject(project, &p)
 	return project, nil
 }
 
@@ -163,7 +164,7 @@ func (c *Client) Projects(ctx context.Context, ids []string) (map[string]platfor
 			if typ, ok := entryType(found[i].Type, found[i].Loaders); ok {
 				project := found[i].convert(typ)
 				out[project.ID] = project
-				c.memo.addProject(project, found[i].Updated)
+				c.memo.addProject(project, &found[i])
 			}
 		}
 	}
@@ -212,7 +213,7 @@ func (c *Client) Search(ctx context.Context, q platform.Query) ([]platform.Proje
 		}
 		p := apiProject{
 			ID: h.ProjectID, Slug: h.Slug, Type: h.Type, Title: h.Title, Description: h.Description,
-			ClientSide: h.ClientSide, ServerSide: h.ServerSide, Downloads: h.Downloads, Status: "", Updated: "",
+			ClientSide: h.ClientSide, ServerSide: h.ServerSide, Downloads: h.Downloads, Status: "", Updated: "", Versions: nil,
 			Loaders: nil, License: struct {
 				ID string `json:"id"`
 			}{ID: h.License},

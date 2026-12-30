@@ -529,13 +529,16 @@ host but their own, including after a redirect.
 Modrinth allows 300 API requests a minute for each address, with or without a token. packdex:
 
 - asks for projects, locked versions and hashes in bulk, and for nothing twice in one run;
-- finds the newest file of locked entries in bulk by the hash of the locked file, for the pack's Minecraft
-  version, the entry's channel and one loader at a time, in order of preference (5.1). A project's list of
-  versions is only asked for when that gives no answer, and for pins and new entries. The choice MUST be the
-  same either way;
+- finds the newest files in bulk by the hash of the locked file, or of any file of the project for a new
+  entry, for the pack's Minecraft version, the entry's channel and one loader at a time, in order of
+  preference (5.1). A project's list of versions is only asked for when that gives no answer, and for pins.
+  The choice MUST be the same either way;
 - sends at most 280 API requests a minute and then waits. Downloads do not count;
 - waits as long as Modrinth says, up to a minute, when it is refused for asking too often;
 - reuses a project's list of versions for up to 5 minutes, only while the project's `updated` time is the same.
+
+ModDex allows fewer requests. When it refuses one for asking too often, packdex does not ask it again until the
+time it gave has passed, uses the platforms directly and warns (`catalog_unavailable`).
 
 ## 8. Command output
 
@@ -552,8 +555,9 @@ With `--json`, stdout is exactly one object:
 }
 ```
 
-`error` appears only when `ok` is false. Codes are stable; messages are not. Progress and logs go to
-stderr.
+`error` appears only when `ok` is false. When several references of `add` are wrong, or several entries have
+no file, nothing is written, `code` is that of the first and `entries` has one `name: reason` for each.
+Codes are stable; messages are not. Progress and logs go to stderr.
 
 | Exit | Meaning |
 |---|---|

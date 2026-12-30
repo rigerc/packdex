@@ -486,3 +486,29 @@ func TestDependenciesUnknownAndIncompatible(t *testing.T) {
 		t.Fatalf("dependencies = %+v, %v", got, err)
 	}
 }
+
+// Pairing asks by ID for what add looked up by name.
+func TestLookupIsRemembered(t *testing.T) {
+	var calls atomic.Int32
+	c := client(t, "", func(w http.ResponseWriter, _ *http.Request) {
+		calls.Add(1)
+		_, _ = w.Write(fixture(t, "lookup.json"))
+	})
+	for _, ref := range []catalog.Ref{
+		{Source: "", Value: "sodium", Type: ""},
+		{Source: model.Modrinth, Value: "AANobbMI", Type: model.TypeMod},
+		{Source: model.CurseForge, Value: "394468", Type: ""},
+	} {
+		id, err := c.Lookup(t.Context(), ref)
+		if err != nil || id != sodium() {
+			t.Fatalf("%+v = %+v, %v", ref, id, err)
+		}
+	}
+	if calls.Load() != 1 {
+		t.Errorf("%d requests, want 1", calls.Load())
+	}
+	// A number is one platform's ID, not the other's.
+	if _, err := c.Lookup(t.Context(), catalog.Ref{Source: model.Modrinth, Value: "394468", Type: ""}); err != nil || calls.Load() != 2 {
+		t.Errorf("%v after %d requests", err, calls.Load())
+	}
+}

@@ -129,7 +129,7 @@ func TestMemoNameClash(t *testing.T) {
 	add := func(id, slug string) {
 		var p platform.Project
 		p.ID, p.Slug = id, slug
-		m.addProject(p, "")
+		m.addProject(p, &apiProject{})
 	}
 	add("sodium", "other")
 	if _, ok := m.project("sodium"); !ok {

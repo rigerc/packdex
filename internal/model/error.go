@@ -1,6 +1,9 @@
 package model
 
-import "errors"
+import (
+	"errors"
+	"strconv"
+)
 
 // Code is a stable, machine-readable error or warning identifier.
 type Code string
@@ -58,6 +61,27 @@ func (e *Error) Error() string {
 
 // Unwrap returns the cause.
 func (e *Error) Unwrap() error { return e.Err }
+
+// JoinErrors returns nil for no errors and the error itself for one. Several
+// become one error with the code of the first, which lists each message. nil
+// elements are skipped. what completes "3 ...".
+func JoinErrors(errs []error, what, hint string) error {
+	var first error
+	var entries []string
+	for _, err := range errs {
+		if err == nil {
+			continue
+		}
+		if first == nil {
+			first = err
+		}
+		entries = append(entries, err.Error())
+	}
+	if len(entries) < 2 {
+		return first
+	}
+	return &Error{Code: CodeOf(first), Message: strconv.Itoa(len(entries)) + " " + what, Hint: hint, Entries: entries, Err: nil}
+}
 
 // CodeOf returns the code of the first *Error in err's chain, or CodeInternal.
 func CodeOf(err error) Code {

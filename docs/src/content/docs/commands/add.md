@@ -16,6 +16,15 @@ CurseForge or GitHub URL, a direct `https` file URL, or the path of a local jar.
 A local jar is copied into `jars/`. Required dependencies are added to the lock.
 If a name matches several projects, a terminal asks which one.
 
+Give many references to one `add` rather than running it for each: packdex then
+asks Modrinth for them together. If some are wrong or have no file for the pack's
+Minecraft version, it names all of those and adds nothing.
+
+ModDex, which finds the matching file on the other platform, allows a limited
+number of requests a minute. When a big `add` reaches the limit, packdex goes on
+without ModDex and says so. Run `packdex pair` later to find what is missing, or
+set a [`moddex_token`](/packdex/configuration/), which allows more.
+
 | Flag | Meaning |
 |---|---|
 | `--type` | `mod`, `resourcepack` or `shader` |

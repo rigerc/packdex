@@ -37,6 +37,10 @@ type AutoOptions struct {
 	Timeout time.Duration // per call to the primary, default 5s
 	// Sleep waits out a short Retry-After; injected by tests.
 	Sleep func(ctx context.Context, d time.Duration) error
+	Now   func() time.Time
+	// HasToken is whether the primary is asked with a token, which allows more
+	// requests.
+	HasToken bool
 }
 
 // Auto uses a primary catalog and falls back to a second one when the primary
@@ -49,7 +53,9 @@ type Auto struct {
 	mu      sync.Mutex
 	outages int
 	down    bool
-	warning *model.Warning
+	// limitedUntil is when the primary takes requests again.
+	limitedUntil time.Time
+	warning      *model.Warning
 }
 
 var _ Catalog = (*Auto)(nil)
@@ -65,7 +71,10 @@ func NewAuto(primary, fallback Catalog, opts AutoOptions) *Auto {
 	if opts.Sleep == nil {
 		opts.Sleep = sleep
 	}
-	return &Auto{primary: primary, fallback: fallback, opts: opts, mu: sync.Mutex{}, outages: 0, down: false, warning: nil}
+	if opts.Now == nil {
+		opts.Now = time.Now
+	}
+	return &Auto{primary: primary, fallback: fallback, opts: opts, mu: sync.Mutex{}, outages: 0, down: false, limitedUntil: time.Time{}, warning: nil}
 }
 
 // Name returns the mode.
@@ -256,7 +265,7 @@ func classifyService(e *ServiceError) verdict {
 func (a *Auto) skipPrimary() bool {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	return a.down
+	return a.down || a.opts.Now().Before(a.limitedUntil)
 }
 
 func (a *Auto) recordAnswer() {
@@ -272,12 +281,21 @@ func (a *Auto) recordFallback(cause error, outage bool) {
 		a.outages++
 		a.down = a.down || a.outages >= outageLimit
 	}
-	if a.warning == nil {
-		a.warning = &model.Warning{
-			Code:    CodeCatalogUnavailable,
-			Message: "ModDex is unavailable, using Modrinth and CurseForge directly (" + cause.Error() + ")",
-			Entries: nil,
+	message := "ModDex is unavailable, using Modrinth and CurseForge directly (" + cause.Error() + ")"
+	if !outage {
+		var service *ServiceError
+		if errors.As(cause, &service) && service.RetryAfter > 0 {
+			// Asking again before that is refused as well.
+			a.limitedUntil = a.opts.Now().Add(service.RetryAfter)
 		}
+		message = "ModDex's request limit is reached, using Modrinth and CurseForge directly. " +
+			"Entries may lack their file on the other platform; run packdex pair later to look again"
+		if !a.opts.HasToken {
+			message += ". A ModDex token (packdex config set moddex_token) raises the limit"
+		}
+	}
+	if a.warning == nil {
+		a.warning = &model.Warning{Code: CodeCatalogUnavailable, Message: message, Entries: nil}
 	}
 }
 

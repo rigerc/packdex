@@ -100,7 +100,7 @@ func NewDeps(version string, cfg userconfig.Config, configPath string, ep Endpoi
 	md := moddex.New(client("moddex", -1), ep.ModDex, cfg.Credentials.ModDexToken)
 	md.Version = version
 	auto := catalog.NewAuto(md, direct.New(platforms, []model.Source{model.Modrinth, model.CurseForge}),
-		catalog.AutoOptions{Mode: catalog.Mode(cfg.Catalog), Timeout: 0, Sleep: nil})
+		catalog.AutoOptions{Mode: catalog.Mode(cfg.Catalog), Timeout: 0, Sleep: nil, Now: nil, HasToken: cfg.Credentials.ModDexToken != ""})
 
 	return &Deps{
 		Version: version, Config: cfg, ConfigPath: configPath, Secrets: secrets.None{}, Platforms: platforms, CurseForge: cf,

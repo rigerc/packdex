@@ -86,10 +86,11 @@ type Needs struct {
 
 // NewestQuery asks for the newest release of a project that a pack can use.
 type NewestQuery struct {
-	ProjectID string
-	SHA512    string // of any file of the project, such as the locked one
-	Filter    Filter // Loaders are in order of preference
-	Channel   model.Channel
+	Project string // ID or slug
+	// SHA512 of any file of the project, such as the locked one. "" is unknown.
+	SHA512  string
+	Filter  Filter // Loaders are in order of preference
+	Channel model.Channel
 }
 
 // Warmer is a Platform that can fetch many answers in a few requests and keep
