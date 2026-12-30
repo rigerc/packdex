@@ -69,8 +69,11 @@ func TestSchemaAgreement(t *testing.T) {
 	schema := compileSchema(t)
 	mod := func(body string) string { return header + "[mods]\nx = " + body + "\n" }
 	replace := func(from, to string) string { return strings.Replace(header, from, to, 1) }
+	two := func(line string) string { return strings.Replace(header, "format = 1\n", "format = 2\n"+line, 1) }
 	valid := []string{
 		header,
+		two(""),
+		two("accept_minecraft = [\"1.21\", \"1.20\"]\n"),
 		"summary = \"s\"\nauthors = [\"a\"]\nlicense = \"MIT\"\ntargets = [\"modrinth\"]\n" + header,
 		header + "[sources]\nprefer = [\"curseforge\", \"modrinth\"]\n",
 		header + "[sources]\n[mods]\n[resourcepacks]\nr = {}\n[shaders.s]\noptional = true\ndefault = false\n",
@@ -88,6 +91,11 @@ func TestSchemaAgreement(t *testing.T) {
 	invalid := []string{
 		replace("format = 1\n", ""),
 		replace("format = 1", "format = 0"),
+		"accept_minecraft = [\"1.21\"]\n" + header,
+		two("accept_minecraft = []\n"),
+		two("accept_minecraft = \"1.21\"\n"),
+		two("accept_minecraft = [\"1.21.x\"]\n"),
+		two("accept_minecraft = [\"1.21\", \"1.21\"]\n"),
 		replace("format = 1", `format = "1"`),
 		replace(`name = "P"`, `name = ""`),
 		replace(`name = "P"`, `name = "`+strings.Repeat("n", 101)+`"`),

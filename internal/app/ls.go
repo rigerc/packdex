@@ -26,7 +26,9 @@ type ListEntry struct {
 	Pairing model.Pairing `json:"pairing,omitempty"`
 	// Dependency marks an entry that is only there because others need it.
 	Dependency bool `json:"dependency"`
-	Optional   bool `json:"optional"`
+	// Minecraft is set when the file is for another version than the pack.
+	Minecraft string `json:"minecraft,omitempty"`
+	Optional  bool   `json:"optional"`
 	// Locked is false for a manifest entry the lock does not have yet.
 	Locked bool `json:"locked"`
 }
@@ -61,7 +63,7 @@ func (d *Deps) List(q ListRequest) (ListResult, []model.Warning, error) {
 		rule, _, _ := p.Manifest.Find(key)
 		rows[key] = ListEntry{
 			Key: key, Type: e.Type, Name: e.Name, Version: e.Version, Side: e.EffectiveSide(rule),
-			Source: e.Source, Pairing: e.Pairing, Dependency: e.Request == nil, Optional: rule.Optional, Locked: true,
+			Source: e.Source, Pairing: e.Pairing, Dependency: e.Request == nil, Minecraft: e.Minecraft, Optional: rule.Optional, Locked: true,
 		}
 	}
 	for _, t := range model.Types() {
@@ -69,7 +71,7 @@ func (d *Deps) List(q ListRequest) (ListResult, []model.Warning, error) {
 			if _, ok := rows[key]; !ok {
 				rows[key] = ListEntry{
 					Key: key, Type: t, Name: "", Version: "", Side: rule.Side, Source: rule.Source, Pairing: "",
-					Dependency: false, Optional: rule.Optional, Locked: false,
+					Dependency: false, Minecraft: "", Optional: rule.Optional, Locked: false,
 				}
 			}
 		}

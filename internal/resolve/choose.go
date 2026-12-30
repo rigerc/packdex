@@ -18,13 +18,19 @@ import (
 // WarnUnstable reports a dependency that only exists as a beta or alpha.
 const WarnUnstable model.Code = "unstable_dependency"
 
+// WarnOtherMinecraft reports a file for one of the manifest's accept_minecraft.
+const WarnOtherMinecraft model.Code = "other_minecraft"
+
 // Rule selects one release (SPEC section 5.1).
 type Rule struct {
 	Minecraft string
-	Loader    string
-	Type      model.Type    // "" means mod
-	Channel   model.Channel // "" means release
-	Pin       string        // version number, Modrinth version ID or CurseForge file ID
+	// Pack is the pack's Minecraft version when Minecraft is another accepted
+	// one. It decides which loader tags fit.
+	Pack    string
+	Loader  string
+	Type    model.Type    // "" means mod
+	Channel model.Channel // "" means release
+	Pin     string        // version number, Modrinth version ID or CurseForge file ID
 }
 
 // acceptedLoaders lists the file loader tags that count as name's files, most
@@ -49,6 +55,12 @@ func FilterFor(t model.Type, minecraft, loader string) platform.Filter {
 	return f
 }
 
+func (r Rule) filter() platform.Filter {
+	f := FilterFor(r.Type, cmp.Or(r.Pack, r.Minecraft), r.Loader)
+	f.Minecraft = r.Minecraft
+	return f
+}
+
 // loaderTier ranks a release's loader tags; lower is better, -1 is unusable.
 func loaderTier(r platform.Release, accepts []string) int {
 	if len(accepts) == 0 {
@@ -66,7 +78,7 @@ func loaderTier(r platform.Release, accepts []string) int {
 // match it returns CodeNoVersion listing what exists; a pin that matches several
 // files is CodeAmbiguous.
 func ChooseRelease(rs []platform.Release, rule Rule) (platform.Release, error) {
-	accepts := FilterFor(rule.Type, rule.Minecraft, rule.Loader).Loaders
+	accepts := rule.filter().Loaders
 	var fit, left []platform.Release
 	for _, r := range rs {
 		if (rule.Minecraft == "" || slices.Contains(r.Minecraft, rule.Minecraft)) && loaderTier(r, accepts) >= 0 {

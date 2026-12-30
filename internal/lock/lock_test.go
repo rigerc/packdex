@@ -52,7 +52,7 @@ func TestParseErrors(t *testing.T) {
 		name, doc string
 		code      model.Code
 	}{
-		{"newer", `{"lock_version":3,"new":true}`, model.CodeFormatTooNew},
+		{"newer", `{"lock_version":4,"new":true}`, model.CodeFormatTooNew},
 		{"not json", `{`, model.CodeLockInvalid},
 		{"duplicate key", head + `"a":{},"a":{}}}`, model.CodeLockInvalid},
 		{"two documents", head + `}}{}`, model.CodeLockInvalid},
@@ -215,6 +215,20 @@ func TestCompare(t *testing.T) {
 	if !reflect.DeepEqual(got, want) || !got.Stale() {
 		t.Errorf("got %+v", got)
 	}
+
+	// Files for a version that is not accepted any more, dependencies included.
+	a, b := mod("a.jar", "b"), dependency(mod("b.jar"))
+	a.Minecraft, b.Minecraft = "1.21", "1.21"
+	l = pack(map[string]Entry{"a": a, "b": b})
+	m.Mods, m.Shaders, m.AcceptMinecraft = map[string]manifest.Entry{"a": {}}, nil, []string{"1.21", "1.20"}
+	if s := Compare(l, m); s.Stale() {
+		t.Errorf("accepted version: %+v", s)
+	}
+	m.AcceptMinecraft = nil
+	if s := Compare(l, m); !slices.Equal(s.Changed, []string{"a", "b"}) {
+		t.Errorf("version not accepted any more: %+v", s)
+	}
+
 	m.Minecraft = "1.21.4"
 	if !Compare(l, m).Pack {
 		t.Error("pack change not seen")

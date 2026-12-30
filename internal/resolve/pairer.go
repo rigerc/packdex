@@ -1,6 +1,7 @@
 package resolve
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"maps"
@@ -91,6 +92,8 @@ func (p *Pairer) Pair(ctx context.Context, s Subject) (lock.Entry, error) {
 }
 
 func (p *pairing) find(ctx context.Context) error {
+	// The counterpart of a file for another Minecraft version is for that one too.
+	minecraft := cmp.Or(p.entry.Minecraft, p.subject.Minecraft)
 	id, known, err := p.identity(ctx)
 	if err != nil {
 		return err
@@ -109,7 +112,7 @@ func (p *pairing) find(ctx context.Context) error {
 		} else {
 			id.CurseForgeID = otherID
 		}
-		filter := FilterFor(p.entry.Type, p.subject.Minecraft, p.subject.Loader)
+		filter := Rule{Minecraft: minecraft, Pack: p.subject.Minecraft, Loader: p.subject.Loader, Type: p.entry.Type, Channel: "", Pin: ""}.filter()
 		got, err := p.Catalog.Counterparts(ctx, id, p.other, filter)
 		if err != nil && !soft(ctx, err) {
 			return err
@@ -223,7 +226,7 @@ func (p *pairing) bySize(ctx context.Context, cs catalog.Candidates, otherID str
 		}
 		published = r.Published
 	}
-	value, c := PairBySize(file, p.entry.Version, published, cs, p.subject.Minecraft, p.subject.Loader)
+	value, c := PairBySize(file, p.entry.Version, published, cs, cmp.Or(p.entry.Minecraft, p.subject.Minecraft), p.subject.Loader)
 	if c != nil {
 		_, err := p.accept(ctx, c.File, otherID, value)
 		return err

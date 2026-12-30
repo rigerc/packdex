@@ -49,7 +49,9 @@ func TestParseErrors(t *testing.T) {
 		{"duplicate key", header + "[mods]\nx = {}\nx = {}\n", model.CodeManifestInvalid, "x"},
 		{"type error", header + "[mods]\nx = { pin = 1 }\n", model.CodeManifestInvalid, "line 9"},
 		{"duplicate across tables", header + "[mods]\nx = {}\n[shaders]\nx = {}\n", model.CodeManifestInvalid, "also used in [mods]"},
-		{"newer format", "format = 2\nfuture = true\n", model.CodeFormatTooNew, "format 2"},
+		{"newer format", "format = 3\nfuture = true\n", model.CodeFormatTooNew, "format 3"},
+		{"accept_minecraft in format 1", "accept_minecraft = [\"1.21\"]\n" + header, model.CodeManifestInvalid, "needs format = 2"},
+		{"accept_minecraft repeats the pack's", "accept_minecraft = [\"1.21.1\"]\n" + strings.Replace(header, "format = 1", "format = 2", 1), model.CodeManifestInvalid, "own version"},
 		{"old minecraft", strings.Replace(header, "1.21.1", "1.20", 1), model.CodeManifestInvalid, "minecraft"},
 		{"url with credentials", header + "[mods]\nx = { source = \"url\", url = \"https://u:secret@e.com/a\", sha512 = \"" + hash512 + "\" }\n", model.CodeManifestInvalid, "password"},
 		{"unsafe local path", header + "[mods]\nx = { source = \"local\", path = \"jars/con.jar\" }\n", model.CodeUnsafePath, "reserved"},
@@ -254,3 +256,22 @@ func FuzzEdit(f *testing.F) {
 }
 
 func first(out []byte, _ error) []byte { return out }
+
+func TestAcceptMinecraftSurvivesEditing(t *testing.T) {
+	src := strings.Replace(header, "format = 1", "format = 2\naccept_minecraft = [\"1.21\", \"1.20\"] # close enough", 1) + "[mods]\n"
+	out, err := SetEntry([]byte(src), model.TypeMod, "x", Entry{})
+	if err != nil || string(out) != src+"x = {}\n" {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	m, err := Parse(out)
+	if err != nil || m.Format != FormatAccept || len(m.AcceptMinecraft) != 2 {
+		t.Fatalf("%+v, %v", m, err)
+	}
+	for _, format := range []int{0, FormatAccept} {
+		m.Format = format
+		again, err := Render(m)
+		if err != nil || !strings.Contains(string(again), "format = 2\n") || !strings.Contains(string(again), `accept_minecraft = ["1.21", "1.20"]`) {
+			t.Fatalf("%v\n%s", err, again)
+		}
+	}
+}

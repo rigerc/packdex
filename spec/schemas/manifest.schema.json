@@ -1,11 +1,15 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
   "title": "packdex.toml",
-  "description": "Pack manifest, format 1. Edited by people.",
+  "description": "Pack manifest, format 1 or 2. Edited by people.",
   "type": "object",
   "properties": {
     "format": {
-      "const": 1
+      "enum": [
+        1,
+        2
+      ],
+      "description": "2 is needed for accept_minecraft."
     },
     "name": {
       "type": "string",
@@ -35,6 +39,16 @@
     },
     "minecraft": {
       "$ref": "#/definitions/minecraft"
+    },
+    "accept_minecraft": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "pattern": "^[0-9]+(\\.[0-9]+){1,2}$"
+      },
+      "minItems": 1,
+      "uniqueItems": true,
+      "description": "Other Minecraft versions whose files will do when there is none for the pack's, most preferred first."
     },
     "targets": {
       "type": "array",
@@ -109,6 +123,15 @@
     "loader"
   ],
   "additionalProperties": false,
+  "dependencies": {
+    "accept_minecraft": {
+      "properties": {
+        "format": {
+          "const": 2
+        }
+      }
+    }
+  },
   "definitions": {
     "key": {
       "type": "string",

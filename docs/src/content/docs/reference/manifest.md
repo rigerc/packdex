@@ -31,9 +31,10 @@ sodium = { side = "client" }
 
 | Field | Required | Notes |
 |---|---|---|
-| `format` | yes | `1` |
+| `format` | yes | `1`, or `2` to use `accept_minecraft` |
 | `name`, `version` | yes | Used in export file names |
 | `minecraft` | yes | An exact release, 1.20.1 or later |
+| `accept_minecraft` | no | Other Minecraft versions whose files will do, see below |
 | `loader.name`, `loader.version` | yes | Name is `neoforge`. For 1.20.1 the version is like `47.1.106`, without `1.20.1-` |
 | `summary`, `authors`, `license` | no | Pack metadata |
 | `targets` | no | `modrinth` and/or `curseforge`. Accepted, but no command reads it yet |
@@ -43,6 +44,23 @@ sodium = { side = "client" }
 A key is lower case letters, digits, `-` and `_`, at most 64 characters, and
 unique across the three tables. Without a `modrinth` or `curseforge` field the
 key is used as the project slug.
+
+## Files for other Minecraft versions
+
+Many mods for 1.21.1 are only marked for 1.21. List the versions you accept,
+the most preferred first:
+
+```toml
+format = 2
+minecraft = "1.21.1"
+accept_minecraft = ["1.21"]
+```
+
+A file for the pack's own version always goes first, even if it is older or on
+the other platform. `packdex` warns when it uses another one, `packdex ls` shows
+which entries have one, and `packdex update` returns to an exact file when there
+is one. A mod whose jar says that it does not run on the pack's version is still
+refused.
 
 ## Entries
 

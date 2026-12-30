@@ -18,9 +18,12 @@ type Lock struct {
 
 // Entry is one resolved project.
 type Entry struct {
-	Type         model.Type
-	Name         string
-	Version      string
+	Type    model.Type
+	Name    string
+	Version string
+	// Minecraft is the version the file is for when that is not the pack's, but
+	// one of accept_minecraft.
+	Minecraft    string
 	Side         model.Side // detected
 	Source       model.Source
 	Request      *manifest.Request // nil: only a dependency

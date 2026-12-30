@@ -136,10 +136,40 @@ func named(name, key string, err error) error {
 	return &model.Error{Code: me.Code, Message: name + ": " + me.Message, Hint: me.Hint, Entries: []string{key}, Err: me.Err}
 }
 
+// fromPlatforms tries every source for the pack's Minecraft version, and only
+// then the other versions it accepts.
 func (r *Resolver) fromPlatforms(ctx context.Context, p pack, j job) (resolved, error) {
+	out, first := r.fromSources(ctx, p, j, p.minecraft)
+	if model.CodeOf(first) != model.CodeNoVersion {
+		return out, first
+	}
+	for _, version := range p.accept {
+		out, err := r.fromSources(ctx, p, j, version)
+		switch model.CodeOf(err) {
+		case model.CodeNoVersion, model.CodeNotFound, model.CodeKeyMissing:
+			if err != nil {
+				continue
+			}
+		}
+		if err == nil {
+			out.entry.Minecraft = version
+		}
+		return out, err
+	}
+	if len(p.accept) > 0 {
+		var me *model.Error
+		if errors.As(first, &me) {
+			return resolved{}, &model.Error{Code: me.Code, Message: me.Message + "; accept_minecraft (" + strings.Join(p.accept, ", ") + ") did not help", Hint: me.Hint, Entries: me.Entries, Err: me.Err}
+		}
+	}
+	return resolved{}, first
+}
+
+// fromSources tries the sources of a job for one Minecraft version.
+func (r *Resolver) fromSources(ctx context.Context, p pack, j job, minecraft string) (resolved, error) {
 	var failures []error
 	for _, c := range j.from {
-		out, err := r.fromPlatform(ctx, p, j, c)
+		out, err := r.fromPlatform(ctx, p, j, c, minecraft)
 		if err == nil {
 			return out, nil
 		}
@@ -182,7 +212,7 @@ func (r *Resolver) fromPlatforms(ctx context.Context, p pack, j job) (resolved, 
 // choose applies rule to a project's releases. The newest release is enough when
 // the platform told it in bulk and the rule accepts it; else the list decides.
 func choose(ctx context.Context, pl platform.Platform, projectID string, rule Rule) (platform.Release, error) {
-	filter := FilterFor(rule.Type, rule.Minecraft, rule.Loader)
+	filter := rule.filter()
 	if newest, ok := platform.Newest(pl, projectID, filter, rule.Channel); ok && rule.Pin == "" {
 		if rel, err := ChooseRelease([]platform.Release{newest}, rule); err == nil {
 			return rel, nil
@@ -195,7 +225,7 @@ func choose(ctx context.Context, pl platform.Platform, projectID string, rule Ru
 	return ChooseRelease(releases, rule)
 }
 
-func (r *Resolver) fromPlatform(ctx context.Context, p pack, j job, c candidate) (resolved, error) {
+func (r *Resolver) fromPlatform(ctx context.Context, p pack, j job, c candidate, minecraft string) (resolved, error) {
 	var none resolved
 	pl := r.Platforms[c.source]
 	if pl == nil {
@@ -212,10 +242,10 @@ func (r *Resolver) fromPlatform(ctx context.Context, p pack, j job, c candidate)
 	if j.key == "" && proj.Type != "" {
 		j.typ = proj.Type
 	}
-	rule := Rule{Minecraft: p.minecraft, Loader: p.loader, Type: j.typ, Channel: j.req.Channel, Pin: cmp.Or(j.exact, j.req.Pin)}
+	rule := Rule{Minecraft: minecraft, Pack: p.minecraft, Loader: p.loader, Type: j.typ, Channel: j.req.Channel, Pin: cmp.Or(j.exact, j.req.Pin)}
 	rel, err := choose(ctx, pl, proj.ID, rule)
 	if err != nil {
-		if model.CodeOf(err) == model.CodeNoVersion {
+		if model.CodeOf(err) == model.CodeNoVersion && minecraft == p.minecraft {
 			// The unfiltered list only improves the message.
 			if all, listErr := pl.Releases(ctx, proj.ID, platform.Filter{Minecraft: "", Loaders: nil}); listErr == nil {
 				if _, better := ChooseRelease(all, rule); better != nil {
@@ -240,6 +270,7 @@ func (r *Resolver) fromPlatform(ctx context.Context, p pack, j job, c candidate)
 		out.entry = newEntry(j.typ, proj.Name, rel.Version, file)
 	}
 	e := &out.entry
+	e.Minecraft = "" // set again when it is not the pack's
 	e.License = cmp.Or(e.License, proj.License)
 	e.Side = cmp.Or(e.Side, proj.Side)
 	out.hint = hintFrom(j.old, file)

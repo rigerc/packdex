@@ -54,6 +54,7 @@ type Optional struct {
 
 type pack struct {
 	minecraft     string
+	accept        []string // other Minecraft versions, tried in this order
 	loader        string
 	loaderVersion string
 }
@@ -252,6 +253,7 @@ func (s *session) finish(ctx context.Context) (Result, error) {
 		return Result{}, err
 	}
 	s.warnUnstable(out)
+	s.warnOtherMinecraft(out)
 	var removed []string
 	if s.current != nil {
 		for k := range s.current.Entries {
@@ -297,6 +299,22 @@ func (s *session) warnUnstable(out *lock.Lock) {
 		s.warnings = append(s.warnings, model.Warning{
 			Code:    WarnUnstable,
 			Message: fmt.Sprintf("dependency %s has no release file for this pack; using %s %s", k, channel, e.Version),
+			Entries: []string{k},
+		})
+	}
+}
+
+// warnOtherMinecraft names new files that are for an accepted Minecraft version
+// instead of the pack's.
+func (s *session) warnOtherMinecraft(out *lock.Lock) {
+	for _, k := range slices.Sorted(maps.Keys(s.found)) {
+		e, ok := out.Entries[k]
+		if !ok || e.Minecraft == "" || !s.changed(k) {
+			continue
+		}
+		s.warnings = append(s.warnings, model.Warning{
+			Code:    WarnOtherMinecraft,
+			Message: fmt.Sprintf("%s has no file for Minecraft %s; using %s for %s", k, s.pack.minecraft, e.Version, e.Minecraft),
 			Entries: []string{k},
 		})
 	}

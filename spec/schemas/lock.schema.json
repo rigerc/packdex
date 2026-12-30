@@ -1,11 +1,11 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
   "title": "packdex.lock",
-  "description": "Pack lock, version 2. Generated; do not edit.",
+  "description": "Pack lock, version 3. Generated; do not edit.",
   "type": "object",
   "properties": {
     "lock_version": {
-      "const": 2
+      "const": 3
     },
     "minecraft": {
       "$ref": "#/definitions/minecraft"
@@ -210,6 +210,11 @@
         "version": {
           "type": "string",
           "minLength": 1
+        },
+        "minecraft": {
+          "type": "string",
+          "pattern": "^[0-9]+(\\.[0-9]+){1,2}$",
+          "description": "The Minecraft version the file is for, when that is one of the manifest's accept_minecraft. Absent: the pack's."
         },
         "side": {
           "allOf": [

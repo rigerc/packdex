@@ -72,6 +72,8 @@ func checkEntry(key string, e Entry) error {
 		return fail("dependencies must be distinct keys")
 	case !validMods(e.Mods) || !validMods(e.NestedMods):
 		return fail("mods and nested_mods must map mod ids to versions")
+	case e.Minecraft != "" && !model.IsMinecraftVersion(e.Minecraft):
+		return fail("minecraft must be a release version")
 	case e.ModDexID < 0:
 		return fail("moddex_id must be at least 1")
 	}
@@ -278,12 +280,18 @@ type Staleness struct {
 	Pack    bool     // minecraft or loader differs
 	Added   []string // in the manifest without a request in the lock
 	Removed []string // has a request but is not in the manifest
-	Changed []string // type or resolution fields differ
+	Changed []string // type or resolution fields differ, or the file's Minecraft version is no longer accepted
 }
 
 // Stale reports whether anything differs.
 func (s Staleness) Stale() bool {
 	return s.Pack || len(s.Added)+len(s.Removed)+len(s.Changed) > 0
+}
+
+// refused reports whether an entry's file is for a Minecraft version that the
+// manifest does not accept any more.
+func refused(e Entry, m *manifest.Manifest) bool {
+	return e.Minecraft != "" && e.Minecraft != m.Minecraft && !slices.Contains(m.AcceptMinecraft, e.Minecraft)
 }
 
 // Compare finds how the lock is stale against the manifest.
@@ -294,14 +302,17 @@ func Compare(l *Lock, m *manifest.Manifest) Staleness {
 			switch have, ok := l.Entries[key]; {
 			case !ok || have.Request == nil:
 				s.Added = append(s.Added, key)
-			case have.Type != t || !have.Request.Equal(want.Request):
+			case have.Type != t || !have.Request.Equal(want.Request) || refused(have, m):
 				s.Changed = append(s.Changed, key)
 			}
 		}
 	}
 	for key, e := range l.Entries {
-		if _, _, ok := m.Find(key); !ok && e.Request != nil {
+		switch _, _, ok := m.Find(key); {
+		case !ok && e.Request != nil:
 			s.Removed = append(s.Removed, key)
+		case !ok && refused(e, m):
+			s.Changed = append(s.Changed, key)
 		}
 	}
 	slices.Sort(s.Added)

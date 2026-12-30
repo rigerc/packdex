@@ -35,6 +35,28 @@ func fromVersion1(data []byte) ([]byte, error) {
 	return json.Marshal(doc)
 }
 
+// fromVersion2 only changes the number: version 3 added the optional minecraft
+// of an entry, and without one the file is for the pack's version.
+func fromVersion2(data []byte) ([]byte, error) {
+	var doc map[string]json.RawMessage
+	if err := json.Unmarshal(data, &doc); err != nil {
+		return nil, err
+	}
+	var entries map[string]map[string]json.RawMessage
+	if raw, ok := doc["entries"]; ok {
+		if err := json.Unmarshal(raw, &entries); err != nil {
+			return nil, err
+		}
+	}
+	for key, e := range entries {
+		if _, ok := e["minecraft"]; ok {
+			return nil, fmt.Errorf("%s: unknown field \"minecraft\"", key)
+		}
+	}
+	doc["lock_version"] = json.RawMessage("3")
+	return json.Marshal(doc)
+}
+
 func migrateEntry(e map[string]json.RawMessage) error {
 	for _, field := range []string{"mods", "nested_mods"} {
 		if _, ok := e[field]; ok {
@@ -83,11 +105,18 @@ func migrateEntry(e map[string]json.RawMessage) error {
 
 // upgrade brings an older lock to the current version, in memory.
 func upgrade(data []byte, version float64) ([]byte, error) {
-	if version == Version {
+	switch version {
+	case Version:
 		return data, nil
+	case 1:
+		out, err := fromVersion1(bytes.Clone(data))
+		if err != nil {
+			return nil, err
+		}
+		return fromVersion2(out)
+	case 2:
+		return fromVersion2(data)
+	default:
+		return nil, fmt.Errorf("lock_version must be 1 to %d", Version)
 	}
-	if version != 1 {
-		return nil, fmt.Errorf("lock_version must be 1 or %d", Version)
-	}
-	return fromVersion1(bytes.Clone(data))
 }
