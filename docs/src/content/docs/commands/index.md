@@ -11,11 +11,23 @@ packdex <command> [flags]
 |---|---|
 | `--json` | Print one JSON object on stdout. Progress and warnings stay off stdout |
 | `--catalog auto\|moddex\|direct` | Where to look projects up, for this run |
+| `-C`, `--dir <path>` | Run as if started in this folder. The path of a `packdex.toml` stands for its folder |
 | `-y`, `--yes` | Do not prompt; keep the defaults |
 | `-v`, `--version` | Print the version |
 
 Commands that need a pack look for `packdex.toml` in the current folder and
-above it.
+above it. `--dir` picks another pack without changing folder:
+
+```sh
+packdex -C ~/packs/skyblock update --check
+```
+
+Other relative paths then start from that folder too, such as a jar for `add`
+or the folder for `install --to`. Give an absolute path for a file elsewhere:
+
+```sh
+packdex -C ~/packs/skyblock add "$PWD/my-mod.jar"
+```
 
 | Exit | Meaning |
 |---|---|
