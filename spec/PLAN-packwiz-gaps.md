@@ -1,6 +1,6 @@
 # Closing the gaps with packwiz: plan
 
-Exact formats: [SPEC.md](SPEC.md). Status: fixes 1 to 3 are built; the rest is proposed. Based on running both tools on
+Exact formats: [SPEC.md](SPEC.md). Status: fixes 1 to 4 are built; fix 5 needs a person. Based on running both tools on
 one NeoForge 1.21.1 pack on 2026-12-30 (packwiz fork `ccaa6e0`) and reading both codebases.
 
 **Base: PR #25** (`feat/check-mod-dependencies`, `e5cb6f4`), the last of the stack #22, #23, #25. Code and
@@ -19,7 +19,7 @@ What the stack already gives this plan:
 | 1 | Import packwiz packs without a CurseForge key (done) | M | |
 | 2 | Accept files for other Minecraft versions (done) | M | #25, decision A |
 | 3 | Change the Minecraft version with a command (done) | M | #25; better after 2 |
-| 4 | Recognise jars given to `add` | S | |
+| 4 | Recognise jars given to `add` (done) | S | |
 | 5 | Prove pairing and exports in practice | S | CurseForge key, launchers |
 
 One pull request each. 1 and 4 do not depend on the other fixes.
@@ -74,18 +74,15 @@ What was added to the first draft of this plan:
 
 ## 4. Recognise jars given to `add`
 
-**Now.** `packdex add sodium.jar` makes a `local` entry even when the jar is on Modrinth. It then gets
-no updates and is bundled in every export. Since #25 its jar requirements are checked, but nothing adds them:
-the user is told what is missing and has to find it.
-
-**Change.** `local` in `internal/app/add.go` first looks all given jars up together: SHA-512 on
-Modrinth, then fingerprint on CurseForge with a key. A match becomes a normal platform entry, locked to
-that exact file, and is not copied to `jars/`. Its platform dependencies are then added, and `needed_by` and the
-optional suggestions work as for any other entry. No match, or a failed lookup, stays `local`, the latter
-with a warning. `--source local` skips the lookup. `packdex add mods/*.jar` then does what packwiz
+**Done.** The rules are in SPEC 5.1. Before, `packdex add sodium.jar` made a `local` entry even when the jar was on
+Modrinth, so it got no updates and was bundled in every export. `packdex add mods/*.jar` now does what packwiz
 `detect` does, without deleting the originals.
 
-**Done when** tests cover: match, no match, offline, a mixed list, and `--source local`.
+What was added to the first draft of this plan:
+
+- **A beta or alpha jar sets the entry's `channel`.** Otherwise the next `update` could go back to an older release.
+- **A match that cannot be used stays local, with the reason**: the platform lists it for other versions only, or its
+  author does not allow downloads by other tools.
 
 ## 5. Prove pairing and exports in practice
 

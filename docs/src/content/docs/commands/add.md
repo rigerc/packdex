@@ -9,11 +9,14 @@ packdex add mr:sodium cf:jei
 packdex add https://modrinth.com/mod/sodium
 packdex add https://github.com/owner/repo --asset '*neoforge*.jar'
 packdex add ../builds/mymod.jar
+packdex add ~/old-pack/mods/*.jar
 ```
 
 A reference is a slug, an ID, `mr:` or `cf:` with either, a Modrinth,
 CurseForge or GitHub URL, a direct `https` file URL, or the path of a local jar.
-A local jar is copied into `jars/`. Required dependencies are added to the lock.
+A local jar is looked up on Modrinth, and on CurseForge if there is a key. If the
+same file is there, the entry comes from that platform, at the version you gave,
+and can be updated. Otherwise the jar is copied into `jars/`. Required dependencies are added to the lock.
 If a name matches several projects, a terminal asks which one.
 
 The output says which entry needs each new dependency, and lists optional
@@ -36,7 +39,7 @@ set a [`moddex_token`](/packdex/configuration/), which allows more.
 | Flag | Meaning |
 |---|---|
 | `--type` | `mod`, `resourcepack` or `shader` |
-| `--source` | `modrinth`, `curseforge` or `github`; on an existing entry, switches it |
+| `--source` | `modrinth`, `curseforge` or `github`; on an existing entry, switches it. `local` keeps a given jar local without looking it up |
 | `--pin` | Exact version number, version ID or file ID |
 | `--channel` | Least stable type allowed: `release`, `beta`, `alpha` |
 | `--side` | `both`, `client` or `server` |
