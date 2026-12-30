@@ -1,0 +1,24 @@
+# packdex java unset
+
+Remove the memory and JVM flags of one side
+
+```
+packdex java unset [flags]
+```
+
+### Options
+
+```
+  -h, --help[=true|false]     help for unset
+      --local[=true|false]    change .packdex/local.toml, for this computer only
+      --server[=true|false]   change the server side instead of the client
+```
+
+### Options inherited from parent commands
+
+```
+      --catalog string      where to look projects up: auto, moddex or direct
+      --json[=true|false]   print one JSON object on stdout
+  -y, --yes[=true|false]    accept every prompt
+```
+

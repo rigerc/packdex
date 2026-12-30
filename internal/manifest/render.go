@@ -25,6 +25,9 @@ func Render(m *Manifest) ([]byte, error) {
 		if len(m.AcceptMinecraft) > 0 {
 			format = FormatAccept
 		}
+		if !m.Java.Client.IsZero() || !m.Java.Server.IsZero() {
+			format = FormatJava
+		}
 	}
 	line("format", strconv.Itoa(format))
 	line("name", quote(m.Name))
@@ -51,6 +54,16 @@ func Render(m *Manifest) ([]byte, error) {
 	if len(m.Prefer) > 0 && !slices.Equal(m.Prefer, both) {
 		b.WriteString("\n[sources]\n")
 		line("prefer", quoteList(m.Prefer))
+	}
+	for _, side := range []model.Side{model.SideClient, model.SideServer} {
+		settings := m.Java.Get(side)
+		if settings.IsZero() {
+			continue
+		}
+		b.WriteString("\n[java." + string(side) + "]\n")
+		for _, f := range javaValues(settings) {
+			line(f.name, f.value)
+		}
 	}
 	for _, t := range model.Types() {
 		entries := m.Table(t)
@@ -115,9 +128,27 @@ func entryValues(e Entry) []field {
 	return out
 }
 
-func inlineEntry(e Entry) string {
+// javaValues is entryValues for a [java] side.
+func javaValues(s model.JavaSettings) []field {
+	var out []field
+	t := s.Table()
+	if t.Memory != nil {
+		out = append(out, field{name: "memory", value: quote(*t.Memory)})
+	}
+	if t.MinMemory != nil {
+		out = append(out, field{name: "min_memory", value: quote(*t.MinMemory)})
+	}
+	if t.Flags != nil {
+		out = append(out, field{name: "flags", value: quoteList(*t.Flags)})
+	}
+	return out
+}
+
+func inlineEntry(e Entry) string { return inlineTable(entryValues(e)) }
+
+func inlineTable(values []field) string {
 	var parts []string
-	for _, f := range entryValues(e) {
+	for _, f := range values {
 		parts = append(parts, f.name+" = "+f.value)
 	}
 	if len(parts) == 0 {

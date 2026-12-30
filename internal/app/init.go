@@ -72,7 +72,7 @@ func (d *Deps) Init(ctx context.Context, q InitRequest) (InitResult, error) {
 	packLoader := model.Loader{Name: model.LoaderNeoForge, Version: chosen.Version}
 	src, err := manifest.Render(&manifest.Manifest{
 		Format: manifest.Format, Name: q.Name, Version: q.Version, Summary: "", Authors: nil, License: "",
-		Minecraft: q.Minecraft, AcceptMinecraft: nil, Loader: packLoader, ServerModsOnClient: false, Targets: nil, Prefer: nil,
+		Minecraft: q.Minecraft, AcceptMinecraft: nil, Loader: packLoader, ServerModsOnClient: false, Targets: nil, Prefer: nil, Java: model.Java{},
 		Mods: nil, ResourcePacks: nil, Shaders: nil,
 	})
 	if err != nil {

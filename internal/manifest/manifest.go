@@ -33,6 +33,7 @@ type rawManifest struct {
 	Sources            struct {
 		Prefer []model.Source `toml:"prefer"`
 	} `toml:"sources"`
+	Java          model.JavaTables    `toml:"java"`
 	Mods          map[string]rawEntry `toml:"mods"`
 	ResourcePacks map[string]rawEntry `toml:"resourcepacks"`
 	Shaders       map[string]rawEntry `toml:"shaders"`
@@ -91,9 +92,9 @@ func Parse(data []byte) (*Manifest, error) {
 	if err := toml.Unmarshal(data, &head); err != nil {
 		return nil, decodeError(err)
 	}
-	if n, ok := head.Format.(int64); ok && n > FormatAccept {
+	if n, ok := head.Format.(int64); ok && n > FormatJava {
 		return nil, &model.Error{
-			Code: model.CodeFormatTooNew, Message: fmt.Sprintf("%s has format %d; this packdex reads format %d", Filename, n, FormatAccept),
+			Code: model.CodeFormatTooNew, Message: fmt.Sprintf("%s has format %d; this packdex reads format %d", Filename, n, FormatJava),
 			Hint: "Upgrade packdex", Entries: nil, Err: nil,
 		}
 	}
@@ -134,8 +135,8 @@ func Parse(data []byte) (*Manifest, error) {
 
 func (c checker) manifest(raw rawManifest) (*Manifest, error) {
 	format, ok := raw.Format.(int64)
-	if !ok || format != Format && format != FormatAccept {
-		return nil, c.fail([]string{"format"}, "must be 1 or 2")
+	if !ok || format < Format || format > FormatJava {
+		return nil, c.fail([]string{"format"}, "must be 1, 2 or 3")
 	}
 	for _, f := range []struct {
 		name, value string
@@ -171,12 +172,16 @@ func (c checker) manifest(raw rawManifest) (*Manifest, error) {
 	if err != nil {
 		return nil, err
 	}
+	java, err := c.java(format, raw.Java)
+	if err != nil {
+		return nil, err
+	}
 	m := &Manifest{
 		Format: int(format), Name: raw.Name, Version: raw.Version, Summary: raw.Summary,
 		Authors: raw.Authors, License: raw.License, Minecraft: raw.Minecraft, AcceptMinecraft: raw.Accept,
 		Loader:             model.Loader{Name: raw.Loader.Name, Version: raw.Loader.Version},
 		ServerModsOnClient: raw.ServerModsOnClient,
-		Targets:            targets, Prefer: prefer, Mods: nil, ResourcePacks: nil, Shaders: nil,
+		Targets:            targets, Prefer: prefer, Java: java, Mods: nil, ResourcePacks: nil, Shaders: nil,
 	}
 	seen := map[string]string{}
 	for _, t := range []struct {
@@ -228,6 +233,36 @@ func (c checker) accept(format int64, raw rawManifest) error {
 		}
 	}
 	return nil
+}
+
+// java checks the [java] table.
+func (c checker) java(format int64, raw model.JavaTables) (model.Java, error) {
+	var out model.Java
+	if !c.has("java") {
+		return out, nil
+	}
+	if format < FormatJava {
+		return out, c.fail([]string{"java"}, "needs format = 3")
+	}
+	for _, t := range []struct {
+		side  model.Side
+		table *model.JavaTable
+	}{{model.SideClient, raw.Client}, {model.SideServer, raw.Server}} {
+		if t.table == nil {
+			continue
+		}
+		settings, field, err := t.table.Settings()
+		if err != nil {
+			e := c.fail([]string{"java", string(t.side), field}, err.Error())
+			var why *model.Error
+			if errors.As(err, &why) {
+				e.Hint = why.Hint
+			}
+			return out, e
+		}
+		out = out.Set(t.side, settings)
+	}
+	return out, nil
 }
 
 // Equal reports whether two requests resolve the same way.

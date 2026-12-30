@@ -39,6 +39,16 @@ Or start from a pack you already have:
 packdex import ~/Downloads/pack.mrpack --to my-pack
 ```
 
+Recommend memory and JVM flags for the pack, or override them on your computer:
+
+```sh
+packdex java set --memory 8G -- -XX:+UseZGC   # stored in packdex.toml
+packdex java set --local --memory 6G          # only here
+```
+
+These settings are only stored and shown so far; `play` and `run server` do not
+apply them yet.
+
 Play a pack through a supported launcher (Prism, Pandora or cmd-launcher):
 
 ```sh

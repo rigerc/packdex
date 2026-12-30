@@ -70,8 +70,17 @@ func TestSchemaAgreement(t *testing.T) {
 	mod := func(body string) string { return header + "[mods]\nx = " + body + "\n" }
 	replace := func(from, to string) string { return strings.Replace(header, from, to, 1) }
 	two := func(line string) string { return strings.Replace(header, "format = 1\n", "format = 2\n"+line, 1) }
+	three := func(body string) string { return strings.Replace(header, "format = 1\n", "format = 3\n", 1) + body }
+	client := func(body string) string { return three("[java.client]\n" + body + "\n") }
 	valid := []string{
 		header,
+		three(""),
+		three("[java]\n"),
+		client(""),
+		client("memory = \"10G\"\nmin_memory = \"512m\"\nflags = [\"-XX:+UseZGC\", \"-XX:-A\", \"-XX:ReservedCodeCacheSize=512m\"]"),
+		client("flags = []\n[java.server]\nmemory = \"8g\""),
+		"java = { client = { memory = \"1G\" } }\n" + three(""),
+		"accept_minecraft = [\"1.21\"]\n" + three("[java.server]\nmin_memory = \"1G\"\n"),
 		two(""),
 		two("accept_minecraft = [\"1.21\", \"1.20\"]\n"),
 		"server_mods_on_client = true\n" + header,
@@ -91,7 +100,29 @@ func TestSchemaAgreement(t *testing.T) {
 		header + "[mods]\nx.pin = \"1\"\n",
 	}
 	invalid := []string{
-		replace("format = 1\n", ""),
+		header + "[java]\n",
+		header + "[java.client]\nmemory = \"1G\"\n",
+		two("") + "[java.client]\nmemory = \"1G\"\n",
+		replace("format = 1", "format = 4"),
+		three("[java.both]\n"),
+		three("[java]\nclient = 1\n"),
+		three("[java]\nmemory = \"1G\"\n"),
+		client("Memory = \"1G\""),
+		client("extra = 1"),
+		client("memory = 1024"),
+		client("memory = \"\""),
+		client("memory = \"0G\""),
+		client("memory = \"10\""),
+		client("memory = \"1.5G\""),
+		client("memory = \"99999999G\""),
+		client("min_memory = \"1T\""),
+		client("flags = \"-XX:+UseZGC\""),
+		client("flags = [1]"),
+		client("flags = [\"\"]"),
+		client("flags = [\"-javaagent:x.jar\"]"),
+		client("flags = [\"-XX:OnError=touch x\"]"),
+		client("flags = [\"-XX:+UseZGC\\n\"]"),
+		client("flags = [\"-Xmx4G\"]"), replace("format = 1\n", ""),
 		replace("format = 1", "format = 0"),
 		"accept_minecraft = [\"1.21\"]\n" + header,
 		"server_mods_on_client = \"yes\"\n" + header,

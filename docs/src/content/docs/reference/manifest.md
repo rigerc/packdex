@@ -31,7 +31,7 @@ sodium = { side = "client" }
 
 | Field | Required | Notes |
 |---|---|---|
-| `format` | yes | `1`, or `2` to use `accept_minecraft` |
+| `format` | yes | `1`, `2` to use `accept_minecraft`, or `3` to use `java` |
 | `name`, `version` | yes | Used in export file names |
 | `minecraft` | yes | An exact release, 1.20.1 or later |
 | `accept_minecraft` | no | Other Minecraft versions whose files will do, see below |
@@ -40,6 +40,7 @@ sodium = { side = "client" }
 | `server_mods_on_client` | no | `true` installs server-only mods on the client too, see below. Default: `false` |
 | `targets` | no | `modrinth` and/or `curseforge`. Accepted, but no command reads it yet |
 | `sources.prefer` | no | Platforms tried for an entry, in order. Default: Modrinth, then CurseForge |
+| `java.client`, `java.server` | no | Recommended memory and JVM flags, see below |
 | `mods`, `resourcepacks`, `shaders` | no | Key to entry |
 
 A key is lower case letters, digits, `-` and `_`, at most 64 characters, and
@@ -76,6 +77,34 @@ server_mods_on_client = true
 It goes above the first table, such as `[loader]`. It counts for `install`,
 `play`, `export` and the checks for missing mods. A mod with its own
 `side = "server"` still stays off the client.
+
+## Memory and JVM flags
+
+```toml
+format = 3
+
+[java.client]
+memory = "10G"
+min_memory = "512M"
+flags = ["-XX:+UseZGC", "-XX:+ZGenerational"]
+
+[java.server]
+memory = "8G"
+```
+
+| Field | Meaning |
+|---|---|
+| `memory` | Maximum heap, a whole number and `M` or `G`, from `64M` to `1024G` |
+| `min_memory` | Starting heap, not more than `memory` |
+| `flags` | Extra JVM flags. An empty list means no flags |
+
+All fields are optional. [`packdex java set`](/packdex/commands/java/) writes
+them, and players can override each one on their computer. Changing them does not
+make the lock stale.
+
+Since packs are shared, only the forms `-XX:+Name`, `-XX:-Name` and
+`-XX:Name=number` are allowed. Flags that can run a program, load code or use a
+file are refused, and so are flags for the heap size.
 
 ## Entries
 

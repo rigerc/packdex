@@ -1,0 +1,70 @@
+# java, java set and java unset
+
+exec packdex init p --minecraft 1.21.1 --loader-version 21.1.200
+cd p
+cp packdex.lock $WORK/lock
+exec packdex java
+stdout '^Client$'
+stdout '^Server$'
+stdout 'memory +not set'
+
+fails 2 packdex java set
+stderr 'nothing to set'
+stderr 'hint: .*--memory'
+fails 2 packdex java set 10G
+stderr 'only after --'
+fails 2 packdex java set --memory 10G extra -- -XX:+UseZGC
+fails 2 packdex java extra
+fails 2 packdex java set --memory lots
+stderr 'whole number and M or G'
+fails 2 packdex java set -- -Xmx4G
+stderr 'hint: Use memory'
+fails 2 packdex java set --json -- -javaagent:x.jar
+stdout '"code": "usage"'
+stdout '"data": \{\}'
+stdout 'launcher'
+grep 'format = 1' packdex.toml
+
+exec packdex java set --memory 10g --min-memory 512M -- -XX:+UseZGC -XX:ReservedCodeCacheSize=512m
+stdout 'Changed packdex.toml'
+stdout 'now has format 3'
+stdout 'memory +10G \(pack\)'
+stdout 'flags +-XX:\+UseZGC -XX:ReservedCodeCacheSize=512m \(pack\)'
+grep 'format = 3' packdex.toml
+exec packdex java set --memory 10G
+stdout 'No changes'
+exec packdex java set --server --memory 8G
+! stdout 'now has format'
+
+# The lock is neither stale nor rewritten.
+exec packdex install --frozen
+cmp packdex.lock $WORK/lock
+
+exec packdex java set --local --memory 6G --
+stdout 'Changed .packdex/local.toml'
+stdout 'memory +6G \(local\)'
+stdout 'min_memory +512M \(pack\)'
+stdout 'flags +none \(local\)'
+exec packdex install --to $WORK/game
+grep 'flags = \[\]' .packdex/local.toml
+exec packdex java --json
+stdout '"value": "6G"'
+stdout '"from": "local"'
+stdout '"value": \[\]'
+exec packdex java set --local -- ''
+stdout 'flags +-XX:\+UseZGC .*\(pack\)'
+
+# The pack may change what local.toml no longer fits, with a warning.
+exec packdex java set --min-memory 7G
+stderr 'warning: .*do not fit together'
+fails 2 packdex java set --local --memory 5G
+exec packdex java unset --local
+stdout 'memory +10G \(pack\)'
+! stderr warning
+
+exec packdex java unset --json
+stdout '"changed": true'
+stdout '"side": "client"'
+exec packdex java
+stdout 'memory +8G \(pack\)'
+! stdout '10G'

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"maps"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/rigerc/packdex/internal/model"
@@ -124,7 +125,7 @@ func SetEntry(src []byte, t model.Type, key string, e Entry) ([]byte, error) {
 	// Reject a bad entry with its own message before touching the document.
 	sample := &Manifest{
 		Format: Format, Name: "x", Version: "1", Summary: "", Authors: nil, License: "",
-		Minecraft: m.Minecraft, AcceptMinecraft: nil, Loader: m.Loader, ServerModsOnClient: false, Targets: nil, Prefer: nil,
+		Minecraft: m.Minecraft, AcceptMinecraft: nil, Loader: m.Loader, ServerModsOnClient: false, Targets: nil, Prefer: nil, Java: model.Java{},
 		Mods: map[string]Entry{key: e}, ResourcePacks: nil, Shaders: nil,
 	}
 	if _, err := Render(sample); err != nil {
@@ -141,9 +142,9 @@ func SetEntry(src []byte, t model.Type, key string, e Entry) ([]byte, error) {
 	}
 	var splices []splice
 	if exists {
-		splices = d.replace(d.find(table, key), old, e)
+		splices = d.replace(d.find(table, key), entryValues(old), entryValues(e))
 	} else {
-		splices = d.add(table, key, e)
+		splices = d.add(table, key, inlineEntry(e))
 	}
 	if splices == nil {
 		return nil, byHand
@@ -163,21 +164,20 @@ func SetEntry(src []byte, t model.Type, key string, e Entry) ([]byte, error) {
 }
 
 // replace returns nil when the entry cannot be changed without losing something.
-func (d document) replace(s sites, old, e Entry) []splice {
+func (d document) replace(s sites, old, values []field) []splice {
 	if s.value != nil {
 		start := valueStart(d.src, s.value.keyEnd)
 		span := d.src[start:s.value.end]
-		if bytes.ContainsRune(span, '\n') && bytes.ContainsRune(span, '#') {
-			return nil // the comments inside would be lost
+		if holdsComment(span) {
+			return nil
 		}
-		return []splice{{start: start, end: s.value.end, text: inlineEntry(e)}}
+		return []splice{{start: start, end: s.value.end, text: inlineTable(values)}}
 	}
 
 	before, after := map[string]string{}, map[string]string{}
-	for _, f := range entryValues(old) {
+	for _, f := range old {
 		before[f.name] = f.value
 	}
-	values := entryValues(e)
 	for _, f := range values {
 		after[f.name] = f.value
 	}
@@ -194,6 +194,8 @@ func (d document) replace(s sites, old, e Entry) []splice {
 		case value == before[name]:
 		case !keep:
 			splices = append(splices, d.remove(*it))
+		case holdsComment(d.src[valueStart(d.src, it.keyEnd):it.end]):
+			return nil
 		default:
 			splices = append(splices, splice{start: valueStart(d.src, it.keyEnd), end: it.end, text: value})
 		}
@@ -233,9 +235,14 @@ func (d document) replace(s sites, old, e Entry) []splice {
 	return splices
 }
 
+// holdsComment reports whether replacing a value could lose a comment in it.
+func holdsComment(value []byte) bool {
+	return bytes.ContainsRune(value, '\n') && bytes.ContainsRune(value, '#')
+}
+
 // add puts a new entry at the end of its table.
-func (d document) add(table, key string, e Entry) []splice {
-	line := key + " = " + inlineEntry(e)
+func (d document) add(table, key, value string) []splice {
+	line := key + " = " + value
 	var header, rootDotted *item
 	for i := range d.items {
 		it := &d.items[i]
@@ -265,6 +272,11 @@ func (d document) add(table, key string, e Entry) []splice {
 		// A table made with dotted keys cannot get a [header] later.
 		return []splice{d.insert(*rootDotted, table+"."+line)}
 	}
+	return d.appendTable(table, line)
+}
+
+// appendTable adds a new table at the end of the file.
+func (d document) appendTable(name string, lines ...string) []splice {
 	text := ""
 	if len(d.src) > 0 && !bytes.HasSuffix(d.src, []byte("\n")) {
 		text = d.eol
@@ -272,7 +284,7 @@ func (d document) add(table, key string, e Entry) []splice {
 	if !bytes.HasSuffix(d.src, []byte("\n\n")) && !bytes.HasSuffix(d.src, []byte("\n\r\n")) {
 		text += d.eol
 	}
-	text += "[" + table + "]" + d.eol + line + d.eol
+	text += "[" + name + "]" + d.eol + strings.Join(lines, d.eol) + d.eol
 	return []splice{{start: len(d.src), end: len(d.src), text: text}}
 }
 
@@ -293,20 +305,9 @@ func DeleteEntry(src []byte, t model.Type, key string) ([]byte, error) {
 		Hint:    fmt.Sprintf("Remove %s from [%s] by hand", key, t.Table()),
 		Entries: []string{key}, Err: nil,
 	}
-	s := d.find(t.Table(), key)
-	doomed := s.fields
-	if s.value != nil {
-		doomed = []*item{s.value} // its fields go with it
-	}
-	if s.header != nil {
-		doomed = append(doomed, s.header)
-	}
-	var splices []splice
-	for _, it := range doomed {
-		if it.inline {
-			return nil, byHand
-		}
-		splices = append(splices, d.remove(*it))
+	splices := d.drop(d.find(t.Table(), key))
+	if splices == nil {
+		return nil, byHand
 	}
 	out := apply(src, splices)
 	want := *m
@@ -317,6 +318,99 @@ func DeleteEntry(src []byte, t model.Type, key string) ([]byte, error) {
 		return nil, byHand
 	}
 	return out, nil
+}
+
+// drop removes everything that defines one entry. It returns nil when that is
+// part of a larger inline value.
+func (d document) drop(s sites) []splice {
+	doomed := s.fields
+	if s.value != nil {
+		doomed = []*item{s.value} // its fields go with it
+	}
+	if s.header != nil {
+		doomed = append(doomed, s.header)
+	}
+	var splices []splice
+	for _, it := range doomed {
+		if it.inline {
+			return nil
+		}
+		splices = append(splices, d.remove(*it))
+	}
+	return splices
+}
+
+// SetJava replaces the Java settings of one side, leaving every other byte
+// unchanged. The zero value removes its table. A manifest of an older format
+// becomes format 3 when it gets settings.
+func SetJava(src []byte, side model.Side, settings model.JavaSettings) ([]byte, error) {
+	m, d, err := open(src)
+	if err != nil {
+		return nil, err
+	}
+	if err := settings.Check(); err != nil {
+		return nil, err
+	}
+	old := m.Java.Get(side)
+	s := d.find("java", string(side))
+	defined := s.value != nil || s.header != nil || len(s.fields) > 0
+	if old.Equal(settings) && defined != settings.IsZero() {
+		return slices.Clone(src), nil
+	}
+
+	want := *m
+	want.Java = m.Java.Set(side, settings)
+	values := javaValues(settings)
+	table := "java." + string(side)
+	byHand := &model.Error{
+		Code: model.CodeManifestInvalid, Message: fmt.Sprintf("cannot edit [%s] in %s precisely", table, Filename),
+		Hint: "Remove " + table + " by hand", Entries: nil, Err: nil,
+	}
+	var splices []splice
+	switch {
+	case settings.IsZero():
+		splices = d.drop(s)
+	case defined:
+		splices = d.replace(s, javaValues(old), values)
+	default:
+		splices = d.addJava(side, values)
+	}
+	if !settings.IsZero() {
+		byHand.Hint = fmt.Sprintf("Set it by hand, with format = %d: %s = %s", FormatJava, table, inlineTable(values))
+		if m.Format < FormatJava {
+			want.Format = FormatJava
+		}
+	}
+	if splices == nil {
+		return nil, byHand
+	}
+	if want.Format != m.Format {
+		for _, it := range d.items {
+			if len(it.path) == 1 && it.path[0] == "format" {
+				splices = append(splices, splice{start: valueStart(src, it.keyEnd), end: it.end, text: strconv.Itoa(want.Format)})
+			}
+		}
+	}
+	out := apply(src, splices)
+	if !unchanged(out, &want) {
+		return nil, byHand
+	}
+	return out, nil
+}
+
+// addJava adds a [java.<side>] table, or a line where [java] is already written
+// in another form.
+func (d document) addJava(side model.Side, values []field) []splice {
+	for _, it := range d.items {
+		if it.path[0] == "java" && (len(it.path) == 1 || !it.header && it.section < 0) {
+			return d.add("java", string(side), inlineTable(values))
+		}
+	}
+	lines := make([]string, len(values))
+	for i, f := range values {
+		lines[i] = f.name + " = " + f.value
+	}
+	return d.appendTable("java."+string(side), lines...)
 }
 
 // SetVersions changes the Minecraft and loader version, leaving every other
@@ -389,6 +483,9 @@ func unchanged(data []byte, want *Manifest) bool {
 		if !maps.EqualFunc(got.Table(t), want.Table(t), func(a, b Entry) bool { return inlineEntry(a) == inlineEntry(b) }) {
 			return false
 		}
+	}
+	if !got.Java.Client.Equal(want.Java.Client) || !got.Java.Server.Equal(want.Java.Server) {
+		return false
 	}
 	return got.Format == want.Format && got.Name == want.Name && got.Version == want.Version &&
 		got.Summary == want.Summary && got.License == want.License && got.Minecraft == want.Minecraft &&

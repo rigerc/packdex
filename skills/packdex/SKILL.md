@@ -40,6 +40,9 @@ Build and maintain NeoForge modpacks for Modrinth and CurseForge
 - [`packdex info`](references/packdex_info.md) - Describe a project
 - [`packdex init`](references/packdex_init.md) - Start a new pack
 - [`packdex install`](references/packdex_install.md) - Install or update an instance or server
+- [`packdex java`](references/packdex_java.md) - Show and change the pack's memory and JVM flags
+- [`packdex java set`](references/packdex_java_set.md) - Change memory or JVM flags
+- [`packdex java unset`](references/packdex_java_unset.md) - Remove the memory and JVM flags of one side
 - [`packdex launcher`](references/packdex_launcher.md) - Find, link or create a launcher instance
 - [`packdex launcher create`](references/packdex_launcher_create.md) - Create a launcher instance for this pack
 - [`packdex launcher link`](references/packdex_launcher_link.md) - Link an existing launcher instance to this pack

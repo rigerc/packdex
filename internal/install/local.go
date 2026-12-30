@@ -24,6 +24,15 @@ type Local struct {
 	Client   string    `toml:"client,omitempty"`
 	Server   string    `toml:"server,omitempty"`
 	Launcher *Launcher `toml:"launcher,omitempty"`
+	// Java holds the settings that win over the pack's on this computer; nil is
+	// none.
+	Java *model.Java `toml:"-"`
+}
+
+// localFile is Local as it is written.
+type localFile struct {
+	Local
+	Java *model.JavaTables `toml:"java,omitempty"`
 }
 
 // Launcher is the [launcher] table: the instance `packdex play` uses on this
@@ -48,6 +57,25 @@ func (l Local) Set(side model.Side, dir string) Local {
 		l.Server = dir
 	} else {
 		l.Client = dir
+	}
+	return l
+}
+
+// GetJava returns the Java settings of a side as local.toml sets them.
+func (l Local) GetJava(side model.Side) model.JavaSettings {
+	if l.Java == nil {
+		return model.JavaSettings{}
+	}
+	return l.Java.Get(side)
+}
+
+// SetJava returns l with the Java settings of a side replaced.
+func (l Local) SetJava(side model.Side, s model.JavaSettings) Local {
+	java := model.Java{}.Set(model.SideClient, l.GetJava(model.SideClient)).Set(model.SideServer, l.GetJava(model.SideServer))
+	java = java.Set(side, s)
+	l.Java = &java
+	if java.Client.IsZero() && java.Server.IsZero() {
+		l.Java = nil
 	}
 	return l
 }
@@ -86,9 +114,11 @@ func readLocal(packDir string, git GitOptions) (Local, error) {
 	if head.Format > localFormat {
 		return Local{}, fail(model.CodeFormatTooNew, "Upgrade packdex", nil, "%s has a newer format", path)
 	}
-	if err := toml.NewDecoder(bytes.NewReader(data)).DisallowUnknownFields().Decode(&l); err != nil {
+	var file localFile
+	if err := toml.NewDecoder(bytes.NewReader(data)).DisallowUnknownFields().Decode(&file); err != nil {
 		return bad(err, "has unknown or wrong fields")
 	}
+	l = file.Local
 	if l.Format != localFormat {
 		return bad(nil, "needs format = 1")
 	}
@@ -102,7 +132,38 @@ func readLocal(packDir string, git GitOptions) (Local, error) {
 			return bad(err, err.Error())
 		}
 	}
+	return readJava(path, l, file.Java)
+}
+
+// readJava adds the [java] tables to l.
+func readJava(path string, l Local, tables *model.JavaTables) (Local, error) {
+	if tables == nil {
+		return l, nil
+	}
+	for _, t := range []struct {
+		side  model.Side
+		table *model.JavaTable
+	}{{model.SideClient, tables.Client}, {model.SideServer, tables.Server}} {
+		if t.table == nil {
+			continue
+		}
+		settings, field, err := t.table.Settings()
+		if err != nil {
+			return Local{}, javaFailure(err, fmt.Sprintf("%s: java.%s.%s", path, t.side, field))
+		}
+		l = l.SetJava(t.side, settings)
+	}
 	return l, nil
+}
+
+// javaFailure turns a refused setting into an error about local.toml.
+func javaFailure(err error, where string) error {
+	hint := ""
+	var why *model.Error
+	if errors.As(err, &why) {
+		hint = why.Hint
+	}
+	return fail(model.CodeManifestInvalid, hint, nil, "%s: %s", where, err.Error())
 }
 
 func checkLauncher(l Launcher) error {
@@ -126,7 +187,25 @@ func WriteLocal(packDir string, l Local) error {
 		}
 	}
 	l.Format = localFormat
-	data, err := toml.Marshal(l)
+	file := localFile{Local: l, Java: nil}
+	if l.Java != nil {
+		tables := model.JavaTables{Client: nil, Server: nil}
+		for _, t := range []struct {
+			side model.Side
+			to   **model.JavaTable
+		}{{model.SideClient, &tables.Client}, {model.SideServer, &tables.Server}} {
+			settings := l.Java.Get(t.side)
+			if settings.IsZero() {
+				continue
+			}
+			if err := settings.Check(); err != nil {
+				return javaFailure(err, fmt.Sprintf("local.toml: java.%s", t.side))
+			}
+			table := settings.Table()
+			*t.to, file.Java = &table, &tables
+		}
+	}
+	data, err := toml.Marshal(file)
 	if err != nil {
 		return fail(model.CodeInternal, "", err, "cannot encode local.toml")
 	}
