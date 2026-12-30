@@ -103,6 +103,25 @@ jobs:
         if: steps.govulncheck.outcome == 'failure'
         run: echo '::warning::govulncheck found advisories or could not complete. Review its output.'
 
+  secrets:
+    name: Committed secrets
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+          fetch-depth: 0 # the whole history is scanned
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - name: Check that the rules catch a key
+        run: make secrets-selftest
+      - name: Scan the history
+        run: make secrets
+
   workflow_security:
     name: GitHub Actions security
     if: github.event_name == 'pull_request' || github.event_name == 'schedule'
@@ -130,7 +149,7 @@ jobs:
   ci_result:
     name: CI result
     if: always()
-    needs: [quality, portability, dependency_review, vulnerability_report, workflow_security]
+    needs: [quality, portability, dependency_review, vulnerability_report, workflow_security, secrets]
     runs-on: ubuntu-latest
     steps:
       - name: Require successful applicable checks
@@ -140,10 +159,11 @@ jobs:
           DEPENDENCY: ${{ needs.dependency_review.result }}
           VULNERABILITY: ${{ needs.vulnerability_report.result }}
           WORKFLOWS: ${{ needs.workflow_security.result }}
+          SECRETS: ${{ needs.secrets.result }}
         shell: bash
         run: |
           set -euo pipefail
-          for result in "$QUALITY" "$PORTABILITY" "$DEPENDENCY" "$VULNERABILITY" "$WORKFLOWS"; do
+          for result in "$QUALITY" "$PORTABILITY" "$DEPENDENCY" "$VULNERABILITY" "$WORKFLOWS" "$SECRETS"; do
             case "$result" in
               success|skipped) ;;
               *) echo "::error::Applicable CI job finished with $result"; exit 1 ;;

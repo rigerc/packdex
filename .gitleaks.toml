@@ -1,0 +1,29 @@
+# Secret scanning rules for `make secrets` and `make secrets-staged`.
+# scripts/secrets-selftest.sh checks that they catch a key.
+[extend]
+useDefault = true
+
+# The default rules miss CurseForge keys, which look like bcrypt hashes.
+[[rules]]
+id = "curseforge-api-key"
+description = "CurseForge API key"
+regex = '''\$2[aby]\$\d{2}\$[./A-Za-z0-9]{53}'''
+keywords = ["$2a$", "$2b$", "$2y$"]
+
+# Any long literal given to the setting, in case the format changes.
+# References such as ${{ secrets.X }} and "$KEY" are not literals.
+[[rules]]
+id = "curseforge-api-key-assignment"
+description = "Value assigned to a CurseForge API key setting"
+regex = '''(?i)(?:curseforge|cf)_api_key["']?[ \t]*[:=][ \t]*["']?([^\s"'`$<{\\]{20,})'''
+secretGroup = 1
+keywords = ["curseforge_api_key", "cf_api_key"]
+
+# The dummy environment in the launcher tests.
+[[allowlists]]
+description = "dummy value in internal/launcher/launcher_test.go"
+targetRules = ["generic-api-key"]
+condition = "AND"
+paths = ['''^internal/launcher/launcher_test\.go$''']
+regexTarget = "match"
+regexes = ['''CURSEFORGE_API_KEY=secret\b''']
