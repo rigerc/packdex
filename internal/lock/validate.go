@@ -222,7 +222,7 @@ func collisions(l *Lock, m *manifest.Manifest, keys []string) error {
 		if m != nil {
 			override, _, _ = m.Find(key)
 		}
-		who := owner{key: key, side: e.EffectiveSide(override)}
+		who := owner{key: key, side: e.EffectiveSide(m, key)}
 		if other, ok := claim(paths, model.FoldPath(e.Path()), who); !ok {
 			return invalid(fmt.Sprintf("%s and %s both install %s", other, key, e.Path()), other, key)
 		}

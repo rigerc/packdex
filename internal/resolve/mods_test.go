@@ -92,6 +92,21 @@ func TestCheckMods(t *testing.T) {
 	}
 }
 
+func TestCheckModsServerModsOnClient(t *testing.T) {
+	l := &lock.Lock{Entries: map[string]lock.Entry{
+		"a":   jarred("a", "1", model.SideBoth, nil, map[string][]model.Requirement{"lib": needs("", model.SideBoth)}),
+		"lib": jarred("lib", "1", model.SideServer, nil, nil),
+	}}
+	m := testManifest(nil)
+	if got := CheckMods(l, m, false); len(got) != 1 || got[0].Side != model.SideClient {
+		t.Fatalf("without the setting: %v", got)
+	}
+	m.ServerModsOnClient = true
+	if got := CheckMods(l, m, false); len(got) != 0 {
+		t.Fatalf("with the setting: %v", got)
+	}
+}
+
 func TestNewModProblems(t *testing.T) {
 	p := ModProblem{Key: "a", Mod: "x", Code: WarnModMissing, Side: model.SideBoth}
 	onServer, version := p, p

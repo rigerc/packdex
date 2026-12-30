@@ -42,6 +42,9 @@ func Render(m *Manifest) ([]byte, error) {
 	if len(m.Targets) > 0 && !slices.Equal(m.Targets, both) {
 		line("targets", quoteList(m.Targets))
 	}
+	if m.ServerModsOnClient {
+		line("server_mods_on_client", "true")
+	}
 	b.WriteString("\n[loader]\n")
 	line("name", quote(m.Loader.Name))
 	line("version", quote(m.Loader.Version))

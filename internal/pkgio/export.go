@@ -173,7 +173,7 @@ func makePlan(o ExportOptions, report *Report) (plan, error) {
 		paths[folded] = key
 
 		rule, _, _ := o.Manifest.Find(key)
-		side := entry.EffectiveSide(rule)
+		side := entry.EffectiveSide(o.Manifest, key)
 		switch {
 		case o.Target == TargetCurseForge && !side.On(model.SideClient):
 			continue

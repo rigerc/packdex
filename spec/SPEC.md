@@ -61,7 +61,8 @@ and 32; it is for matching only and MUST NOT be used as an integrity check.
 | `resourcepack` | `[resourcepacks]` | `resourcepacks/` |
 | `shader` | `[shaders]` | `shaderpacks/` |
 
-**Effective side** = manifest `side` if set, else lock `side`. Resource packs and shaders default to
+**Effective side** = manifest `side` if set, else lock `side`, where `server_mods_on_client` turns
+`server` into `both`. Resource packs and shaders default to
 `client`. An entry is installed on a side when its effective side is that side or `both`.
 
 ## 2. `packdex.toml`
@@ -91,6 +92,7 @@ jei = { pin = "19.76.1.484" }
 | `accept_minecraft` | list | no | empty | Other Minecraft versions whose files will do (5.1), most preferred first. Needs `format = 2`. Any release number, but not `minecraft` or one twice **[code]** |
 | `loader.name`, `loader.version` | string | yes | | Name is `neoforge` in format 1 **[code]** |
 | `summary`, `authors`, `license` | | no | | Pack metadata |
+| `server_mods_on_client` | boolean | no | `false` | Entries detected as `server` count as `both`, since a singleplayer world runs the server inside the client. An entry's own `side` wins. Does not make the lock stale **[code]** |
 | `targets` | list | no | both platforms | What `export` and warnings consider |
 | `sources.prefer` | list | no | `["modrinth", "curseforge"]` | Order tried for new entries |
 | `mods`, `resourcepacks`, `shaders` | table | no | empty | Key to entry |

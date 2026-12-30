@@ -37,6 +37,7 @@ sodium = { side = "client" }
 | `accept_minecraft` | no | Other Minecraft versions whose files will do, see below |
 | `loader.name`, `loader.version` | yes | Name is `neoforge`. For 1.20.1 the version is like `47.1.106`, without `1.20.1-` |
 | `summary`, `authors`, `license` | no | Pack metadata |
+| `server_mods_on_client` | no | `true` installs server-only mods on the client too, see below. Default: `false` |
 | `targets` | no | `modrinth` and/or `curseforge`. Accepted, but no command reads it yet |
 | `sources.prefer` | no | Platforms tried for an entry, in order. Default: Modrinth, then CurseForge |
 | `mods`, `resourcepacks`, `shaders` | no | Key to entry |
@@ -61,6 +62,20 @@ the other platform. `packdex` warns when it uses another one, `packdex ls` shows
 which entries have one, and `packdex update` returns to an exact file when there
 is one. A mod whose jar says that it does not run on the pack's version is still
 refused.
+
+## Server-only mods in singleplayer
+
+Some mods, mostly world generation, are marked as server-only, so a client
+install leaves them out. A singleplayer world runs its server inside the client
+and does not have them then. To give them to clients too:
+
+```toml
+server_mods_on_client = true
+```
+
+It goes above the first table, such as `[loader]`. It counts for `install`,
+`play`, `export` and the checks for missing mods. A mod with its own
+`side = "server"` still stays off the client.
 
 ## Entries
 

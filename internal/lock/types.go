@@ -47,10 +47,18 @@ func (e Entry) File() model.FileRef { return e.Files[e.Source] }
 // Path is the entry's path in the game folder.
 func (e Entry) Path() string { return e.Type.Folder() + "/" + e.File().Filename }
 
-// EffectiveSide applies the manifest override, if any.
-func (e Entry) EffectiveSide(m manifest.Entry) model.Side {
-	if m.Side != "" {
-		return m.Side
+// EffectiveSide is the side the entry with this key is installed on: the one set
+// in the manifest, else the detected one, where server_mods_on_client turns
+// server into both. m may be nil.
+func (e Entry) EffectiveSide(m *manifest.Manifest, key string) model.Side {
+	if m == nil {
+		return e.Side
+	}
+	if rule, _, _ := m.Find(key); rule.Side != "" {
+		return rule.Side
+	}
+	if e.Side == model.SideServer && m.ServerModsOnClient {
+		return model.SideBoth
 	}
 	return e.Side
 }
