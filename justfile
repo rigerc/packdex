@@ -85,5 +85,9 @@ test-coverage:
 audit:
 	make audit
 
+# Look for committed credentials
+secrets:
+	make secrets
+
 hooks-install:
 	make hooks-install

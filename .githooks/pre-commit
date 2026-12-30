@@ -1,4 +1,6 @@
 #!/bin/sh
 set -eu
+# First and fast: once committed, a key is in the history.
+make secrets-staged
 make format-check
 make lint

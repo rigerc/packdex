@@ -15,6 +15,8 @@ LINT_PROCS ?= 4
 # Group the output of parallel jobs where make supports it (not macOS make 3.81).
 SYNC := $(if $(filter output-sync,$(.FEATURES)),--output-sync=target)
 FUZZTIME ?= 10s
+# Finds committed credentials; .gitleaks.toml has the rules.
+GITLEAKS := $(GO) run github.com/zricethezav/gitleaks/v8@v8.30.1
 # Each of these packages needs COVERAGE_MIN on its own.
 COVERED_PACKAGES := ./internal/app/... ./internal/cli/... ./internal/model/... \
 	./internal/platform/... ./internal/catalog/... ./internal/manifest/... ./internal/lock/... \
@@ -24,11 +26,11 @@ COVERED_PACKAGES := ./internal/app/... ./internal/cli/... ./internal/model/... \
 	./internal/launcher/cmdlauncher ./internal/server/...
 GO_DIRS := cmd internal scripts tests
 
-.PHONY: check fix format format-check vet lint lint-custom test test-coverage fuzz build run audit hooks-install clean
+.PHONY: check fix format format-check vet lint lint-custom test test-coverage fuzz build run audit secrets secrets-staged secrets-selftest hooks-install clean
 
 # The parts are independent. Tests run once: test-coverage is the race run.
 check:
-	@$(MAKE) --no-print-directory -j$(JOBS) $(SYNC) format-check vet lint-custom test-coverage build
+	@$(MAKE) --no-print-directory -j$(JOBS) $(SYNC) format-check vet lint-custom test-coverage build secrets
 
 fix: format
 
@@ -84,6 +86,17 @@ audit:
 	  echo 'govulncheck is required: https://go.dev/doc/tutorial/govulncheck'; exit 1; \
 	}
 	govulncheck ./...
+
+# The history of this branch. Values are redacted.
+secrets:
+	$(GITLEAKS) git --redact --no-banner --verbose --log-opts=HEAD .
+
+# What `git commit` is about to record.
+secrets-staged:
+	$(GITLEAKS) git --staged --redact --no-banner --verbose .
+
+secrets-selftest:
+	sh scripts/secrets-selftest.sh $(GITLEAKS)
 
 hooks-install:
 	git config --local core.hooksPath .githooks

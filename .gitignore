@@ -9,6 +9,11 @@ docs/.astro/
 
 # Quality tooling and local environment
 .env
+.env.*
+*.env
+.envrc
+secrets.toml
+!sample.env
 *.local
 *.log
 # Server log fixtures are logs on purpose.

@@ -29,6 +29,15 @@ go test -tags live ./tests/live   # read-only calls to the real services
 
 Tests must not use the network, except the live tests.
 
+## Secrets
+
+Run `just hooks-install` once per clone. The pre-commit hook then refuses a
+commit that holds a credential, and checks format and lint. `make check` and CI
+scan the history of the branch; the rules are in `.gitleaks.toml`.
+
+If a key does get committed, replace it at the service first. Taking it out of
+the history does not make it secret again.
+
 ## Size pairing check
 
 `scripts/paircheck` samples less popular mods and measures how often size

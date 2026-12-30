@@ -17,8 +17,8 @@ LLM agent framework, without an explicit requirement.
 - `just build` (writes `bin/packdex`) and `just test` run fast development tasks.
 - Run `just check` / `make check` before submitting changes: gofmt check,
   `go vet ./...`, pinned custom golangci-lint / anti-slop on all packages,
-  race tests across the repository, 80% coverage for each gated package, and
-  the `dist/packdex` build. The parts run in parallel (`JOBS`, default 3).
+  race tests across the repository, 80% coverage for each gated package, the
+  secret scan, and the `dist/packdex` build. The parts run in parallel (`JOBS`, default 3).
 - A new package under `internal/` goes in `COVERED_PACKAGES` in the Makefile.
 - `just lint` builds `custom-gcl` via golangci-lint v2.15.0 as needed.
   A plain `golangci-lint run` does **not** load the anti-slop module plugin.
@@ -26,6 +26,8 @@ LLM agent framework, without an explicit requirement.
 - `just audit` requires `govulncheck` and checks module vulnerabilities.
 - Live tests (`go test -tags live ./tests/live`) call the real services with
   read-only requests. Normal tests must not use the network.
+- `just hooks-install` enables the pre-commit hook. `make secrets` (part of
+  `make check`) scans the branch history for credentials using `.gitleaks.toml`.
 - Never commit `.env`, local secrets, coverage reports, or binaries.
 
 ## Structure
