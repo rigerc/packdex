@@ -20,6 +20,7 @@ import (
 	"github.com/rigerc/packdex/internal/manifest"
 	"github.com/rigerc/packdex/internal/model"
 	"github.com/rigerc/packdex/internal/platform"
+	"github.com/rigerc/packdex/internal/resolve"
 )
 
 // AddOptions are the arguments of packdex add.
@@ -62,7 +63,17 @@ type Added struct {
 type AddResult struct {
 	Entries []Added  `json:"entries"`
 	Changes []Change `json:"changes"`
-	DryRun  bool     `json:"dry_run"`
+	// Optional lists what the added entries can use but the pack lacks.
+	Optional []Suggestion `json:"optional"`
+	DryRun   bool         `json:"dry_run"`
+}
+
+// Suggestion is an optional dependency that is not in the pack.
+type Suggestion struct {
+	For    string       `json:"for"` // key of the entry that can use it
+	Slug   string       `json:"slug"`
+	Name   string       `json:"name"`
+	Source model.Source `json:"source"`
 }
 
 // adding is the state of one add.
@@ -98,7 +109,7 @@ func (o AddOptions) check() error {
 
 // Add puts projects into the pack around dir and resolves them.
 func (d *Deps) Add(ctx context.Context, dir string, o AddOptions) (AddResult, []model.Warning, error) {
-	out := AddResult{Entries: []Added{}, Changes: []Change{}, DryRun: o.DryRun}
+	out := AddResult{Entries: []Added{}, Changes: []Change{}, Optional: []Suggestion{}, DryRun: o.DryRun}
 	if err := o.check(); err != nil {
 		return out, nil, err
 	}
@@ -120,7 +131,7 @@ func (d *Deps) Add(ctx context.Context, dir string, o AddOptions) (AddResult, []
 		return out, a.warnings, err
 	}
 	if len(a.keys) > 0 {
-		warnings, err := d.Sync(ctx, pack, a.keys, o.Force)
+		warnings, optional, err := d.sync(ctx, pack, a.keys, o.Force)
 		a.warnings = append(a.warnings, warnings...)
 		if err != nil {
 			return out, a.warnings, err
@@ -128,6 +139,7 @@ func (d *Deps) Add(ctx context.Context, dir string, o AddOptions) (AddResult, []
 		if err := a.verify(); err != nil {
 			return out, a.warnings, err
 		}
+		out.Optional = append(out.Optional, d.suggest(ctx, pack.Lock, a.keys, optional)...)
 		if !o.DryRun {
 			if err := pack.Save(); err != nil {
 				return out, a.warnings, err
@@ -143,6 +155,35 @@ func (d *Deps) Add(ctx context.Context, dir string, o AddOptions) (AddResult, []
 		out.Entries = append(out.Entries, x)
 	}
 	return out, a.warnings, nil
+}
+
+// suggest names the optional dependencies of the added keys. What cannot be
+// looked up is left out: this is only advice.
+func (d *Deps) suggest(ctx context.Context, l *lock.Lock, keys []string, optional []resolve.Optional) []Suggestion {
+	ids := map[model.Source][]string{}
+	for _, o := range optional {
+		if slices.Contains(keys, o.Parent) {
+			ids[o.Source] = append(ids[o.Source], o.ProjectID)
+		}
+	}
+	projects := map[model.Source]map[string]platform.Project{}
+	for source, wanted := range ids {
+		if pl := d.Platforms[source]; pl != nil {
+			slices.Sort(wanted)
+			if found, err := pl.Projects(ctx, slices.Compact(wanted)); err == nil {
+				projects[source] = found
+			}
+		}
+	}
+	var out []Suggestion
+	for _, o := range optional {
+		p, ok := projects[o.Source][o.ProjectID]
+		// The pack may have it from the other platform.
+		if _, present := l.Entries[p.Slug]; ok && !present && slices.Contains(keys, o.Parent) {
+			out = append(out, Suggestion{For: o.Parent, Slug: p.Slug, Name: p.Name, Source: o.Source})
+		}
+	}
+	return out
 }
 
 // verify rejects a project that resolution swapped for a namesake: with no

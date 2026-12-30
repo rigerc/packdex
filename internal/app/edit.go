@@ -30,6 +30,8 @@ type Change struct {
 	Pairing model.Pairing `json:"pairing"`
 	// Dependency is set when the entry was not asked for.
 	Dependency bool `json:"dependency,omitempty"`
+	// NeededBy names what brought in an added dependency.
+	NeededBy []string `json:"needed_by,omitempty"`
 }
 
 // diffLocks lists what changed, sorted by key.
@@ -46,11 +48,14 @@ func diffLocks(before, after *lock.Lock) []Change {
 		}
 		c := Change{
 			Key: key, Name: e.Name, Type: e.Type, Action: ActionUpdated, From: was.Version, To: now.Version,
-			Source: e.Source, Pairing: e.Pairing, Dependency: e.Request == nil,
+			Source: e.Source, Pairing: e.Pairing, Dependency: e.Request == nil, NeededBy: nil,
 		}
 		switch {
 		case !had:
 			c.Action = ActionAdded
+			if c.Dependency {
+				c.NeededBy = dependents(after, key)
+			}
 		case !has:
 			c.Action = ActionRemoved
 		case !sameFile(was, now):

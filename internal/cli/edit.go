@@ -37,6 +37,9 @@ func changeLines(p *printer, changes []app.Change) {
 		if c.Dependency {
 			name += " (dependency)"
 		}
+		if len(c.NeededBy) > 0 {
+			name = c.Key + " (needed by " + strings.Join(c.NeededBy, ", ") + ")"
+		}
 		switch c.Action {
 		case app.ActionAdded:
 			p.line("added    %s %s from %s, pairing %s", name, clean(c.To), c.Source, c.Pairing)

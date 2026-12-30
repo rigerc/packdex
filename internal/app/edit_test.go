@@ -97,8 +97,14 @@ func (f *fakePlatform) Project(_ context.Context, ref string) (platform.Project,
 	return platform.Project{}, codedErr(model.CodeNotFound)
 }
 
-func (f *fakePlatform) Projects(context.Context, []string) (map[string]platform.Project, error) {
-	return nil, platform.ErrUnsupported
+func (f *fakePlatform) Projects(_ context.Context, ids []string) (map[string]platform.Project, error) {
+	out := map[string]platform.Project{}
+	for _, id := range ids {
+		if p, ok := f.projects[id]; ok {
+			out[id] = p
+		}
+	}
+	return out, nil
 }
 
 func (f *fakePlatform) Search(_ context.Context, q platform.Query) ([]platform.Project, error) {
