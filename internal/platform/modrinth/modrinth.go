@@ -68,6 +68,8 @@ type apiProject struct {
 	Updated     string   `json:"updated"`
 	Versions    []string `json:"versions"`
 	Loaders     []string `json:"loaders"`
+	Categories  []string `json:"categories"`
+	IconURL     string   `json:"icon_url"`
 	License     struct {
 		ID string `json:"id"`
 	} `json:"license"`
@@ -86,6 +88,7 @@ type apiHit struct {
 	Downloads   int64    `json:"downloads"`
 	Categories  []string `json:"categories"`
 	License     string   `json:"license"`
+	IconURL     string   `json:"icon_url"`
 }
 
 type apiFile struct {
@@ -214,7 +217,7 @@ func (c *Client) Search(ctx context.Context, q platform.Query) ([]platform.Proje
 		p := apiProject{
 			ID: h.ProjectID, Slug: h.Slug, Type: h.Type, Title: h.Title, Description: h.Description,
 			ClientSide: h.ClientSide, ServerSide: h.ServerSide, Downloads: h.Downloads, Status: "", Updated: "", Versions: nil,
-			Loaders: nil, License: struct {
+			Loaders: nil, Categories: nil, IconURL: h.IconURL, License: struct {
 				ID string `json:"id"`
 			}{ID: h.License},
 		}
@@ -460,6 +463,8 @@ func (p *apiProject) convert(typ model.Type) platform.Project {
 		Downloads:    p.Downloads,
 		Archived:     p.Status == "archived",
 		Distribution: nil,
+		IconURL:      p.IconURL,
+		Categories:   p.Categories,
 	}
 }
 

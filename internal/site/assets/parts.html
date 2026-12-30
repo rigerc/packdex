@@ -1,0 +1,17 @@
+{{define "icon"}}<span class="icon" aria-hidden="true">{{.Initials}}{{if .URL}}<img src="{{.URL}}" alt="" loading="lazy">{{end}}</span>{{end -}}
+
+{{define "disc"}}<span class="disc"{{if .Ring}} style="{{.Ring}}"{{end}}>{{template "icon" .Icon}}</span><span class="stop-name">{{.Name}}</span>{{end -}}
+
+{{define "stop"}}<li>
+{{- if .URL}}<a class="stop" href="{{.URL}}"{{if .Twin}} data-mod="{{.Twin}}"{{end}}>{{template "disc" .}}</a>
+{{- else}}<span class="stop"{{if .Twin}} data-mod="{{.Twin}}"{{end}}>{{template "disc" .}}</span>{{end}}</li>{{end -}}
+
+{{define "mesh"}}<div class="mesh" aria-hidden="true">{{range .}}<i style="{{.}}"></i>{{end}}</div>{{end -}}
+
+{{define "head"}}<script>
+document.documentElement.classList.add('js');
+// Before the first paint, so that a remembered compact list does not jump. Storage can be blocked.
+try { document.documentElement.classList.toggle('compact', localStorage.getItem('packdex-rows') === 'compact'); } catch {}
+</script>
+<style>
+{{.CSS}}</style>{{end -}}

@@ -31,6 +31,7 @@ packdex add jade               # by slug, ID or URL
 packdex add --missing          # find mods that jars in the pack need and it lacks
 packdex install                # into run/client
 packdex export modrinth        # into dist/
+packdex site --open            # a web page for the pack, into website/
 ```
 
 To work on a pack in another folder, name it with `-C` (`--dir`):
@@ -81,6 +82,7 @@ or set `CURSEFORGE_API_KEY`. Never put a key in a file of the pack.
 - [Commands](docs/src/content/docs/commands)
 - Guides: [importing](docs/src/content/docs/guides/importing.md),
   [exporting](docs/src/content/docs/guides/exporting.md),
+  [publishing a page](docs/src/content/docs/guides/publishing-a-page.md),
   [servers](docs/src/content/docs/guides/servers.md)
 - [Manifest reference](docs/src/content/docs/reference/manifest.md)
 - [Agent skill](skills/packdex/SKILL.md) for coding agents; see
