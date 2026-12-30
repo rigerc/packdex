@@ -29,6 +29,10 @@ type Project struct {
 	Downloads    int64
 	Archived     bool
 	Distribution *bool // CurseForge allowModDistribution; nil is unknown
+	IconURL      string
+	// Categories are Modrinth's, such as "technology", without loaders. Other
+	// platforms and search results have none.
+	Categories []string
 }
 
 // DependencyKind classifies a declared dependency.

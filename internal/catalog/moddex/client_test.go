@@ -288,7 +288,8 @@ func TestInfo(t *testing.T) {
 		t.Fatal(err)
 	}
 	if !info.ModDexAvailable || info.License != "Polyform Shield 1.0.0" || info.Archived || info.Delisted ||
-		info.PageURLs[model.CurseForge] == "" || info.PageURLs[model.Modrinth] == "" || info.Rating == nil {
+		info.PageURLs[model.CurseForge] == "" || info.PageURLs[model.Modrinth] == "" || info.Rating == nil ||
+		info.IconURL != "https://media.forgecdn.net/avatars/284/773/637298471098686391.png" {
 		t.Fatalf("info = %+v", info)
 	}
 }

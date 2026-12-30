@@ -41,8 +41,8 @@ All stored paths are relative and use `/`. A path MUST NOT:
 - **[code]** begin with `.packdex/`
 - **[code]** pass through a symlink that leaves the target folder
 
-`run/`, `run/<side>` and `dist/` MUST NOT be links when packdex chooses them itself, since Git can store
-links and a cloned pack could send the output elsewhere. A folder named with `--to` may be one. **[code]**
+`run/`, `run/<side>`, `dist/` and `website/` MUST NOT be links when packdex chooses them itself, since Git can store
+links and a cloned pack could send the output elsewhere. A folder named with `--to` or `--output` may be one. **[code]**
 
 These apply to every path from the manifest, lock, imported archives and platform APIs. A violation
 is an error, never a silent skip.
@@ -575,6 +575,43 @@ each CurseForge file is looked up on Modrinth by its `sha1` or `sha512`:
 
 `rm` leaves CurseForge entries that are not locked as they are while there is no key, with the same warning. Other
 commands that resolve fail with `key_missing`.
+
+### 6.6 Web pages
+
+`packdex site [pack folder...]` writes `index.html`, `cabin.woff2` and `cabin-OFL.txt` (the font and its license) to `website/`
+in the pack, or to `--output`. It needs a current lock and does not change the pack.
+
+For several packs, `index.html` is a front page, and each pack gets the same files in a folder named with the
+slug of its name. A later pack with a slug that is taken adds its version; if that is taken too, it is an error.
+`--output` is then required, and asked for in a terminal. A run replaces the site that packdex wrote there before, including
+pages of packs that are not named any more. Pages that do not belong to a front page stay.
+
+The front page lists each project once. Projects of two packs are the same if they share a project ID on Modrinth
+or CurseForge, or a file, or else a mod ID, but a mod ID MUST NOT join projects that a platform keeps apart. Two
+copies have the same version if they share a file or have the same version on one platform. Copies from different
+sources are compared by the version in their jars. If either is unknown, the page MUST say that the version may
+differ.
+
+| On the page | From |
+|---|---|
+| Name, version, summary, Minecraft, loader | manifest |
+| Project name | The platform, else the lock. For `url` and `local` mods the name that the jar gives itself, else its mod ID |
+| Description, icon | Modrinth, else the catalog |
+| Categories, and the order of well-known mods | Modrinth |
+| Side | Effective side; where that is `both`, the detected side |
+| What a mod needs | `dependencies`, and `requirements` that exactly one other entry meets |
+| Config files | Paths in `files/` |
+
+- The page MUST NOT show jar names, hashes, download counts or the contents of files. Files in `mods/`,
+  `resourcepacks/` and `shaderpacks/` below `files/` are only counted. Hidden files and
+  `config/embersquesting/`, whose names give away hidden quests, are left out.
+- Modrinth MUST be asked without the user's token, and the keyring is not opened.
+- If Modrinth cannot be reached, nothing is written. Projects that no platform describes give the warning
+  `details_missing`.
+- An `index.html` without packdex's `generator` mark MUST NOT be replaced, and then nothing is written. A page
+  folder that is a link is refused. Other files stay.
+- The same pack and the same answers give the same bytes. The page itself makes no API requests; it loads icons
+  from the platforms' image hosts.
 
 ## 7. Local and user settings
 

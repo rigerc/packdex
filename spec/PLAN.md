@@ -92,12 +92,13 @@ my-pack/
 ├── jars/                 you add       local jars that are on no site
 ├── icon.png              optional      used by exports that support it
 ├── README.md, CHANGELOG.md             optional
-├── .gitignore            from `init`   ignores the three below
+├── .gitignore            from `init`   ignores the folders below
 │
 ├── run/                  not in Git    built game folders, for testing
 │   ├── client/                         mods/, config/, saves/, logs/
 │   └── server/
 ├── dist/                 not in Git    exports and bundled.md
+├── website/              not in Git    the pack's web page, from `site`
 └── .packdex/             not in Git
     └── local.toml                      this computer only, such as an instance path
 ```

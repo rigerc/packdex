@@ -77,6 +77,7 @@ func (p *fakePlatform) add(t testing.TB, projectID, fileID, slug, filename strin
 	p.projects[projectID] = platform.Project{
 		Source: p.source, ID: projectID, Slug: slug, Name: strings.ToUpper(slug), Summary: "", Type: typ, Side: side,
 		License: "MIT", PageURL: "", Downloads: 0, Archived: false, Distribution: nil,
+		IconURL: "", Categories: nil,
 	}
 	data := content(filename)
 	var r platform.Release

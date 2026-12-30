@@ -46,6 +46,9 @@ type mod struct {
 	Links   struct {
 		WebsiteURL string `json:"websiteUrl"`
 	} `json:"links"`
+	Logo struct {
+		ThumbnailURL string `json:"thumbnailUrl"`
+	} `json:"logo"`
 	DownloadCount        float64 `json:"downloadCount"`
 	AllowModDistribution *bool   `json:"allowModDistribution"`
 	LatestFiles          []file  `json:"latestFiles"`
@@ -137,6 +140,8 @@ func (m mod) project() platform.Project {
 		Downloads:    int64(m.DownloadCount),
 		Archived:     m.Status == statusAbandoned,
 		Distribution: m.AllowModDistribution,
+		IconURL:      m.Logo.ThumbnailURL,
+		Categories:   nil,
 	}
 }
 

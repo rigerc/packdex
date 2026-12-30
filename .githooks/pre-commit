@@ -3,5 +3,7 @@ set -eu
 # First and fast: once committed, a key is in the history.
 make secrets-staged
 make format-check
-make skill-check
+# Regenerate the agent skill and stage it, so the commit carries it.
+make skill
+git add skills/packdex
 make lint
