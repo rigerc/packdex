@@ -1,6 +1,7 @@
 package app
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"io"
@@ -85,7 +86,9 @@ type adding struct {
 	added    []Added
 	keys     []string
 	expect   map[string]catalog.Identity
-	copied   []string // jars to delete unless the pack is saved
+	copied   []string            // jars to delete unless the pack is saved
+	known    map[string]knownJar // files that a platform has, by path
+	exact    []string            // keys that must get the file given, not the newest
 	warnings []model.Warning
 }
 
@@ -117,7 +120,7 @@ func (d *Deps) Add(ctx context.Context, dir string, o AddOptions) (AddResult, []
 	if err != nil {
 		return out, nil, err
 	}
-	a := &adding{d: d, pack: pack, dir: dir, opts: o, added: nil, keys: nil, expect: map[string]catalog.Identity{}, copied: nil, warnings: nil}
+	a := &adding{d: d, pack: pack, dir: dir, opts: o, added: nil, keys: nil, expect: map[string]catalog.Identity{}, copied: nil, known: map[string]knownJar{}, exact: nil, warnings: nil}
 	saved := false
 	defer func() {
 		if !saved {
@@ -137,6 +140,9 @@ func (d *Deps) Add(ctx context.Context, dir string, o AddOptions) (AddResult, []
 			return out, a.warnings, err
 		}
 		if err := a.verify(); err != nil {
+			return out, a.warnings, err
+		}
+		if err := a.release(); err != nil {
 			return out, a.warnings, err
 		}
 		out.Optional = append(out.Optional, d.suggest(ctx, pack.Lock, a.keys, optional)...)
@@ -213,6 +219,9 @@ func (a *adding) all(ctx context.Context) error {
 		}
 	}
 	platform.Warm(ctx, a.d.Platforms[model.Modrinth], needs)
+	if err := a.recognise(ctx); err != nil {
+		return err
+	}
 	var failed []error
 	for _, raw := range a.opts.Refs {
 		err := a.one(ctx, raw)
@@ -290,7 +299,7 @@ func (a *adding) one(ctx context.Context, raw string) error {
 	case refURL:
 		return a.url(ctx, r)
 	case refLocal:
-		return a.local(r)
+		return a.local(ctx, r)
 	default:
 		return a.platform(ctx, r)
 	}
@@ -444,7 +453,10 @@ func (a *adding) url(ctx context.Context, r ref) error {
 	return a.put(key, StatusAdded, a.typeOr(""), e)
 }
 
-func (a *adding) local(r ref) error {
+func (a *adding) local(ctx context.Context, r ref) error {
+	if jar, ok := a.known[r.value]; ok {
+		return a.fromPlatform(ctx, r, jar)
+	}
 	rel, err := a.intoJars(r.value)
 	if err != nil {
 		return err
@@ -772,7 +784,7 @@ func (a *adding) fresh(ctx context.Context, id catalog.Identity, r ref, pin stri
 		return err
 	}
 	var e manifest.Entry
-	e.Pin, e.Channel = pin, a.opts.Channel
+	e.Pin, e.Channel = pin, cmp.Or(a.opts.Channel, r.channel)
 	a.policy(&e)
 	if a.opts.Source != "" || len(prefer) > 0 && source != prefer[0] {
 		e.Source = source

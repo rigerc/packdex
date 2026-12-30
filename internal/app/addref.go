@@ -27,11 +27,13 @@ type ref struct {
 	typ       model.Type   // "" when the ref does not say
 	pin, tag  string
 	assetName string // from a release download URL
+	// channel is the stability of a recognised jar, when it is not a release.
+	channel model.Channel
 }
 
 // parseRef accepts the forms of packdex add. dir resolves file paths.
 func parseRef(dir, raw string) (ref, error) {
-	r := ref{kind: refPlatform, source: "", value: raw, typ: "", pin: "", tag: "", assetName: ""}
+	r := ref{kind: refPlatform, source: "", value: raw, typ: "", pin: "", tag: "", assetName: "", channel: ""}
 	lower := strings.ToLower(raw)
 	switch {
 	case raw == "":
@@ -62,7 +64,7 @@ func parseRef(dir, raw string) (ref, error) {
 // parseURL recognises project pages; anything else is a direct download. Its
 // errors never repeat the URL, whose query may hold a token.
 func parseURL(raw string) (ref, error) {
-	r := ref{kind: refURL, source: "", value: raw, typ: "", pin: "", tag: "", assetName: ""}
+	r := ref{kind: refURL, source: "", value: raw, typ: "", pin: "", tag: "", assetName: "", channel: ""}
 	u, err := url.Parse(raw)
 	if err != nil || u.Scheme != "https" || u.Host == "" {
 		return r, usage("only https URLs can be added", "")

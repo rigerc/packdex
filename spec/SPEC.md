@@ -349,6 +349,12 @@ Maven. Like NeoForge itself, 1.21.1 also accepts ranges that hold for 1.21 (NeoF
 their numeric components, so a Forge-prefixed bound such as `1.20.1-47.1.110` is compared by its
 Forge version; entries accepted with `--force` are not re-flagged until the pack versions change.
 
+A file given to `add` is looked up by its content: on Modrinth by hash, then on CurseForge by fingerprint, size and
+`sha1` if there is a key. A match becomes an entry of that platform, locked to the given file without a `pin`. If the file is less
+stable than a release, the entry gets its `channel`. The file stays a `local` entry, with a warning, if the platform does not
+list it for the pack's versions, its author does not allow downloads by other tools, or the lookup failed. `--source local`
+skips the lookup, and a file that already is a local entry stays one.
+
 `update --minecraft` and `update --loader-version` change these fields in `packdex.toml` and resolve every entry for
 them. Without `--loader-version`, a new Minecraft version gets the NeoForge version that `init` would pick. The new version
 is taken out of `accept_minecraft`. Rules:
