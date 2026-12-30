@@ -82,12 +82,12 @@ func TestLatestUnreachable(t *testing.T) {
 }
 
 func TestFallback(t *testing.T) {
-	for _, minecraft := range []string{"1.20.1", "1.21.1", "1.21", "26.1"} {
+	for _, minecraft := range []string{"1.20.1", "1.21.1", "1.21", "1.21.10", "1.21.11", "26.1.2", "26.2", "26.3"} {
 		if got, ok := Fallback(minecraft); !ok || got == "" {
 			t.Errorf("Fallback(%q) = %q, %v", minecraft, got, ok)
 		}
 	}
-	for _, minecraft := range []string{"1.20.3", "1.21.2", "1.21.9", "26.4", "1.19.2", ""} {
+	for _, minecraft := range []string{"1.20.3", "1.21.2", "1.21.9", "26.1", "26.1.1", "26.4", "1.19.2", ""} {
 		if got, ok := Fallback(minecraft); ok {
 			t.Errorf("Fallback(%q) = %q; want none", minecraft, got)
 		}
@@ -109,7 +109,7 @@ func TestSatisfies(t *testing.T) {
 		{"21.1.5", "(21.1.5,)", false},
 		{"21.1.5", "[21.1.5]", true},
 		{"21.1.5", "21.1.5", true},
-		{"21.1.5", "21.1.6", false},
+		{"21.1.5", "21.1.6", true}, // bare: a recommendation,
 		{"21.1.9", "[20.9,21.0.9],[21.1,)", true},
 		{"21.3.0", "[20.9,21.0.5),[21.4,)", false},
 		{"21.0.4", "[20.9,21.0.9),[21.1,)", true},
@@ -118,7 +118,7 @@ func TestSatisfies(t *testing.T) {
 		{"47.1.106", "[1.20.1-47.1.0,1.20.1-47.2)", true},
 		{"47.1.106", "[1.20.1-47.1.0,1.20.1-47.1.100)", false},
 		{"47.1.106", "1.20.1-47.1.106", true},
-		{"47.1.106", "1.20.1-47.1.107", false},
+		{"47.1.106", "1.20.1-47.1.107", true},
 		{"21.1.269", "[1.20.1-47.1.0,)", false},
 		{"47.1.106", "[1.20.1-x,)", false}, // malformed bound is not satisfied
 		{"21.1.269", "[21.1.269-beta,)", true},
@@ -129,11 +129,59 @@ func TestSatisfies(t *testing.T) {
 		{"21.1.0", "*", true},
 		{"21.1.0", "[21,)*", false},
 		{"21.1.0", "[broken", false},
-		{"21.1.0", "not-a-range", false},
+		{"21.1.0", "not-a-range", true},
+		{"21.1.0", "[21.1.x,)", false},
 		{"26.1.2.130", "[26.1.0.0,)", true},
 	} {
-		if got := Satisfies(c.version, c.rng); got != c.want {
+		if got, _ := Satisfies(c.version, c.rng); got != c.want {
 			t.Errorf("Satisfies(%q, %q) = %v", c.version, c.rng, got)
 		}
+	}
+}
+
+func TestSatisfiesReadable(t *testing.T) {
+	for rng, want := range map[string]bool{
+		"[21,)": true, "[99,)": true, "21.1": true, "[21.1.5]": true,
+		"": false, "[broken": false, "[21,)*": false, "[99,21.x]": false, "[21.x,)": false, "[x]": false, "[21,),22": false,
+	} {
+		if _, got := Satisfies("21.1.0", rng); got != want {
+			t.Errorf("Satisfies(%q) readable = %v", rng, got)
+		}
+	}
+}
+
+func TestCheckRequirements(t *testing.T) {
+	for _, c := range []struct {
+		name, minecraft, version, id, rng string
+		unmet, unreadable                 bool
+	}{
+		{"met", "1.21.1", "21.1.200", "neoforge", "[21.1,)", false, false},
+		{"unmet", "1.21.1", "21.1.200", "neoforge", "[21.1.201,)", true, false},
+		{"1.21 mod on 1.21.1", "1.21.1", "21.1.200", "minecraft", "[1.21,1.21.1)", false, false},
+		{"21.0 loader on 1.21.1", "1.21.1", "21.1.200", "neoforge", "[21.0.100,21.1)", false, false},
+		{"1.21.7 mod on 1.21.8", "1.21.8", "21.8.57", "minecraft", "[1.21.7]", false, false},
+		{"21.7 loader on 1.21.8", "1.21.8", "21.8.57", "neoforge", "[21.7,21.8)", false, false},
+		{"no alias on 1.21.4", "1.21.4", "21.4.161", "minecraft", "[1.21.3]", true, false},
+		{"unreadable", "1.21.1", "21.1.200", "minecraft", "[1.21,1.21.x]", false, true},
+	} {
+		got := CheckRequirements(c.minecraft, c.version, map[string][]string{c.id: {c.rng}})
+		if c.unmet || c.unreadable {
+			if len(got) != 1 || got[0].ID != c.id || (len(got[0].Ranges) > 0) != c.unmet || (len(got[0].Unreadable) > 0) != c.unreadable {
+				t.Errorf("%s: %+v", c.name, got)
+			}
+		} else if len(got) != 0 {
+			t.Errorf("%s: %+v", c.name, got)
+		}
+	}
+}
+
+func TestLatestFollowsMinecraftPatch(t *testing.T) {
+	// From 26.1 on, 26.1.2.x is for Minecraft 26.1.2 only.
+	client := testClient(t, liveJSON("26.1.0.19-beta", "26.1.2.129", "26.1.2.130"), http.StatusOK)
+	if got, err := client.Latest(context.Background(), "26.1.2"); err != nil || got != "26.1.2.130" {
+		t.Fatalf("Latest(26.1.2) = %q, %v", got, err)
+	}
+	if got, err := client.Latest(context.Background(), "26.1"); model.CodeOf(err) != model.CodeNoVersion || !strings.Contains(err.Error(), "26.1.0.19-beta") {
+		t.Fatalf("Latest(26.1) = %q, %v", got, err)
 	}
 }

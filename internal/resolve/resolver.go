@@ -249,22 +249,24 @@ func (s *session) requirements(l *lock.Lock) error {
 		if _, resolved := s.found[k]; !resolved && !s.packChanged {
 			continue
 		}
-		for _, id := range slices.Sorted(maps.Keys(e.Requirements)) {
-			want := s.pack.loaderVersion
-			if id == "minecraft" {
-				want = s.pack.minecraft
+		for _, u := range loader.CheckRequirements(s.pack.minecraft, s.pack.loaderVersion, e.Requirements) {
+			if len(u.Unreadable) > 0 {
+				s.warnings = append(s.warnings, model.Warning{
+					Code:    model.CodeIntegrity,
+					Message: fmt.Sprintf("%s: cannot read the %s range %s; it was not checked", k, checkableName(u.ID), strings.Join(u.Unreadable, " and ")),
+					Entries: []string{k},
+				})
 			}
-			bad := loader.Unsatisfied(want, e.Requirements[id])
-			if len(bad) == 0 {
+			if len(u.Ranges) == 0 {
 				continue
 			}
 			message := fmt.Sprintf("%s needs %s %s, but the pack has %s",
-				k, checkableName(id), strings.Join(bad, " or "), want)
+				k, checkableName(u.ID), strings.Join(u.Ranges, " and "), u.Have)
 			if !s.resolver.Force {
 				return &model.Error{
 					Code:    model.CodeLoaderUnsatisfied,
 					Message: message,
-					Hint:    "Raise the loader.version in packdex.toml, or pin another file; --force on add, sync or update accepts it",
+					Hint:    "Change the versions in packdex.toml, or pin another file; --force on add, install or update accepts it",
 					Entries: []string{k},
 					Err:     nil,
 				}

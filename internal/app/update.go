@@ -22,8 +22,9 @@ type UpdateResult struct {
 	Skipped []Skipped `json:"skipped"`
 }
 
-// Update moves the named entries, or all, to their newest versions.
-func (d *Deps) Update(ctx context.Context, dir string, keys []string, check bool) (UpdateResult, []model.Warning, error) {
+// Update moves the named entries, or all, to their newest versions. force
+// accepts unmet requirements and declared incompatibilities.
+func (d *Deps) Update(ctx context.Context, dir string, keys []string, check, force bool) (UpdateResult, []model.Warning, error) {
 	out := UpdateResult{Check: check, Changes: []Change{}, Skipped: []Skipped{}}
 	pack, err := openFrom(dir)
 	if err != nil {
@@ -52,7 +53,7 @@ func (d *Deps) Update(ctx context.Context, dir string, keys []string, check bool
 		}
 	}
 	before := pack.Lock
-	warnings, err := d.Sync(ctx, pack, todo, false)
+	warnings, err := d.Sync(ctx, pack, todo, force)
 	if err != nil {
 		return out, warnings, err
 	}

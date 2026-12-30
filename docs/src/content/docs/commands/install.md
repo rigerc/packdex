@@ -20,6 +20,7 @@ entries are resolved first. NeoForge itself is not installed.
 | `--to` | Game folder |
 | `--ref` | Tag, branch or commit of a Git source |
 | `--frozen` | Fail instead of updating a stale lock |
+| `--force` | Accept declared incompatibilities and unmet loader or Minecraft requirements |
 | `--dry-run` | Show what would change |
 | `--overwrite` | Replace files you edited |
 

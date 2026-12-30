@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -117,6 +118,8 @@ func (d *Deps) initLoader(ctx context.Context, minecraft, version string) (model
 	if d.Loader != nil {
 		latest, err := d.Loader.Latest(ctx, minecraft)
 		switch {
+		case ctx.Err() != nil:
+			return model.Loader{}, "", fmt.Errorf("looking up NeoForge: %w", ctx.Err())
 		case err == nil:
 			return model.Loader{Name: model.LoaderNeoForge, Version: latest}, "", nil
 		case model.CodeOf(err) == model.CodeNoVersion:
@@ -133,7 +136,7 @@ func (d *Deps) initLoader(ctx context.Context, minecraft, version string) (model
 		}
 	}
 	return model.Loader{Name: model.LoaderNeoForge, Version: fallback},
-		"maven.neoforged.net is unreachable; using the built-in NeoForge " + fallback + ", which may be older than the latest", nil
+		"could not read the NeoForge version list; using the built-in NeoForge " + fallback + ", which may be older than the latest", nil
 }
 
 // ignored are the folders of a pack that stay out of Git.

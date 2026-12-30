@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
 
@@ -115,6 +116,22 @@ func TestSyncChecksRequirements(t *testing.T) {
 	if _, err := w.d.Sync(context.Background(), p, nil, false); model.CodeOf(err) != model.CodeLoaderUnsatisfied {
 		t.Fatalf("re-check err = %v", err)
 	}
+	// install and update can accept it again, like add.
+	if _, _, err := w.d.Update(context.Background(), w.dir, nil, true, true); err != nil && model.CodeOf(err) != model.CodeUpdatesFound {
+		t.Fatalf("update --force: %v", err)
+	}
+	q := request(w.dir)
+	if _, _, err := w.d.Install(context.Background(), q); model.CodeOf(err) != model.CodeLoaderUnsatisfied {
+		t.Fatalf("install err = %v", err)
+	}
+	q.Force = true
+	if _, warnings, err := w.d.Install(context.Background(), q); err != nil || !slices.ContainsFunc(warnings, func(w model.Warning) bool { return w.Code == model.CodeLoaderUnsatisfied }) {
+		t.Fatalf("install --force = %v, %v", warnings, err)
+	}
+	q.Force = false
+	if _, _, err := w.d.Install(context.Background(), q); err != nil {
+		t.Fatalf("install after --force: %v", err)
+	}
 
 	// A range the pack satisfies is fine and stored.
 	w = standard(t)
@@ -199,5 +216,24 @@ func TestSave(t *testing.T) {
 				t.Fatal("overwrote a concurrent change")
 			}
 		})
+	}
+}
+
+func TestMismatchedLockIsRepaired(t *testing.T) {
+	// A lock from before the loader line was checked keeps its entries once
+	// packdex.toml names a version of the right line.
+	w := standard(t)
+	w.add("jei")
+	w.write("packdex.lock", []byte(strings.Replace(w.read("packdex.lock"), "21.1.200", "20.6.88", 1)))
+	p, err := OpenPack(w.dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := p.CheckLock(); model.CodeOf(err) != model.CodeLockStale {
+		t.Fatalf("CheckLock = %v", err)
+	}
+	w.install(request(w.dir))
+	if p = w.pack(); p.Lock.Loader.Version != "21.1.200" || p.Lock.Entries["jei"].Version == "" {
+		t.Fatalf("lock = %+v", p.Lock)
 	}
 }

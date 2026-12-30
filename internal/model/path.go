@@ -263,11 +263,10 @@ func CheckMinecraft(version string) error {
 	return bad
 }
 
-// LoaderLine returns the first two components that a NeoForge version for the
+// LoaderLine returns the leading components that a NeoForge version for the
 // Minecraft version starts with: "47.1" for 1.20.1, whose NeoForge descends
-// from Forge, otherwise the Minecraft version's own last two parts ("21.1"
-// for 1.21.1, "26.1" for 26.1). Loader versions after 1.21.8 carry a third
-// and fourth component, which this does not name.
+// from Forge, the last two parts of a 1.x version ("21.1" for 1.21.1), and all
+// three parts from 26.1 on ("26.1.0" for 26.1, "26.1.2" for 26.1.2).
 func LoaderLine(minecraft string) (string, error) {
 	if err := CheckMinecraft(minecraft); err != nil {
 		return "", err
@@ -289,7 +288,7 @@ func LoaderLine(minecraft string) (string, error) {
 	case n[0] == 1:
 		return strconv.Itoa(n[1]) + "." + strconv.Itoa(n[2]), nil
 	default:
-		return strconv.Itoa(n[0]) + "." + strconv.Itoa(n[1]), nil
+		return fmt.Sprintf("%d.%d.%d", n[0], n[1], n[2]), nil
 	}
 }
 
@@ -313,7 +312,7 @@ func CheckLoaderVersion(minecraft, loader string) error {
 		base = base[:cut]
 	}
 	components := strings.Split(base, ".")
-	if len(components) < 3 || len(components) > 4 {
+	if len(components) != strings.Count(line, ".")+2 {
 		return badLoader(minecraft, loader, line)
 	}
 	for _, component := range components {

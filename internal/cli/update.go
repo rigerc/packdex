@@ -9,18 +9,19 @@ import (
 )
 
 func (r *runner) updateCommand() *cobra.Command {
-	var check bool
+	var check, force bool
 	cmd := &cobra.Command{
 		Use:   "update [key...]",
 		Short: "Move entries to their newest versions",
 	}
 	cmd.RunE = func(cmd *cobra.Command, args []string) error {
 		return r.do(cmd, func(ctx context.Context, d *app.Deps) (Output, error) {
-			res, warnings, err := d.Update(ctx, r.env.Dir, args, check)
+			res, warnings, err := d.Update(ctx, r.env.Dir, args, check, force)
 			return result(res, warnings, err, updateText)
 		})
 	}
 	cmd.Flags().BoolVar(&check, "check", false, "only list updates; exit 7 when there are any")
+	cmd.Flags().BoolVar(&force, "force", false, "accept declared incompatibilities and unmet loader or Minecraft requirements")
 	return cmd
 }
 

@@ -114,7 +114,7 @@ func (d *Deps) RunServer(ctx context.Context, q RunServerRequest) (RunServerResu
 		to = res.Folder
 	}
 	_, installed, err := d.install(ctx, InstallRequest{
-		WorkDir: packDir, Source: "", To: to, Ref: "", Side: model.SideServer, Frozen: q.Frozen, Overwrite: false,
+		WorkDir: packDir, Source: "", To: to, Ref: "", Side: model.SideServer, Frozen: q.Frozen, Overwrite: false, Force: false,
 		DryRun: false, Progress: q.Progress,
 	}, installHold{lock: held, forget: q.Check})
 	// NeoForge is installed below, so an older one in the folder is expected.

@@ -53,18 +53,20 @@ ascending. Tested live 2026-12-29; the observed scheme is:
 | Minecraft | Loader line | Newest release |
 |---|---|---|
 | 1.20.1 | `47.1.x` (forge artifact) | 47.1.106 |
-| 1.20.2 | `20.2.x` | 20.2.86 |
-| 1.20.4 | `20.4.x` | 20.4.247 |
+| 1.20.2 | `20.2.x` | 20.2.93 |
+| 1.20.4 | `20.4.x` | 20.4.253 |
 | 1.20.6 | `20.6.x` | 20.6.144 |
 | 1.21.0 | `21.0.x` | 21.0.167 |
 | 1.21.1 | `21.1.x` | 21.1.269 |
-| 1.21.3 | `21.3.x` | 21.3.97 |
+| 1.21.3 | `21.3.x` | 21.3.100 |
 | 1.21.4 | `21.4.x` | 21.4.161 |
 | 1.21.5 | `21.5.x` | 21.5.101 |
 | 1.21.8 | `21.8.x` | 21.8.57 |
-| 26.1+ | `26.<mc minor>.<x>.<y>` (four components) | 26.1.2.130 |
+| 1.21.10 | `21.10.x` | 21.10.64 |
+| 1.21.11 | `21.11.x` | 21.11.48 |
+| 26.1+ | the full Minecraft version plus a build | 26.1.2.130 for 26.1.2 only |
 
-Some lines have releases only as `-beta` suffixes (1.21.2, 1.21.6, 1.21.7, 1.21.9, 26.4); the
+Some lines have releases only as `-beta` suffixes (1.21.2, 1.21.6, 1.21.7, 1.21.9, 26.1, 26.1.1, 26.4); the
 lookup must treat those as no release and say so.
 
 ## 3. Decisions
@@ -105,9 +107,9 @@ D6. **A loader version bump re-resolves.** `newSession` includes
 must be covered by tests; this is also what makes D4's stored ranges get re-read on a bump.
 
 D7. **Maven version ranges get a small parser** in `internal/loader` (or `internal/model`):
-`[21.1.0,)`, `[21,)`, `[a,b]`, exact. Loader versions are numeric component lists, so the
+`[21.1.0,)`, `[21,)`, `[a,b]`, `[a]`; a bare version is a recommendation that anything satisfies. Loader versions are numeric component lists, so the
 comparison is component-wise numeric with missing components as zero; unparseable ranges are
-reported as unreadable metadata, never as satisfied.
+reported as unreadable metadata with a warning, and not checked.
 
 ## 4. Init looking up the latest version
 
@@ -119,9 +121,10 @@ New package `internal/loader`:
   carry the `1.20.1-` prefix that `internal/app/install.go` already knows to strip.
 - `Fallback(minecraft) (string, bool)` returns the newest release known at build time, from a
   hardcoded table compiled from the live maven (research date in the header above):
-  1.20.1 → 47.1.106, 1.20.2 → 20.2.86, 1.20.4 → 20.4.247, 1.20.6 → 20.6.144,
-  1.21.0 → 21.0.167, 1.21.1 → 21.1.269, 1.21.3 → 21.3.97, 1.21.4 → 21.4.161,
-  1.21.5 → 21.5.101, 1.21.8 → 21.8.57, 26.1 → 26.1.2.130. Only lines with releases are in it;
+  1.20.1 → 47.1.106, 1.20.2 → 20.2.93, 1.20.4 → 20.4.253, 1.20.6 → 20.6.144,
+  1.21.0 → 21.0.167, 1.21.1 → 21.1.269, 1.21.3 → 21.3.100, 1.21.4 → 21.4.161,
+  1.21.5 → 21.5.101, 1.21.8 → 21.8.57, 1.21.10 → 21.10.64, 1.21.11 → 21.11.48, 26.1.2 → 26.1.2.130,
+  26.2 → 26.2.0.95, 26.3 → 26.3.0.119. Only lines with releases are in it;
   a beta-only line falls through. The line mapping (Minecraft version to expected loader major)
   is shared with `model.CheckLoaderVersion` so the two cannot drift apart.
 - Errors are `*model.Error` with `CodeNetwork` (lookup failed) or `CodeNoVersion` (no release for
@@ -148,7 +151,7 @@ command is follow-up work, not part of this plan.
 
 | Situation | D1 structural | D4 jar ranges |
 |---|---|---|
-| `init`, `import`, any manifest or lock parse | always | n/a |
+| `init`, `import`, any manifest parse or lock validation | always | n/a |
 | New or newly-chosen file (`add`, `update`, dependency expansion, repin) | always | yes (jar downloaded) |
 | Re-resolved entry keeping the same file ID | always | stored ranges only |
 | `loader.version` bumped | always | stored ranges (D6 re-resolves first) |

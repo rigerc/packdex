@@ -6,6 +6,7 @@ import (
 	"crypto/sha1" //nolint:gosec // the lock format holds sha1
 	"crypto/sha512"
 	"encoding/hex"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -638,7 +639,7 @@ func TestPairingSurvivesOutage(t *testing.T) {
 	if _, _, err := w.d.Pair(ctx, w.dir, "", ""); err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := w.d.Update(ctx, w.dir, nil, false); err != nil {
+	if _, _, err := w.d.Update(ctx, w.dir, nil, false, false); err != nil {
 		t.Fatal(err)
 	}
 	if w.both() != before {
@@ -652,7 +653,7 @@ func TestUpdateCheckNeverWrites(t *testing.T) {
 	w.add("jei")
 	w.write("packdex.toml", []byte(header+"jei = {}\nwaystones = {}\n"))
 	before := w.both()
-	res, _, err := w.d.Update(context.Background(), w.dir, nil, true)
+	res, _, err := w.d.Update(context.Background(), w.dir, nil, true, false)
 	// The unlocked entry is resolved for the report only.
 	if err != nil && model.CodeOf(err) != model.CodeUpdatesFound {
 		t.Fatal(err)
@@ -780,7 +781,7 @@ func TestDiff(t *testing.T) {
 	}
 
 	w.release(model.Modrinth, mrJEI, "2_0", makeJar(t, "jei", "2"))
-	if _, _, err := w.d.Update(ctx, w.dir, []string{"jei"}, false); err != nil {
+	if _, _, err := w.d.Update(ctx, w.dir, []string{"jei"}, false, false); err != nil {
 		t.Fatal(err)
 	}
 	if _, _, err := w.d.Remove(ctx, w.dir, []string{"waystones"}); err != nil {
@@ -801,4 +802,17 @@ func TestDiff(t *testing.T) {
 	if err != nil || len(warnings) != 1 || warnings[0].Code != model.CodeLockStale {
 		t.Fatalf("stale = %+v, %v, %v", res, warnings, err)
 	}
+}
+
+func TestInitCancelled(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t, header)
+	w.d.Loader = loader.New(httpx.New(httpx.Options{UserAgent: "test"}), "http://127.0.0.1:1/")
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	dir := filepath.Join(t.TempDir(), "p")
+	if _, err := w.d.Init(ctx, InitRequest{Dir: dir, Minecraft: "1.21.1"}); !errors.Is(err, context.Canceled) {
+		t.Fatalf("err = %v", err)
+	}
+	gone(t, dir)
 }

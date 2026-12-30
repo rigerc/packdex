@@ -95,8 +95,10 @@ jei = { pin = "19.76.1.484" }
 | `mods`, `resourcepacks`, `shaders` | table | no | empty | Key to entry |
 
 For Minecraft 1.20.1, `loader.version` omits the prefix: `47.1.106`, not `1.20.1-47.1.106`. The
-version must belong to the Minecraft version's NeoForge line: `47.1.x` for 1.20.1, `1.<minor>.<patch>`
-for 1.20.2 to 1.21.11 (`21.1.269` for 1.21.1), and `26.<minor>.x.y` from 26.1 on. A `-beta` or
+version must belong to the Minecraft version's NeoForge line: `47.1.x` for 1.20.1, `<minor>.<patch>.x`
+for 1.20.2 to 1.21.11 (`21.1.269` for 1.21.1), and the full Minecraft version plus a build from 26.1
+on (`26.1.2.x` for 26.1.2, `26.1.0.x` for 26.1). A lock that breaks this rule can still be read, so
+that correcting `packdex.toml` makes it stale and re-resolves it instead of losing its entries. A `-beta` or
 `+...` suffix is allowed. `init` picks the newest release of the line from the NeoForge maven, or
 from a table built into packdex when the maven cannot be reached.
 
@@ -329,8 +331,11 @@ The loader metadata of every downloaded mod jar names the versions its required 
 accept. The `minecraft` ranges are checked against the pack's Minecraft version and the
 `neoforge` and `forge` ranges against its loader version, and the ranges are stored in the lock
 so that they are re-checked whenever the pack versions change. A jar whose requirement does not
-hold is an error (`loader_unsatisfied`) unless `--force`; metadata that cannot be read, or that
-carries an unexpanded `${...}` placeholder, is skipped with a warning. Ranges compare versions by
+hold is an error (`loader_unsatisfied`) unless `--force` (on `add`, `install` and `update`); metadata or a range that cannot be read, or that
+carries an unexpanded `${...}` placeholder, is skipped, with a warning when it cannot be read. `mods.toml` is read only when the jar
+has no `neoforge.mods.toml`. A version without brackets is a recommendation that anything satisfies, as in
+Maven. Like NeoForge itself, 1.21.1 also accepts ranges that hold for 1.21 (NeoForge 21.0.166), and
+1.21.8 those that hold for 1.21.7 (21.7.26-beta). Ranges compare versions by
 their numeric components, so a Forge-prefixed bound such as `1.20.1-47.1.110` is compared by its
 Forge version; entries accepted with `--force` are not re-flagged until the pack versions change.
 

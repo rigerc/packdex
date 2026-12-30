@@ -11,4 +11,5 @@ packdex update --check
 
 Without a key, every entry is updated. Pinned entries and entries with a GitHub
 `tag` are left alone. `--check` writes nothing and exits with 7 when there are
-updates.
+updates. `--force` accepts declared incompatibilities and unmet loader or
+Minecraft requirements.

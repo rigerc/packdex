@@ -21,6 +21,6 @@ docs/.astro/
 
 # Release build output
 completions/
-run/
+/run/
 dist/
 .packdex/

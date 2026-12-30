@@ -29,9 +29,6 @@ func checkPack(l *Lock) error {
 	if !loader.Valid(l.Loader.Name) || l.Loader.Version == "" {
 		return invalid("loader must be " + loader.Names() + " with a version")
 	}
-	if err := loader.CheckLine(l.Loader.Name, l.Minecraft, l.Loader.Version); err != nil {
-		return invalid(err.Error())
-	}
 	return nil
 }
 
@@ -155,6 +152,11 @@ func checkFile(source model.Source, f model.FileRef) error {
 func Validate(l *Lock, m *manifest.Manifest) error {
 	if err := checkPack(l); err != nil {
 		return err
+	}
+	// Parse lets this through, so that a lock written before packdex checked it
+	// is stale, and keeps its entries, once packdex.toml is corrected.
+	if err := loader.CheckLine(l.Loader.Name, l.Minecraft, l.Loader.Version); err != nil {
+		return invalid(err.Error())
 	}
 	keys := slices.Sorted(maps.Keys(l.Entries))
 	for _, key := range keys {

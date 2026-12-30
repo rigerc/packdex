@@ -116,3 +116,14 @@ func TestLoaderUnsatisfiedCode(t *testing.T) {
 		t.Fatalf("code = %s", got)
 	}
 }
+
+func TestUnreadableRequirementWarns(t *testing.T) {
+	w := newWorld(t)
+	w.requires = map[string]map[string][]string{"mr-a": {"minecraft": {"[1.21,1.21.x]"}}}
+	w.release(mr, "a", "1", 1)
+	w.link("a")
+	res, err := w.resolver().Resolve(context.Background(), testManifest(plain("a")), nil, []string{"a"})
+	if err != nil || len(res.Warnings) != 1 || res.Warnings[0].Code != model.CodeIntegrity {
+		t.Fatalf("warnings = %+v, %v", res.Warnings, err)
+	}
+}

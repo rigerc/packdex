@@ -29,7 +29,7 @@ func TestAddUpdatePinRemove(t *testing.T) {
 		t.Fatal("balm was not asked for")
 	}
 
-	_, _, err := w.d.Update(ctx, w.dir, nil, true)
+	_, _, err := w.d.Update(ctx, w.dir, nil, true, false)
 	if err != nil {
 		t.Fatalf("check without updates: %v", err)
 	}
@@ -38,12 +38,12 @@ func TestAddUpdatePinRemove(t *testing.T) {
 	w.release(model.CurseForge, cfJEI, "2.0", newer)
 	w.release(model.Modrinth, mrBalm, "2.0", makeJar(t, "balm", "2, a longer file")) // no CurseForge file yet
 	before := w.both()
-	check, _, err := w.d.Update(ctx, w.dir, nil, true)
+	check, _, err := w.d.Update(ctx, w.dir, nil, true, false)
 	wantCode(t, err, model.CodeUpdatesFound)
 	if len(check.Changes) != 2 || w.both() != before {
 		t.Fatalf("check = %+v, wrote = %v", check, w.both() != before)
 	}
-	up, warnings, err := w.d.Update(ctx, w.dir, nil, false)
+	up, warnings, err := w.d.Update(ctx, w.dir, nil, false, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -59,7 +59,7 @@ func TestAddUpdatePinRemove(t *testing.T) {
 	if err != nil || pin.Version != "1.0" {
 		t.Fatalf("pin = %+v, %v", pin, err)
 	}
-	up, _, err = w.d.Update(ctx, w.dir, nil, false)
+	up, _, err = w.d.Update(ctx, w.dir, nil, false, false)
 	if err != nil || len(up.Skipped) != 1 || w.pack().Lock.Entries["jei"].Version != "1.0" {
 		t.Fatalf("pinned update = %+v, %v", up, err)
 	}

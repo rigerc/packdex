@@ -151,10 +151,10 @@ func parseUint(s string) (int, error) {
 	return n, nil
 }
 
-// sameLine reports whether the version's first two components are line.
+// sameLine reports whether the version's first components are line.
 func sameLine(v version, line string) bool {
 	parts := strings.Split(line, ".")
-	if len(parts) != 2 || len(v.components) < 2 {
+	if len(v.components) < len(parts) {
 		return false
 	}
 	for i, part := range parts {

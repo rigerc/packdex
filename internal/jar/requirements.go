@@ -4,7 +4,6 @@ import (
 	"archive/zip"
 	"bufio"
 	"bytes"
-	"errors"
 	"fmt"
 	"os"
 	"slices"
@@ -37,49 +36,44 @@ func Requirements(path string) (map[string][]string, error) {
 		files[entry.Name] = entry
 	}
 	out := map[string][]string{}
-	var errs []error
-	for _, name := range []string{neoForgeToml, forgeToml} {
-		entry, ok := files[name]
-		if !ok {
-			continue
-		}
-		data, err := readEntry(entry, defaultLimits().metadata)
-		if err != nil {
-			errs = append(errs, fmt.Errorf("%s!%s: %w", name, entry.Name, err))
-			continue
-		}
-		if err := parseRequirements(data, out); err != nil {
-			errs = append(errs, fmt.Errorf("%s!%s: %w", name, entry.Name, err))
-			continue
-		}
+	// The same file that ModIDs reads: a jar for both loaders describes Forge
+	// in mods.toml, which says nothing about NeoForge.
+	entry, ok := files[neoForgeToml]
+	if !ok {
+		entry, ok = files[forgeToml]
 	}
-	if len(errs) > 0 {
-		return out, badJar("cannot read all mod metadata of "+path, errors.Join(errs...))
+	if !ok {
+		return out, nil
+	}
+	data, err := readEntry(entry, defaultLimits().metadata)
+	if err == nil {
+		err = parseRequirements(data, out)
+	}
+	if err != nil {
+		return out, badJar("cannot read all mod metadata of "+path, fmt.Errorf("%s: %w", entry.Name, err))
 	}
 	return out, nil
 }
 
 // parseRequirements collects the required dependencies of one metadata file
 // into out. It reads the subset of the loader's TOML that matters, line by
-// line, the way loaders accept it: the two-level NeoForge form
-// `[[dependencies.<owner>]]` with `type`, and the Forge form `[[dependencies]]`
-// with `mandatory`.
+// line, the way loaders accept it: `[[dependencies.<owner>]]` or
+// `[[dependencies]]`, with NeoForge's `type` or, without one, the older
+// `mandatory`.
 func parseRequirements(data []byte, out map[string][]string) error {
 	data = bytes.TrimPrefix(data, []byte("\xef\xbb\xbf"))
 	lines := bufio.NewScanner(bytes.NewReader(data))
 	lines.Buffer(make([]byte, 0, 64*1024), int(defaultLimits().metadata))
-	inDeps, legacy := false, false
+	inDeps := false
 	var modID, versionRange, depType, mandatory string
 	flush := func() {
 		if !inDeps {
 			return
 		}
 		switch {
-		case legacy:
-			if strings.EqualFold(mandatory, "false") {
-				return
-			}
-		case strings.ToLower(depType) != "" && !strings.EqualFold(depType, "required"):
+		case depType != "" && !strings.EqualFold(depType, "required"):
+			return
+		case depType == "" && strings.EqualFold(strings.TrimSpace(mandatory), "false"):
 			return
 		}
 		if modID == "" || versionRange == "" || strings.Contains(versionRange, "${") {
@@ -96,14 +90,11 @@ func parseRequirements(data []byte, out map[string][]string) error {
 		}
 		if strings.HasPrefix(line, "[") {
 			flush()
-			inDeps, legacy, modID, versionRange, depType, mandatory = false, false, "", "", "", ""
+			modID, versionRange, depType, mandatory = "", "", "", ""
 			inner := strings.Trim(line, "[] \t")
 			inner = strings.Trim(inner, "\"'")
-			if lower := strings.ToLower(inner); lower == "dependencies" {
-				inDeps, legacy = true, true
-			} else if head, _, _ := strings.Cut(lower, "."); head == "dependencies" {
-				inDeps = true
-			}
+			head, _, _ := strings.Cut(strings.ToLower(inner), ".")
+			inDeps = head == "dependencies"
 			continue
 		}
 		if !inDeps {

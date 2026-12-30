@@ -34,6 +34,7 @@ type InstallRequest struct {
 	Side      model.Side // "" is the side already installed in the target, else client
 	Frozen    bool
 	Overwrite bool
+	Force     bool // accept unmet requirements and incompatibilities when resolving
 	DryRun    bool
 	Progress  Progress
 }
@@ -154,7 +155,7 @@ func (d *Deps) install(ctx context.Context, q InstallRequest, hold installHold) 
 	var warnings []model.Warning
 	if src.local && !q.Frozen && lock.Compare(p.Lock, p.Manifest).Stale() {
 		q.Progress.say("resolving changed entries")
-		if warnings, err = d.Sync(ctx, p, nil, false); err != nil {
+		if warnings, err = d.Sync(ctx, p, nil, q.Force); err != nil {
 			return res, warnings, err
 		}
 		if !q.DryRun {
@@ -309,18 +310,13 @@ func requirementWarnings(l *lock.Lock) []model.Warning {
 		if e.Type != model.TypeMod || len(e.Requirements) == 0 {
 			continue
 		}
-		for _, id := range slices.Sorted(maps.Keys(e.Requirements)) {
-			want := l.Loader.Version
-			if id == "minecraft" {
-				want = l.Minecraft
-			}
-			bad := loader.Unsatisfied(want, e.Requirements[id])
-			if len(bad) == 0 {
-				continue
+		for _, u := range loader.CheckRequirements(l.Minecraft, l.Loader.Version, e.Requirements) {
+			if len(u.Ranges) == 0 {
+				continue // unreadable ranges were reported when the pack was resolved
 			}
 			out = append(out, model.Warning{
 				Code:    model.CodeLoaderUnsatisfied,
-				Message: fmt.Sprintf("%s needs %s %s, but the pack has %s", key, id, strings.Join(bad, " or "), want),
+				Message: fmt.Sprintf("%s needs %s %s, but the pack has %s", key, u.ID, strings.Join(u.Ranges, " and "), u.Have),
 				Entries: []string{key},
 			})
 		}

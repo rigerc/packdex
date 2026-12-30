@@ -1,33 +1,92 @@
 package loader
 
-import "strings"
+import (
+	"maps"
+	"slices"
+	"strings"
 
-// Unsatisfied lists the ranges of a version list that version does not
-// satisfy. Requirements are conjunctive: every range must hold, and an
-// unparseable range holds nothing.
-func Unsatisfied(version string, ranges []string) []string {
-	var out []string
-	for _, rng := range ranges {
-		if !Satisfies(version, rng) {
-			out = append(out, rng)
+	"github.com/rigerc/packdex/internal/model"
+)
+
+// Unmet is one dependency of a jar that the pack does not meet, or whose
+// ranges cannot be read.
+type Unmet struct {
+	ID         string   // minecraft, neoforge or forge
+	Have       string   // the pack's version of it
+	Ranges     []string // readable ranges that the pack is outside of
+	Unreadable []string // ranges that say nothing checkable
+}
+
+// CheckRequirements compares the version ranges a jar declares, keyed by mod
+// ID, with the pack's versions. Every range must hold. Only IDs with a problem
+// are returned, sorted.
+func CheckRequirements(minecraft, version string, requirements map[string][]string) []Unmet {
+	var out []Unmet
+	for _, id := range slices.Sorted(maps.Keys(requirements)) {
+		u := Unmet{ID: id, Have: version, Ranges: nil, Unreadable: nil}
+		if id == "minecraft" {
+			u.Have = minecraft
+		}
+		alias := compatible(minecraft, id)
+		for _, rng := range requirements[id] {
+			ok, readable := Satisfies(u.Have, rng)
+			if !ok && readable && alias != "" {
+				ok, _ = Satisfies(alias, rng)
+			}
+			switch {
+			case !readable:
+				u.Unreadable = append(u.Unreadable, rng)
+			case !ok:
+				u.Ranges = append(u.Ranges, rng)
+			}
+		}
+		if len(u.Ranges)+len(u.Unreadable) > 0 {
+			out = append(out, u)
 		}
 	}
 	return out
 }
 
-// Satisfies reports whether version is inside a Maven version range, the
-// form mod jars use: "[21.1.0,)", "[21,)", "[1.0,2.0]" and a bare "21.1.65"
-// for an exact match. Several ranges separated by commas are alternatives;
-// any of them matching is enough. A range or version that cannot be parsed
-// reports false: callers treat that as unreadable metadata, never as
-// satisfied.
-func Satisfies(version, rng string) bool {
-	for _, set := range splitRanges(rng) {
-		if satisfiesOne(version, strings.TrimSpace(set)) {
-			return true
-		}
+// compatible names the older version that NeoForge also accepts ranges for,
+// or "". It mirrors VersionSupportMatrix in NeoForge's FancyModLoader: 1.21.1
+// runs mods made for 1.21, and 1.21.8 those made for 1.21.7.
+func compatible(minecraft, id string) string {
+	switch minecraft + " " + id {
+	case "1.21.1 minecraft":
+		return "1.21"
+	case "1.21.1 " + model.LoaderNeoForge:
+		return "21.0.166"
+	case "1.21.8 minecraft":
+		return "1.21.7"
+	case "1.21.8 " + model.LoaderNeoForge:
+		return "21.7.26-beta"
+	default:
+		return ""
 	}
-	return false
+}
+
+// Satisfies reports whether version is inside a Maven version range, the
+// form mod jars use: "[21.1.0,)", "[21,)", "[1.0,2.0]". Several ranges
+// separated by commas are alternatives; any of them matching is enough. As in
+// Maven, a version without brackets is only a recommendation that every
+// version satisfies. readable is false for a range that cannot be parsed,
+// which says nothing about the version.
+func Satisfies(version, rng string) (ok, readable bool) {
+	rng = strings.TrimSpace(rng)
+	if rng == "" {
+		return false, false
+	}
+	if rng[0] != '[' && rng[0] != '(' {
+		return true, true
+	}
+	for _, set := range splitRanges(rng) {
+		inside, parsed := satisfiesOne(version, strings.TrimSpace(set))
+		if !parsed {
+			return false, false
+		}
+		ok = ok || inside
+	}
+	return ok, true
 }
 
 // splitRanges splits a range list at the commas that separate sets, not at
@@ -53,47 +112,38 @@ func splitRanges(rng string) []string {
 	return out
 }
 
-// satisfiesOne reports whether version matches one range: "[a,b]", "(a,b)",
-// either end empty for unbounded, a bare version for an exact match, or the
-// NeoForged default "*" for anything.
-func satisfiesOne(version, rng string) bool {
-	if rng == "" {
-		return false
+// satisfiesOne reports whether version matches one set: "[a,b]", "(a,b)",
+// either end empty for unbounded, or "[a]" for exactly a.
+func satisfiesOne(version, set string) (ok, readable bool) {
+	if len(set) < 2 || set[0] != '[' && set[0] != '(' {
+		return false, false
 	}
-	if rng[0] != '[' && rng[0] != '(' {
-		return rng == "*" || sameVersionText(version, rng)
+	closing := set[len(set)-1]
+	if closing != ']' && closing != ')' {
+		return false, false
 	}
-	closing := rng[len(rng)-1]
-	if len(rng) < 2 || closing != ']' && closing != ')' {
-		return false
-	}
-	inner := rng[1 : len(rng)-1]
-	low, high, found := strings.Cut(inner, ",")
+	low, high, found := strings.Cut(set[1:len(set)-1], ",")
 	if !found {
-		// "[1.0]" names one version inclusively.
-		return sameVersionText(version, inner)
+		order, parsed := compareVersionText(version, strings.TrimSpace(low))
+		return parsed && order == 0, parsed
 	}
 	low, high = strings.TrimSpace(low), strings.TrimSpace(high)
+	ok = true
 	if low != "" {
-		order, ok := compareVersionText(version, low)
-		if !ok || order < 0 || order == 0 && rng[0] == '(' {
-			return false
+		order, parsed := compareVersionText(version, low)
+		if !parsed {
+			return false, false
 		}
+		ok = order > 0 || order == 0 && set[0] == '['
 	}
 	if high != "" {
-		order, ok := compareVersionText(version, high)
-		if !ok || order > 0 || order == 0 && closing == ')' {
-			return false
+		order, parsed := compareVersionText(version, high)
+		if !parsed {
+			return false, false
 		}
+		ok = ok && (order < 0 || order == 0 && closing == ']')
 	}
-	return true
-}
-
-// sameVersionText reports whether two versions are equal by their numeric
-// components.
-func sameVersionText(a, b string) bool {
-	order, ok := compareVersionText(a, b)
-	return ok && order == 0
+	return ok, true
 }
 
 // compareVersionText compares two versions by their numeric components,

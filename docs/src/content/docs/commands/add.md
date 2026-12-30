@@ -25,7 +25,7 @@ If a name matches several projects, a terminal asks which one.
 | `--side` | `both`, `client` or `server` |
 | `--optional` | Players may turn it off |
 | `--tag`, `--asset` | GitHub release tag and asset glob |
-| `--force` | Add despite a declared incompatibility |
+| `--force` | Accept declared incompatibilities and unmet loader or Minecraft requirements |
 | `--dry-run` | Show what would change and write nothing |
 
 CurseForge downloads need your own [key](/packdex/configuration/). Some authors

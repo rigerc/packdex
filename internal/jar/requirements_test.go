@@ -48,6 +48,9 @@ type="required"
 	}{
 		{name: "neoforge form", files: map[string]string{neoForgeToml: neoforge}, want: map[string][]string{"neoforge": {"[21.1.65,)"}}},
 		{name: "forge form", files: map[string]string{forgeToml: forge}, want: map[string][]string{"forge": {"[47,)"}}},
+		{name: "jar for both loaders", files: map[string]string{neoForgeToml: neoforge, forgeToml: forge}, want: map[string][]string{"neoforge": {"[21.1.65,)"}}},
+		{name: "optional by owner", files: map[string]string{forgeToml: "[[dependencies.main]]\nmodId=\"forge\"\nmandatory=false # soft\nversionRange=\"[48,)\"\n"}, want: map[string][]string{}},
+		{name: "mandatory by owner", files: map[string]string{forgeToml: "[[dependencies.main]]\nmodId=\"forge\"\nmandatory=true\nversionRange=\"[47,)\"\n"}, want: map[string][]string{"forge": {"[47,)"}}},
 		{name: "placeholder is dropped", files: map[string]string{neoForgeToml: placeholder}, want: map[string][]string{}},
 		{name: "no range is nothing", files: map[string]string{neoForgeToml: noRange}, want: map[string][]string{}},
 		{name: "no metadata", files: map[string]string{"a.class": "x"}, want: map[string][]string{}},
