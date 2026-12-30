@@ -268,7 +268,10 @@ Instances are in `instances/` below the data folder. Prism's setting `InstanceDi
    instance that packdex created, with the launcher closed; for any other instance, stop and say what
    to change. With `--frozen`, a stale lock is refused before changing the instance.
 4. Install as in 4.3, with the game folder as the target.
-5. Start. `prism` and `pandora` return once the launcher has accepted the request; `cmd-launcher` stays
+5. Check the lock as the install left it. A `mod_missing` or `mod_version` problem on the client side
+   (section 5.4) stops `play` with exit 4, `conflict`: the game would only show NeoForge's error screen.
+   `--ignore-missing-mods` turns the problems into warnings and goes on.
+6. Start. `prism` and `pandora` return once the launcher has accepted the request; `cmd-launcher` stays
    in the foreground until the game ends.
 
 Rules:
@@ -412,8 +415,18 @@ compared with the `mods` and `nested_mods` of the pack, for the client and the s
 
 A mod that nothing has is `mod_missing`; one outside the range is `mod_version`. Both are warnings, never errors.
 Commands that resolve report only those that the old lock did not have; installing a pack as locked reports
-those of the installed side; `audit` reports all, and fails on them with `--strict`. packdex does not guess
-which project has a missing mod.
+those of the installed side; `audit` reports all, and fails on them with `--strict`. `play` refuses to start
+with them (section 4.4).
+
+packdex does not guess which project has a missing mod. `add --missing` takes no references and asks for
+proof: for each missing mod ID it searches (up to 6 hits), resolves each hit for the pack as a dry run, reads
+the jar, and keeps the project only when the mod is no longer missing and no requirement on it is unmet.
+
+- One such project, or the one the user picks when several are left, is added with `channel` and `--force` as
+  given, and the check runs again, since the project can need more. At most 10 projects are added in one run.
+- Several without a way to ask (`--yes`, `--json`, no terminal), none, or `--dry-run`: nothing is added. The
+  result lists each mod that is still missing, the entries that need it and the projects that were verified.
+- Refs, `--pin`, `--tag`, `--asset`, `--source`, `--type`, `--side` and `--optional` are usage errors with it.
 
 Jars left unread by an import or an older packdex are read once they are in the download cache. Nothing is
 downloaded for it.

@@ -39,6 +39,8 @@ type AddOptions struct {
 	DryRun   bool
 	// Choose picks one of several matches. nil fails with CodeAmbiguous.
 	Choose func(ref string, choices []string) (string, error)
+	// seen is given the pack as it is when the add is done, before it is saved.
+	seen func(*Pack)
 }
 
 // Statuses of an added reference.
@@ -66,7 +68,10 @@ type AddResult struct {
 	Changes []Change `json:"changes"`
 	// Optional lists what the added entries can use but the pack lacks.
 	Optional []Suggestion `json:"optional"`
-	DryRun   bool         `json:"dry_run"`
+	// Missing lists, for add --missing, the mods that jars need and nothing in
+	// the pack has, with the projects that were found to provide each.
+	Missing []MissingMod `json:"missing,omitempty"`
+	DryRun  bool         `json:"dry_run"`
 }
 
 // Suggestion is an optional dependency that is not in the pack.
@@ -146,6 +151,9 @@ func (d *Deps) Add(ctx context.Context, dir string, o AddOptions) (AddResult, []
 			return out, a.warnings, err
 		}
 		out.Optional = append(out.Optional, d.suggest(ctx, pack.Lock, a.keys, optional)...)
+		if o.seen != nil {
+			o.seen(pack)
+		}
 		if !o.DryRun {
 			if err := pack.Save(); err != nil {
 				return out, a.warnings, err

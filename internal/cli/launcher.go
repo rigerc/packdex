@@ -157,6 +157,7 @@ func (r *runner) playCommand() *cobra.Command {
 	f.StringVar(&q.World, "world", "", "start in this world")
 	f.StringVar(&q.Server, "server", "", "join this server address")
 	f.BoolVar(&q.Frozen, "frozen", false, "fail instead of updating a stale lock")
+	f.BoolVar(&q.IgnoreMissingMods, "ignore-missing-mods", false, "start although a jar needs a mod that the pack lacks")
 	return cmd
 }
 

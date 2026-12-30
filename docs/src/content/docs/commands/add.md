@@ -27,6 +27,27 @@ source of dependencies, so add what the warning names yourself. To silence it,
 put the mod ID in the entry's
 [`ignore_dependencies`](/packdex/reference/manifest/).
 
+## Finding missing mods
+
+```sh
+packdex add --missing --dry-run
+packdex add --missing
+```
+
+Platform pages are often incomplete, so a jar can need a mod that nothing in the
+pack provides. `add --missing` takes no references. For each mod ID that the
+warnings name, it searches Modrinth and CurseForge, resolves the first few hits
+for this pack, reads their jars, and keeps only the projects that really bring
+that mod in a version the requirements accept. packdex never guesses from a name.
+
+- One such project is added, and what it needs in turn is checked again.
+- Several: a terminal asks which; without one, they are listed and nothing is
+  added. Add the one you want by its `mr:` or `cf:` reference.
+- None: the mod is listed as still missing.
+
+`--dry-run` only reports what was found. `--channel` and `--force` apply to the
+projects that are added.
+
 Give many references to one `add` rather than running it for each: packdex then
 asks Modrinth for them together. If some are wrong or have no file for the pack's
 Minecraft version, it names all of those and adds nothing.
@@ -47,6 +68,7 @@ set a [`moddex_token`](/packdex/configuration/), which allows more.
 | `--tag`, `--asset` | GitHub release tag and asset glob |
 | `--force` | Accept declared incompatibilities and unmet loader or Minecraft requirements |
 | `--dry-run` | Show what would change and write nothing |
+| `--missing` | Add the projects that provide mods that jars in the pack need |
 
 CurseForge downloads need your own [key](/packdex/configuration/). Some authors
 do not allow third-party downloads; packdex then tells you what to download by
