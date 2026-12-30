@@ -213,7 +213,7 @@ func (r *VersionsResult) blocked(drop bool) error {
 	}
 	return &model.Error{
 		Code:    model.CodeNoVersion,
-		Message: fmt.Sprintf("%d entries are in the way of Minecraft %s with NeoForge %s", len(left), r.Minecraft.To, r.Loader.To),
+		Message: fmt.Sprintf("cannot move to Minecraft %s with NeoForge %s; entries in the way: %d", r.Minecraft.To, r.Loader.To, len(left)),
 		Hint:    hint, Entries: lines, Err: nil,
 	}
 }
