@@ -52,6 +52,27 @@ type Optional struct {
 	ProjectID string
 }
 
+// NoFile is one entry that cannot be resolved because no source has a file for
+// the pack, or none has the project.
+type NoFile struct {
+	Key string
+	// Parent is the entry that needs it, when the manifest does not ask for it.
+	Parent string
+	Reason string
+}
+
+// UnresolvedError lists every entry without a file. It wraps the *model.Error
+// that says the same in words.
+type UnresolvedError struct {
+	Entries []NoFile
+	err     error
+}
+
+func (e *UnresolvedError) Error() string { return e.err.Error() }
+
+// Unwrap returns the error in words.
+func (e *UnresolvedError) Unwrap() error { return e.err }
+
 type pack struct {
 	minecraft     string
 	accept        []string // other Minecraft versions, tried in this order
@@ -200,7 +221,17 @@ func (s *session) resolveAll(ctx context.Context, jobs []job) ([]resolved, error
 	if err != nil {
 		return out, err
 	}
-	return out, model.JoinErrors(failed, "entries cannot be resolved", "Nothing was changed. Remove or change these entries and run the command again")
+	err = model.JoinErrors(failed, "entries cannot be resolved", "Nothing was changed. Remove or change these entries and run the command again")
+	if err == nil {
+		return out, nil
+	}
+	unresolved := &UnresolvedError{Entries: nil, err: err}
+	for i, j := range jobs {
+		if failed[i] != nil {
+			unresolved.Entries = append(unresolved.Entries, NoFile{Key: j.key, Parent: j.parent, Reason: failed[i].Error()})
+		}
+	}
+	return out, unresolved
 }
 
 // warm fetches from Modrinth in bulk what the next step asks for one by one.
@@ -327,6 +358,7 @@ func (s *session) warnOtherMinecraft(out *lock.Lock) {
 // that were force-accepted once are not re-flagged on unrelated resolves.
 // With Force the failure is a warning.
 func (s *session) requirements(l *lock.Lock) error {
+	var failed []error
 	for _, k := range slices.Sorted(maps.Keys(l.Entries)) {
 		e, ok := l.Entries[k]
 		if !ok || e.Type != model.TypeMod || len(e.Requirements) == 0 {
@@ -349,21 +381,24 @@ func (s *session) requirements(l *lock.Lock) error {
 			message := fmt.Sprintf("%s needs %s %s, but the pack has %s",
 				k, checkableName(u.ID), strings.Join(u.Ranges, " and "), u.Have)
 			if !s.resolver.Force {
-				return &model.Error{
+				failed = append(failed, &model.Error{
 					Code:    model.CodeLoaderUnsatisfied,
 					Message: message,
-					Hint:    "Change the versions in packdex.toml, or pin another file; --force on add, install or update accepts it",
+					Hint:    unsatisfiedHint,
 					Entries: []string{k},
 					Err:     nil,
-				}
+				})
+				continue
 			}
 			s.warnings = append(s.warnings, model.Warning{
 				Code: model.CodeLoaderUnsatisfied, Message: message, Entries: []string{k},
 			})
 		}
 	}
-	return nil
+	return model.JoinErrors(failed, "requirements do not fit the pack", unsatisfiedHint)
 }
+
+const unsatisfiedHint = "Change the versions in packdex.toml, or pin another file; --force on add, install or update accepts it"
 
 // checkableName says what a required mod ID means for a person.
 func checkableName(id string) string {

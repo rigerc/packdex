@@ -349,6 +349,17 @@ Maven. Like NeoForge itself, 1.21.1 also accepts ranges that hold for 1.21 (NeoF
 their numeric components, so a Forge-prefixed bound such as `1.20.1-47.1.110` is compared by its
 Forge version; entries accepted with `--force` are not re-flagged until the pack versions change.
 
+`update --minecraft` and `update --loader-version` change these fields in `packdex.toml` and resolve every entry for
+them. Without `--loader-version`, a new Minecraft version gets the NeoForge version that `init` would pick. The new version
+is taken out of `accept_minecraft`. Rules:
+
+- Nothing is written unless every entry fits. An entry is in the way as `missing` (no file), `pinned` (its pin has
+  none) or `dependency` (it needs one that has none). All of them are found in one run.
+- `--drop-missing` removes `missing` entries from the manifest, and only those. A failure other than `no_version` or
+  `not_found` never counts as missing.
+- `--check` writes nothing. It exits 7 when the change would work and 4 when something is in the way.
+- A jar that rules out the new versions is `loader_unsatisfied` as above. Every such entry is named.
+
 ### 5.2 Dependencies
 
 Only `required` ones are added, repeatedly, until nothing is missing. Match each against the lock by

@@ -275,3 +275,36 @@ func TestAcceptMinecraftSurvivesEditing(t *testing.T) {
 		}
 	}
 }
+
+func TestSetVersions(t *testing.T) {
+	tests := []struct{ name, src, want string }{
+		{
+			"tables and comments",
+			"format = 1 # f\nname = \"P\"\nversion = \"1\" # the pack's\nminecraft = \"1.21.1\" # mc\n[loader] # l\nname = \"neoforge\"\nversion   = '21.1.1' # lv\n[mods]\nversion = { pin = \"1\" }\n",
+			"format = 1 # f\nname = \"P\"\nversion = \"1\" # the pack's\nminecraft = \"1.21.4\" # mc\n[loader] # l\nname = \"neoforge\"\nversion   = \"21.4.9\" # lv\n[mods]\nversion = { pin = \"1\" }\n",
+		},
+		{
+			"inline loader and the only accepted version",
+			"format = 2\nname = \"P\"\nversion = \"1\"\naccept_minecraft = [\"1.21.4\"]\nminecraft = \"1.21.1\"\nloader = { name = \"neoforge\", version = \"21.1.1\" }\n",
+			"format = 2\nname = \"P\"\nversion = \"1\"\nminecraft = \"1.21.4\"\nloader = { name = \"neoforge\", version = \"21.4.9\" }\n",
+		},
+		{
+			"one of several accepted versions",
+			"format = 2\nname = \"P\"\nversion = \"1\"\nminecraft = \"1.21.1\"\naccept_minecraft = [\"1.21\", \"1.21.4\"] # a\n[loader]\nname = \"neoforge\"\nversion = \"21.1.1\"\n",
+			"format = 2\nname = \"P\"\nversion = \"1\"\nminecraft = \"1.21.4\"\naccept_minecraft = [\"1.21\"] # a\n[loader]\nname = \"neoforge\"\nversion = \"21.4.9\"\n",
+		},
+	}
+	for _, tt := range tests {
+		if out, err := SetVersions([]byte(tt.src), "1.21.4", "21.4.9"); err != nil || string(out) != tt.want {
+			t.Errorf("%s: %v\n%s", tt.name, err, out)
+		}
+	}
+	for _, bad := range [][2]string{{"1.21.4", "21.1.1"}, {"latest", "21.4.9"}} {
+		if _, err := SetVersions([]byte(header), bad[0], bad[1]); model.CodeOf(err) != model.CodeManifestInvalid {
+			t.Errorf("%v: %v", bad, err)
+		}
+	}
+	if _, err := SetVersions([]byte("{"), "1.21.4", "21.4.9"); err == nil {
+		t.Error("accepted a broken file")
+	}
+}

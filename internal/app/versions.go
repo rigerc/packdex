@@ -1,0 +1,219 @@
+package app
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"slices"
+	"strings"
+
+	"github.com/rigerc/packdex/internal/lock"
+	"github.com/rigerc/packdex/internal/manifest"
+	"github.com/rigerc/packdex/internal/model"
+	"github.com/rigerc/packdex/internal/resolve"
+)
+
+// LatestLoader asks for the newest NeoForge of the Minecraft version.
+const LatestLoader = "latest"
+
+// VersionsRequest changes the Minecraft or NeoForge version of a pack.
+type VersionsRequest struct {
+	WorkDir       string
+	Minecraft     string // "" keeps it
+	LoaderVersion string // "" keeps it, or is LatestLoader for a new Minecraft version
+	Check         bool   // write nothing
+	DropMissing   bool   // remove entries that have no file
+	Force         bool
+}
+
+// Why an entry is in the way of new versions.
+const (
+	BlockedMissing    = "missing"    // no file; DropMissing removes it
+	BlockedPinned     = "pinned"     // its pin has no such file
+	BlockedDependency = "dependency" // it needs an entry that has no file
+)
+
+// Blocked is an entry that is in the way of new versions.
+type Blocked struct {
+	Key    string `json:"key"`
+	Kind   string `json:"kind"`
+	Reason string `json:"reason"`
+}
+
+// VersionsResult is the data of packdex update with new versions. Changes is
+// what happens, or would happen, to the entries that are not in the way.
+type VersionsResult struct {
+	Check     bool          `json:"check"`
+	Minecraft VersionChange `json:"minecraft"`
+	Loader    VersionChange `json:"loader"`
+	Changes   []Change      `json:"changes"`
+	Blocked   []Blocked     `json:"blocked"`
+	Dropped   []string      `json:"dropped"`
+}
+
+// UpdateVersions moves the pack to other versions and resolves every entry for
+// them. Without DropMissing it is all or nothing.
+func (d *Deps) UpdateVersions(ctx context.Context, q VersionsRequest) (VersionsResult, []model.Warning, error) {
+	out := VersionsResult{Check: q.Check, Minecraft: VersionChange{From: "", To: ""}, Loader: VersionChange{From: "", To: ""}, Changes: []Change{}, Blocked: []Blocked{}, Dropped: []string{}}
+	pack, err := openFrom(q.WorkDir)
+	if err != nil {
+		return out, nil, err
+	}
+	warnings, err := d.setVersions(ctx, pack, q, &out)
+	if err != nil {
+		return out, warnings, err
+	}
+	if out.Minecraft.From == out.Minecraft.To && out.Loader.From == out.Loader.To {
+		return out, warnings, nil
+	}
+	before := pack.Lock
+	more, err := d.syncAround(ctx, pack, q.Force, &out)
+	warnings = append(warnings, more...)
+	if err != nil {
+		return out, warnings, err
+	}
+	out.Changes = diffLocks(before, pack.Lock)
+	if err := out.blocked(q.DropMissing); err != nil {
+		return out, warnings, err
+	}
+	if q.Check {
+		return out, warnings, &model.Error{Code: model.CodeUpdatesFound, Message: "the pack can move to these versions", Hint: "Run the command without --check", Entries: nil, Err: nil}
+	}
+	return out, warnings, pack.Save()
+}
+
+// setVersions edits packdex.toml in memory.
+func (d *Deps) setVersions(ctx context.Context, pack *Pack, q VersionsRequest, out *VersionsResult) ([]model.Warning, error) {
+	m := pack.Manifest
+	minecraft, loaderVersion := m.Minecraft, m.Loader.Version
+	if q.Minecraft != "" {
+		if err := model.CheckMinecraft(q.Minecraft); err != nil {
+			var bad *model.Error
+			if errors.As(err, &bad) {
+				return nil, usage(bad.Message, bad.Hint)
+			}
+			return nil, err
+		}
+		minecraft = q.Minecraft
+	}
+	var warnings []model.Warning
+	if q.LoaderVersion != "" || minecraft != m.Minecraft {
+		wanted := q.LoaderVersion
+		if wanted == LatestLoader {
+			wanted = ""
+		}
+		chosen, notice, err := d.initLoader(ctx, minecraft, wanted)
+		if err != nil {
+			return nil, err
+		}
+		loaderVersion = chosen.Version
+		if notice != "" {
+			warnings = append(warnings, model.Warning{Code: model.CodeNetwork, Message: notice, Entries: nil})
+		}
+	}
+	out.Minecraft = VersionChange{From: m.Minecraft, To: minecraft}
+	out.Loader = VersionChange{From: m.Loader.Version, To: loaderVersion}
+	src, err := manifest.SetVersions(pack.Source, minecraft, loaderVersion)
+	if err != nil {
+		return warnings, err
+	}
+	return warnings, pack.setSource(src)
+}
+
+// syncAround resolves the pack. Each time entries turn out to have no file it
+// notes them and goes on without them, so that all are found in one run.
+func (d *Deps) syncAround(ctx context.Context, pack *Pack, force bool, out *VersionsResult) ([]model.Warning, error) {
+	before := pack.Lock
+	for {
+		warnings, err := d.Sync(ctx, pack, nil, force)
+		var unresolved *resolve.UnresolvedError
+		if err == nil || !errors.As(err, &unresolved) {
+			return warnings, err
+		}
+		removed := false
+		for _, e := range unresolved.Entries {
+			for _, b := range blockers(pack, before, e) {
+				_, t, ok := pack.Manifest.Find(b.Key)
+				if !ok {
+					continue // another missing file already removed it
+				}
+				if err := pack.deleteEntry(t, b.Key); err != nil {
+					return warnings, err
+				}
+				out.Blocked = append(out.Blocked, b)
+				removed = true
+			}
+		}
+		if !removed {
+			return warnings, err
+		}
+	}
+}
+
+// blockers names the manifest entries that are in the way because of one
+// missing file: the entry itself, or those that need it.
+func blockers(pack *Pack, before *lock.Lock, e resolve.NoFile) []Blocked {
+	if rule, _, ok := pack.Manifest.Find(e.Key); ok {
+		kind := BlockedMissing
+		if rule.Pin != "" {
+			kind = BlockedPinned
+		}
+		return []Blocked{{Key: e.Key, Kind: kind, Reason: e.Reason}}
+	}
+	// A dependency can be needed by another one; go up to what was asked for.
+	var out []Blocked
+	seen := map[string]bool{}
+	next := append([]string{e.Parent}, dependents(before, e.Key)...)
+	for len(next) > 0 {
+		key := next[0]
+		next = next[1:]
+		if key == "" || seen[key] {
+			continue
+		}
+		seen[key] = true
+		if _, _, ok := pack.Manifest.Find(key); ok {
+			out = append(out, Blocked{Key: key, Kind: BlockedDependency, Reason: "needs " + e.Reason})
+			continue
+		}
+		next = append(next, dependents(before, key)...)
+	}
+	return out
+}
+
+// blocked moves what may go to Dropped and fails for the rest.
+func (r *VersionsResult) blocked(drop bool) error {
+	slices.SortFunc(r.Blocked, func(a, b Blocked) int { return strings.Compare(a.Key, b.Key) })
+	var left []Blocked
+	var lines []string
+	pinned := false
+	for _, b := range r.Blocked {
+		if drop && b.Kind == BlockedMissing {
+			r.Dropped = append(r.Dropped, b.Key)
+			continue
+		}
+		pinned = pinned || b.Kind == BlockedPinned
+		left = append(left, b)
+		reason := b.Reason
+		if b.Kind == BlockedDependency {
+			reason = b.Key + " " + reason
+		}
+		lines = append(lines, reason)
+	}
+	if len(left) == 0 {
+		r.Blocked = []Blocked{}
+		return nil
+	}
+	r.Blocked = left
+	hint := "Nothing was changed. --drop-missing removes entries without a file"
+	if drop {
+		hint = "Nothing was changed. --drop-missing does not remove pinned entries, or entries that need a missing one; do that with packdex rm"
+	}
+	if pinned {
+		hint += ". Release a pin with packdex pin <key> --remove"
+	}
+	return &model.Error{
+		Code:    model.CodeNoVersion,
+		Message: fmt.Sprintf("cannot move to Minecraft %s with NeoForge %s; entries in the way: %d", r.Minecraft.To, r.Loader.To, len(left)),
+		Hint:    hint, Entries: lines, Err: nil,
+	}
+}
