@@ -1,6 +1,6 @@
 # Web pages for packs: plan
 
-Status: agreed on 2026-12-30. Steps 1 and 2 are done. Once built, [SPEC.md](SPEC.md) wins where it differs.
+Status: agreed on 2026-12-30. Steps 1 to 3 are done. Once built, [SPEC.md](SPEC.md) wins where it differs.
 
 `packdex site` writes a static web page for a pack: what it is about, its mods, what they need and its
 config files. With several packs it also writes a front page that compares them. It is based on
@@ -53,12 +53,12 @@ the lock names them after their file.
 | On the page | From |
 |---|---|
 | Name, version, summary, Minecraft, loader | `packdex.toml` |
-| Project name, version, type | Lock; the current title on the platform wins. A `url` or `local` entry gets its jar's own mod ID in plain words, or "Unnamed mod" |
-| Side | `Entry.EffectiveSide` |
+| Project name, version, type | Lock; the current title on the platform wins. A `url` or `local` entry gets the name in its jar, else its mod ID in plain words, else "Unnamed mod" |
+| Side | `Entry.EffectiveSide`; where that is `both`, the detected side, since many packs mark every mod for both |
 | "Optional" mark (new) | `optional` in the manifest |
 | Description, icon, categories, download count | Modrinth, `Projects` in bulk |
 | The same for projects only on CurseForge | `Catalog.Info`: ModDex, without categories. It is asked one by one, and not again after an outage, as in `withLicenses` |
-| Links | Modrinth `PageURL`; `curseforge.com/projects/<id>`, as in `bundled.md`; the GitHub repository. None for `url` and `local` |
+| Links | Modrinth `PageURL`; `curseforge.com/projects/<id>`, as in `bundled.md`; the GitHub repository, also if it is private. None for `url` and `local` |
 | Which mods need which | `dependencies` in the lock, plus `requirements` matched to `mods` and `nested_mods` of other entries. If several entries would do, none is named |
 | Config files | Paths below `files/`, once each over `common`, `client` and `server` |
 | Files without a name | Jars and zips in the entry folders below `files/`: counted, never named. An unpacked pack there counts once |
@@ -97,6 +97,9 @@ results have no categories, since Modrinth mixes the loaders into them.
 
 ## 5. Steps
 
+Step 3 was checked on 2026-12-30 with two public packs of 158 and 80 mods: names, sides, categories,
+descriptions, icons, links, needs, themes and config files are the same as `packsite` gives.
+
 Each step ends with `make check` and can be merged alone.
 
 | # | Step | Size | Done when |
@@ -133,8 +136,5 @@ No new exit code. SPEC gets a section for pages; also update `README.md`,
   take over its pack records, word lists or names of private packs, also not in tests.
 - **CurseForge-only projects** have no categories, so they are on no theme line. A pack made mostly of
   them gets a page with a plain list. Mapping CurseForge's categories can come later.
+- **The script still has the code of the comparison**, which nothing uses before step 4.
 - **ModDex terms** are unread (IMPLEMENTATION 5.5). Showing its descriptions on public pages is a new use.
-
-## 7. Open
-
-- Is a GitHub link right for every `github` entry? The repository could be private. Decide before step 3.

@@ -56,6 +56,8 @@ var (
 
 // Metadata is what a jar's loader metadata says.
 type Metadata struct {
+	// Name is what the jar calls its first mod, or "".
+	Name string
 	// Mods holds the jar's own mod IDs and their versions, "" when unknown.
 	Mods map[string]string
 	// Nested is the same for the jars inside it; the highest version counts. It
@@ -76,7 +78,7 @@ func Read(path string) (Metadata, error) {
 }
 
 func read(path string, lim limits) (Metadata, error) {
-	none := Metadata{Mods: nil, Nested: nil, Requires: nil}
+	none := Metadata{Name: "", Mods: nil, Nested: nil, Requires: nil}
 	f, err := os.Open(path) //nolint:gosec // inspecting the caller's chosen jar is the purpose
 	if err != nil {
 		return none, readError("cannot open "+path, err)
@@ -92,7 +94,7 @@ func read(path string, lim limits) (Metadata, error) {
 	}
 
 	s := &scan{
-		lim: lim, own: map[string]string{}, nested: map[string]string{}, requires: map[string][]model.Requirement{},
+		lim: lim, name: "", own: map[string]string{}, nested: map[string]string{}, requires: map[string][]model.Requirement{},
 		jars: 0, total: 0, errs: nil,
 	}
 	s.walk(zr, path, 0)
@@ -102,7 +104,7 @@ func read(path string, lim limits) (Metadata, error) {
 			delete(s.nested, id)
 		}
 	}
-	out := Metadata{Mods: s.own, Nested: s.nested, Requires: s.requires}
+	out := Metadata{Name: s.name, Mods: s.own, Nested: s.nested, Requires: s.requires}
 	if len(s.errs) > 0 {
 		out.Nested = nil
 		return out, badJar("cannot read all mod metadata of "+path, errors.Join(s.errs...))
@@ -116,6 +118,7 @@ func badJar(message string, err error) error {
 
 type scan struct {
 	lim      limits
+	name     string
 	own      map[string]string
 	nested   map[string]string
 	requires map[string][]model.Requirement
@@ -189,6 +192,9 @@ func (s *scan) declared(files map[string]*zip.File, name string, depth int) {
 		// Unexpanded ${...} placeholders fail the pattern and are unknown.
 		if !modIDPattern.MatchString(m.ID) {
 			continue
+		}
+		if depth == 0 && s.name == "" {
+			s.name = plainText(m.Name)
 		}
 		version := s.version(files, m.Version)
 		if known, ok := into[m.ID]; !ok || loader.CompareModVersions(version, known) > 0 {
@@ -308,6 +314,7 @@ func readEntry(f *zip.File, limit int64) ([]byte, error) {
 // declaredMod is one [[mods]] table.
 type declaredMod struct {
 	ID      string `toml:"modId"`
+	Name    string `toml:"displayName"`
 	Version string `toml:"version"`
 }
 

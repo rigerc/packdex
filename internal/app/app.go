@@ -56,6 +56,9 @@ type Deps struct {
 	Loader *loader.Client
 	Now    func() time.Time
 
+	// public is Modrinth without the user's token.
+	public platform.Platform
+
 	files    *httpx.Client
 	cacheDir string
 	// launchers overrides the launcher registry in tests; nil uses the real
@@ -89,7 +92,8 @@ func NewDeps(version string, cfg userconfig.Config, configPath string, ep Endpoi
 
 	limited := options("modrinth", 0)
 	limited.PerMinute, limited.ResetHeader = modrinthPerMinute, "X-Ratelimit-Reset"
-	mr := modrinth.New(httpx.New(limited), ep.Modrinth, cfg.Credentials.ModrinthToken)
+	mrClient := httpx.New(limited)
+	mr := modrinth.New(mrClient, ep.Modrinth, cfg.Credentials.ModrinthToken)
 	cf := curseforge.New(client("curseforge", 0), ep.CurseForge, cfg.Credentials.CurseForgeAPIKey)
 	platforms := map[model.Source]platform.Platform{model.Modrinth: mr}
 	if cfg.Credentials.CurseForgeAPIKey != "" {
@@ -106,7 +110,8 @@ func NewDeps(version string, cfg userconfig.Config, configPath string, ep Endpoi
 		Version: version, Config: cfg, ConfigPath: configPath, Secrets: secrets.None{}, Platforms: platforms, CurseForge: cf,
 		GitHub: github.New(client("github", 0), ep.GitHub, cfg.Credentials.GitHubToken), Catalog: auto,
 		Loader: loader.New(client("", 0), ep.NeoForge), Now: time.Now,
-		files: client("", 0), cacheDir: cache,
+		public: modrinth.New(mrClient, ep.Modrinth, ""),
+		files:  client("", 0), cacheDir: cache,
 	}, nil
 }
 

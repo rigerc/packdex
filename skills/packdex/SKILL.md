@@ -52,6 +52,7 @@ Build and maintain NeoForge modpacks for Modrinth and CurseForge
 - [`packdex run`](references/packdex_run.md) - Run the pack locally
 - [`packdex run server`](references/packdex_run_server.md) - Install and start a local test server
 - [`packdex search`](references/packdex_search.md) - Search for projects that fit the pack
+- [`packdex site`](references/packdex_site.md) - Write a web page that shows what a pack is about and lists its mods
 - [`packdex update`](references/packdex_update.md) - Move entries to their newest versions
 - [`packdex why`](references/packdex_why.md) - Show why an entry is in the pack
 

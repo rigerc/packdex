@@ -17,6 +17,9 @@ func entry(name string, source model.Source, files ...model.Source) lock.Entry {
 	for _, s := range append(files, source) {
 		var f model.FileRef
 		f.Source, f.ProjectID, f.Filename = s, "id-"+string(s), "secret-file-1.0.jar"
+		if s == model.GitHub {
+			f.Repo = "owner/hub"
+		}
 		e.Files[s] = f
 	}
 	return e
@@ -28,7 +31,9 @@ func pageOf(entries map[string]lock.Entry, details map[string]Details, files ...
 	m.Loader = model.Loader{Name: "neoforge", Version: "21.1.269"}
 	var client, optional manifest.Entry
 	client.Side, optional.Optional = model.SideClient, true
-	m.Mods = map[string]manifest.Entry{"client": client, "optional": optional}
+	var forced manifest.Entry
+	forced.Side = model.SideBoth
+	m.Mods = map[string]manifest.Entry{"client": client, "optional": optional, "forced": forced}
 	l := &lock.Lock{Minecraft: m.Minecraft, Loader: m.Loader, Entries: entries}
 	return NewPage(Input{Manifest: &m, Lock: l, Details: details, Files: files})
 }
@@ -62,9 +67,11 @@ func TestPageFactsAndOrder(t *testing.T) {
 func TestProjectDetails(t *testing.T) {
 	unknown := entry("Unknown", model.CurseForge)
 	unknown.Side = ""
+	forced := entry("Forced", model.Modrinth)
+	forced.Side = model.SideClient
 	p := pageOf(map[string]lock.Entry{
 		"client": entry("Old name", model.Modrinth, model.CurseForge), "optional": unknown, "bare": entry("Bare", model.Modrinth),
-		"hub": entry("Hub", model.GitHub),
+		"hub": entry("Hub", model.GitHub), "forced": forced,
 	}, map[string]Details{
 		"client": {
 			Name: " New name ", Description: " Text ", IconURL: "https://cdn.test/i.png",
@@ -91,11 +98,14 @@ func TestProjectDetails(t *testing.T) {
 	if got := find(t, p, "optional"); !got.Optional || got.Side != model.SideBoth || got.Name != "Unknown" {
 		t.Fatalf("optional = %+v", got)
 	}
+	if got := find(t, p, "forced"); got.Side != model.SideClient {
+		t.Fatalf("a client mod that the pack has on both sides: %+v", got)
+	}
 	bare := find(t, p, "bare")
 	if bare.IconURL != "" || len(bare.Links) != 1 || bare.Links[0].URL != "https://modrinth.com/mod/id-modrinth" {
 		t.Fatalf("unsafe addresses: %+v", bare)
 	}
-	if got := find(t, p, "hub"); got.Name != "Hub" || got.Links != nil {
+	if got := find(t, p, "hub"); got.Name != "Hub" || len(got.Links) != 1 || got.Links[0].URL != "https://github.com/owner/hub" {
 		t.Fatalf("hub = %+v", got)
 	}
 }

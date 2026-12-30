@@ -35,6 +35,13 @@ type Input struct {
 	Files    []string           // game folder paths of the files in files/
 }
 
+// Labels of links.
+const (
+	labelModrinth   = "Modrinth"
+	labelCurseForge = "CurseForge"
+	labelGitHub     = "GitHub"
+)
+
 // Link leads to a project on a platform.
 type Link struct {
 	Label string
@@ -109,6 +116,10 @@ func newProject(in Input, key string) Project {
 	e, d := in.Lock.Entries[key], in.Details[key]
 	rule, _, _ := in.Manifest.Find(key)
 	side := e.EffectiveSide(in.Manifest, key)
+	// Many packs mark every mod for both sides, also those that only work on one.
+	if side == model.SideBoth {
+		side = e.Side
+	}
 	if side == "" {
 		side = model.SideBoth
 	}
@@ -120,17 +131,22 @@ func newProject(in Input, key string) Project {
 	}
 }
 
-// nameOf prefers the current name on the platform. The lock names files that are
-// on no platform after the file itself, which says little and is not for the
-// page, so those get the ID that the mod gives itself, in words.
+// NamedAfterFile reports whether the lock names an entry after its file, as it
+// does for files that are on no platform. Such a name is not for the page, so
+// Details should have the one that the jar gives.
+func NamedAfterFile(e lock.Entry) bool {
+	file := e.File().Filename
+	return (e.Source == model.URL || e.Source == model.Local) &&
+		(e.Name == file || e.Name == strings.TrimSuffix(file, path.Ext(file)))
+}
+
+// nameOf prefers the name in the details. Without it, an entry that is named
+// after its file gets the ID that the mod gives itself, in words.
 func nameOf(e lock.Entry, d Details) string {
 	if name := strings.TrimSpace(d.Name); name != "" {
 		return name
 	}
-	file := e.File().Filename
-	onlyFile := (e.Source == model.URL || e.Source == model.Local) &&
-		(e.Name == file || e.Name == strings.TrimSuffix(file, path.Ext(file)))
-	if name := strings.TrimSpace(e.Name); name != "" && !onlyFile {
+	if name := strings.TrimSpace(e.Name); name != "" && !NamedAfterFile(e) {
 		return name
 	}
 	if len(e.Mods) == 1 {
@@ -161,14 +177,17 @@ func links(e lock.Entry, d Details) []Link {
 		if address == "" {
 			address = "https://modrinth.com/" + string(e.Type) + "/" + url.PathEscape(f.ProjectID)
 		}
-		out = append(out, Link{Label: "Modrinth", URL: address})
+		out = append(out, Link{Label: labelModrinth, URL: address})
 	}
 	if f, ok := e.Files[model.CurseForge]; ok {
 		address := httpsURL(d.PageURLs[model.CurseForge])
 		if address == "" {
 			address = "https://www.curseforge.com/projects/" + url.PathEscape(f.ProjectID)
 		}
-		out = append(out, Link{Label: "CurseForge", URL: address})
+		out = append(out, Link{Label: labelCurseForge, URL: address})
+	}
+	if f, ok := e.Files[model.GitHub]; ok {
+		out = append(out, Link{Label: labelGitHub, URL: httpsURL("https://github.com/" + f.Repo)})
 	}
 	return out
 }
