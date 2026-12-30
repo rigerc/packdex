@@ -32,6 +32,7 @@ func (s stub) Project(context.Context, string) (platform.Project, error) {
 	return platform.Project{
 		Source: s.source, ID: s.id, Slug: "sodium", Name: "Sodium", Summary: "direct", Type: "", Side: "",
 		License: "", PageURL: "", Downloads: 0, Archived: false, Distribution: nil,
+		IconURL: "", Categories: nil,
 	}, nil
 }
 

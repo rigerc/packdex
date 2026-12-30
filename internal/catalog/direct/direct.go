@@ -213,6 +213,7 @@ func (c *Catalog) Info(ctx context.Context, id catalog.Identity) (catalog.Info, 
 		Summary:         "",
 		License:         "",
 		PageURLs:        map[model.Source]string{},
+		IconURL:         "",
 		Archived:        false,
 		Delisted:        false,
 		Rating:          nil,
@@ -236,6 +237,9 @@ func (c *Catalog) Info(ctx context.Context, id catalog.Identity) (catalog.Info, 
 		answered = true
 		if info.Summary == "" {
 			info.Summary = project.Summary
+		}
+		if info.IconURL == "" {
+			info.IconURL = project.IconURL
 		}
 		if info.License == "" {
 			info.License = project.License

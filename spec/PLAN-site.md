@@ -1,6 +1,6 @@
 # Web pages for packs: plan
 
-Status: agreed on 2026-12-30. Nothing built yet. Once built, [SPEC.md](SPEC.md) wins where it differs.
+Status: agreed on 2026-12-30. Step 1 is done. Once built, [SPEC.md](SPEC.md) wins where it differs.
 
 `packdex site` writes a static web page for a pack: what it is about, its mods, what they need and its
 config files. With several packs it also writes a front page that compares them. It is based on
@@ -83,9 +83,8 @@ The lock answers most of what `packsite` has to look up, so every entry has a na
 | Config files | Paths below `files/`, once each over `common`, `client` and `server` |
 | Files without a name | Jars and zips in the entry folders below `files/`: counted, never named |
 
-Needed changes: `IconURL` and `Categories` on `platform.Project`, filled by `modrinth`; `IconURL` on
-`catalog.Info`, filled from ModDex's `logo_url`. `fullstructcomp` makes every full literal of these
-types change too.
+`platform.Project` has `IconURL` and `Categories` for this, and `catalog.Info` has `IconURL`. Search
+results have no categories, since Modrinth mixes the loaders into them.
 
 ## 3. Rules kept from packsite
 

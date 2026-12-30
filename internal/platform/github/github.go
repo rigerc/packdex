@@ -115,6 +115,8 @@ func (c *Client) Project(ctx context.Context, ref string) (platform.Project, err
 		Downloads:    0,
 		Archived:     r.Archived,
 		Distribution: nil,
+		IconURL:      "",
+		Categories:   nil,
 	}, nil
 }
 
