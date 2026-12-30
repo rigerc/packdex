@@ -26,30 +26,9 @@ ported: `packdex import` covers NeoForge packs, and Fabric packs stay with `pack
 D3. **A new command, not an `export` target.** It takes several packs, writes a folder and has none of
 the bundling rules.
 
-D4. **Words go in an optional `site.toml`** beside `packdex.toml`, in Git, with its own schema. A
-`[site]` table in the manifest would need manifest format 3 and would mix page text with resolution.
-Without the file, the page uses `summary` from the manifest.
-
-```toml
-format = 1
-tagline = "One line about the pack."
-description = """Longer text.
-
-An empty line starts a new paragraph."""
-
-[[links]]
-label = "Download"
-url = "https://example.com"
-
-[[configs]]
-name = "Rules"
-description = "What this file changes."
-tags = ["Server"]
-file = "config/rules.toml"
-```
-
-   Lengths and checks are those of `packsite`. `file` is a path in the game folder and must exist in
-   `files/`. `listed` is dropped: a pack that should not be on the site is simply not named.
+D4. **No file for page text.** The page says only what `packdex.toml`, the lock and the platforms say. The
+manifest's `summary` is the tagline. `packsite`'s `site.json`, with its longer description, links, config
+highlights and `listed`, is not ported. A pack that should not be on the site is simply not named.
 
 D5. **One output folder holds one site.** Each build replaces what an earlier build wrote there,
 including pages of packs that are no longer named. It only touches pages with
@@ -72,7 +51,7 @@ The lock answers most of what `packsite` has to look up, so every entry has a na
 
 | On the page | From |
 |---|---|
-| Name, version, Minecraft, loader | `packdex.toml` |
+| Name, version, summary, Minecraft, loader | `packdex.toml` |
 | Project name, version, type | Lock; the current Modrinth title wins if there is one |
 | Side | `Entry.EffectiveSide` |
 | "Optional" mark (new) | `optional` in the manifest |
@@ -103,7 +82,7 @@ results have no categories, since Modrinth mixes the loaders into them.
 
 | Package | Content | From |
 |---|---|---|
-| `internal/site` | `site.toml`, page model, needs, themes, matching, rendering, writing. Embeds templates, CSS, script and font. No network | `site*.py`, `templates/` |
+| `internal/site` | Page model, needs, themes, matching, rendering, writing. Embeds templates, CSS, script and font. No network | `site*.py`, `templates/` |
 | `internal/app/site.go` | `Deps.Site`: opens packs, checks locks, fetches metadata, calls `site` | `cli.py`, `site_meta.py` |
 | `internal/cli/site.go` | Flags, text and JSON output | `cli.py` |
 
@@ -122,33 +101,32 @@ Each step ends with `make check` and can be merged alone.
 | # | Step | Size | Done when |
 |---|---|---|---|
 | 1 | Metadata fields on `platform.Project` and `catalog.Info` | S | Recorded answers give icon and categories |
-| 2 | `site.toml`: parser, schema, example, SPEC section | S | Go validator and schema agree on valid and invalid files |
-| 3 | Page model: projects, needs, themes, config files | M | Tests ported from `test_site.py` pass |
-| 4 | Page of one pack: templates, script, writer, `packdex site`, docs, skill | L | See the check below |
-| 5 | Front page and comparison of several packs | M | Tests ported from `test_site_match.py` pass; two versions of one pack show only real differences |
-| 6 | Guide "Publishing a page", with an example workflow for GitHub Pages | S | Example works in a test repository |
+| 2 | Page model: projects, needs, themes, config files | M | Tests ported from `test_site.py` pass |
+| 3 | Page of one pack: templates, script, writer, `packdex site`, docs, skill | L | See the check below |
+| 4 | Front page and comparison of several packs | M | Tests ported from `test_site_match.py` pass; two versions of one pack show only real differences |
+| 5 | Guide "Publishing a page", with an example workflow for GitHub Pages | S | Example works in a test repository |
 
-**Check for step 4.** Build one NeoForge `.mrpack` with `packsite`, and import it and build it with
+**Check for step 3.** Build one NeoForge `.mrpack` with `packsite`, and import it and build it with
 packdex. Projects, sides, themes, stops and config files must be equal, apart from what section 2
 explains: more mods with needs, and names for all entries. Then try search, filters, tabs, both views,
 compact rows and both themes in a browser, on wide and phone widths and without JavaScript.
 
 Notes:
 
-- **Step 4:** tests also cover a name with `</script>`, an `index.html` that is not ours, a linked
+- **Step 3:** tests also cover a name with `</script>`, an `index.html` that is not ours, a linked
   `dist`, a second build with identical bytes, and a pack folder that is unchanged apart from `dist/`.
   A release needs the font's licence: `cabin-OFL.txt` is written beside each page.
-- **Step 5:** a slug comes from the pack's name, as for exports. If two packs have the same one, the
+- **Step 4:** a slug comes from the pack's name, as for exports. If two packs have the same one, the
   first named keeps it and the next gets its version behind it; if that is taken too, it is an error.
   Every packdex entry has a name, so `packsite`'s handling of unnamed files across packs is dropped.
 
 Command output: `data` has `output` and `pages`, each with `name`, `path` and the number of projects.
-No new exit code. SPEC gets a section for pages and a row for `site.toml`; also update `README.md`,
+No new exit code. SPEC gets a section for pages; also update `README.md`,
 `docs/` (`commands/site.md`, sidebar), `AGENTS.md` and `scripts/skill.sh`.
 
 ## 6. Risks
 
-- **Two copies of the design.** `packsite` and packdex will drift apart. Decide after step 5 whether
+- **Two copies of the design.** `packsite` and packdex will drift apart. Decide after step 4 whether
   `packsite` stays for Fabric packs or stops.
 - **`packsite` is private and packdex is public.** The port publishes its code and design. Do not
   take over its pack records, word lists or names of private packs, also not in tests.
@@ -158,4 +136,4 @@ No new exit code. SPEC gets a section for pages and a row for `site.toml`; also 
 
 ## 7. Open
 
-- Is a GitHub link right for every `github` entry? The repository could be private. Decide before step 4.
+- Is a GitHub link right for every `github` entry? The repository could be private. Decide before step 3.
