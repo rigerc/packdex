@@ -54,10 +54,12 @@ func TestImportPackwizWithoutKey(t *testing.T) {
 	f := newFixtures(t)
 	f.modrinth.add(t, "LIBLIBLI", "VERSLIBL", "lib", "lib.jar", model.TypeMod, model.SideBoth)
 	f.modrinth.add(t, "JEIJEIJE", "VERSJEIJ", "jei", "jei.jar", model.TypeMod, model.SideBoth)
+	f.modrinth.releases[0].Minecraft = []string{"1.21", "1.21.1"}
+	f.modrinth.releases[1].Minecraft = []string{"1.20.6", "1.21"}
 	f.modrinth.releases[1].Dependencies = append(f.modrinth.releases[1].Dependencies, dependencyOn("LIBLIBLI"))
 
 	sha1 := func(name string) string { return hashesOf(t, content(name)).SHA1 }
-	im := imported(t, packwizPack(t, "[options]\nacceptable-game-versions = [\"1.21\"]\n", map[string]string{
+	im := imported(t, packwizPack(t, "[options]\nacceptable-game-versions = [\"1.20.6\", \"24w01a\", \"1.21\", \"1.21.1\"]\n", map[string]string{
 		// CurseForge may name the file differently, and packwiz may write the hash in capitals.
 		"mods/jei.pw.toml":  curseMeta("jei-cf.jar", "sha1", strings.ToUpper(sha1("jei.jar")), 50, "side = \"client\""),
 		"mods/lib.pw.toml":  curseMeta("lib.jar", "sha512", hashesOf(t, content("lib.jar")).SHA512, 51, "pin = true"),
@@ -69,10 +71,13 @@ func TestImportPackwizWithoutKey(t *testing.T) {
 	}
 	m, l := im.Manifest, im.Lock
 
+	if m.Format != 2 || !slices.Equal(m.AcceptMinecraft, []string{"1.21", "1.20.6"}) {
+		t.Errorf("format %d accepts %v", m.Format, m.AcceptMinecraft)
+	}
 	e := l.Entries["jei"]
 	cf := e.Files[model.CurseForge]
 	if e.Source != model.Modrinth || e.Pairing != model.PairSHA1 || e.File().FileID != "VERSJEIJ" || e.File().Filename != "jei-cf.jar" ||
-		cf.ProjectID != "50" || cf.FileID != "500" || cf.Filename != "jei-cf.jar" || cf.Size != e.File().Size || cf.Hashes.SHA1 != sha1("jei.jar") {
+		e.Minecraft != "1.21" || l.Entries["lib"].Minecraft != "" || cf.ProjectID != "50" || cf.FileID != "500" || cf.Filename != "jei-cf.jar" || cf.Size != e.File().Size || cf.Hashes.SHA1 != sha1("jei.jar") {
 		t.Errorf("jei %+v", e)
 	}
 	if !slices.Equal(e.Dependencies, []string{"lib"}) || m.Mods["jei"].Side != model.SideClient || m.Mods["jei"].Pin != "" {
@@ -96,7 +101,7 @@ func TestImportPackwizWithoutKey(t *testing.T) {
 	for _, w := range im.Warnings {
 		said = append(said, string(w.Code)+" "+w.Message)
 	}
-	for _, want := range []string{"key_missing", "old, only", "accepted files for Minecraft 1.21;", "descriptions"} {
+	for _, want := range []string{"key_missing", "old, only", `not releases, which were dropped: "24w01a"`, "descriptions"} {
 		if !strings.Contains(strings.Join(said, "\n"), want) {
 			t.Errorf("no warning with %q in %v", want, said)
 		}

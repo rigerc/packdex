@@ -57,6 +57,9 @@ func listText(res app.ListResult) func(io.Writer) error {
 			if e.Optional {
 				notes = append(notes, "optional")
 			}
+			if e.Minecraft != "" {
+				notes = append(notes, "for Minecraft "+e.Minecraft)
+			}
 			if !e.Locked {
 				notes = append(notes, "not locked")
 			}

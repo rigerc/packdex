@@ -23,6 +23,7 @@ type rawManifest struct {
 	Authors   []string `toml:"authors"`
 	License   string   `toml:"license"`
 	Minecraft string   `toml:"minecraft"`
+	Accept    []string `toml:"accept_minecraft"`
 	Loader    struct {
 		Name    string `toml:"name"`
 		Version string `toml:"version"`
@@ -89,9 +90,9 @@ func Parse(data []byte) (*Manifest, error) {
 	if err := toml.Unmarshal(data, &head); err != nil {
 		return nil, decodeError(err)
 	}
-	if n, ok := head.Format.(int64); ok && n > Format {
+	if n, ok := head.Format.(int64); ok && n > FormatAccept {
 		return nil, &model.Error{
-			Code: model.CodeFormatTooNew, Message: fmt.Sprintf("%s has format %d; this packdex reads format %d", Filename, n, Format),
+			Code: model.CodeFormatTooNew, Message: fmt.Sprintf("%s has format %d; this packdex reads format %d", Filename, n, FormatAccept),
 			Hint: "Upgrade packdex", Entries: nil, Err: nil,
 		}
 	}
@@ -131,8 +132,9 @@ func Parse(data []byte) (*Manifest, error) {
 }
 
 func (c checker) manifest(raw rawManifest) (*Manifest, error) {
-	if n, ok := raw.Format.(int64); !ok || n != Format {
-		return nil, c.fail([]string{"format"}, "must be 1")
+	format, ok := raw.Format.(int64)
+	if !ok || format != Format && format != FormatAccept {
+		return nil, c.fail([]string{"format"}, "must be 1 or 2")
 	}
 	for _, f := range []struct {
 		name, value string
@@ -157,6 +159,9 @@ func (c checker) manifest(raw rawManifest) (*Manifest, error) {
 	if err := loader.CheckLine(raw.Loader.Name, raw.Minecraft, raw.Loader.Version); err != nil {
 		return nil, c.fail([]string{"loader", "version"}, err.Error())
 	}
+	if err := c.accept(format, raw); err != nil {
+		return nil, err
+	}
 	targets, err := c.platforms(raw.Targets, "targets")
 	if err != nil {
 		return nil, err
@@ -166,8 +171,8 @@ func (c checker) manifest(raw rawManifest) (*Manifest, error) {
 		return nil, err
 	}
 	m := &Manifest{
-		Format: Format, Name: raw.Name, Version: raw.Version, Summary: raw.Summary,
-		Authors: raw.Authors, License: raw.License, Minecraft: raw.Minecraft,
+		Format: int(format), Name: raw.Name, Version: raw.Version, Summary: raw.Summary,
+		Authors: raw.Authors, License: raw.License, Minecraft: raw.Minecraft, AcceptMinecraft: raw.Accept,
 		Loader:  model.Loader{Name: raw.Loader.Name, Version: raw.Loader.Version},
 		Targets: targets, Prefer: prefer, Mods: nil, ResourcePacks: nil, Shaders: nil,
 	}
@@ -197,6 +202,30 @@ func (c checker) manifest(raw rawManifest) (*Manifest, error) {
 		}
 	}
 	return m, nil
+}
+
+// accept checks accept_minecraft.
+func (c checker) accept(format int64, raw rawManifest) error {
+	path := []string{"accept_minecraft"}
+	switch {
+	case !c.has(path...):
+		return nil
+	case format < FormatAccept:
+		return c.fail(path, "needs format = 2")
+	case len(raw.Accept) == 0:
+		return c.fail(path, "must name at least one version")
+	}
+	for i, v := range raw.Accept {
+		switch {
+		case !model.IsMinecraftVersion(v):
+			return c.fail(path, fmt.Sprintf("%q is not a release version such as 1.21", v))
+		case v == raw.Minecraft:
+			return c.fail(path, v+" is the pack's own version")
+		case slices.Contains(raw.Accept[:i], v):
+			return c.fail(path, v+" is listed twice")
+		}
+	}
+	return nil
 }
 
 // Equal reports whether two requests resolve the same way.

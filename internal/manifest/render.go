@@ -22,6 +22,9 @@ func Render(m *Manifest) ([]byte, error) {
 	format := m.Format
 	if format == 0 {
 		format = Format
+		if len(m.AcceptMinecraft) > 0 {
+			format = FormatAccept
+		}
 	}
 	line("format", strconv.Itoa(format))
 	line("name", quote(m.Name))
@@ -32,6 +35,9 @@ func Render(m *Manifest) ([]byte, error) {
 	}
 	optional("license", m.License)
 	line("minecraft", quote(m.Minecraft))
+	if len(m.AcceptMinecraft) > 0 {
+		line("accept_minecraft", quoteList(m.AcceptMinecraft))
+	}
 	both := []model.Source{model.Modrinth, model.CurseForge}
 	if len(m.Targets) > 0 && !slices.Equal(m.Targets, both) {
 		line("targets", quoteList(m.Targets))

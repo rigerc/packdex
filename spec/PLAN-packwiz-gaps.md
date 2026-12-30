@@ -1,6 +1,6 @@
 # Closing the gaps with packwiz: plan
 
-Exact formats: [SPEC.md](SPEC.md). Status: fix 1 is built; the rest is proposed. Based on running both tools on
+Exact formats: [SPEC.md](SPEC.md). Status: fixes 1 and 2 are built; the rest is proposed. Based on running both tools on
 one NeoForge 1.21.1 pack on 2026-12-30 (packwiz fork `ccaa6e0`) and reading both codebases.
 
 **Base: PR #25** (`feat/check-mod-dependencies`, `e5cb6f4`), the last of the stack #22, #23, #25. Code and
@@ -17,7 +17,7 @@ What the stack already gives this plan:
 | # | Fix | Size | Needs |
 |---|---|---|---|
 | 1 | Import packwiz packs without a CurseForge key (done) | M | |
-| 2 | Accept files for other Minecraft versions | M | #25, decision A |
+| 2 | Accept files for other Minecraft versions (done) | M | #25, decision A |
 | 3 | Change the Minecraft version with a command | M | #25; better after 2 |
 | 4 | Recognise jars given to `add` | S | |
 | 5 | Prove pairing and exports in practice | S | CurseForge key, launchers |
@@ -42,41 +42,20 @@ What differs from the first draft of this plan:
 
 ## 2. Accept files for other Minecraft versions
 
-**Now.** A file must be tagged with the pack's exact version (SPEC 5.1). Many mods run on 1.21.1
-but are tagged only 1.21.
-
-**Change.** A list for the whole pack, most preferred first:
-
-```toml
-minecraft = "1.21.1"
-accept_minecraft = ["1.21"]
-```
+**Done**, as `accept_minecraft` in the manifest. The rules are in SPEC 2.1 and 5.1. Before, a file had to be tagged
+with the pack's exact version, while many mods that run on 1.21.1 are tagged only 1.21.
 
 - It is per pack, not per entry, since dependencies have no entry of their own to set it on.
-- An exact match on any allowed source always wins. Only then is each listed version tried, in order.
-  `fromPlatforms` (`internal/resolve/source.go`) loops over versions around its loop over sources, so
-  `platform.Filter` and the clients keep taking one version.
-- The jar's own `minecraft` range is still checked against the pack's real version. A jar that
-  excludes it still fails with `loader_unsatisfied`. packwiz has no such check.
-- `CheckMods` needs no change, and covers the main risk here: a nearby file that wants another version of a
-  mod in the pack gives `mod_version`.
-- The lock entry gets `minecraft` (new, so `lock_version` 3) when the file was not an exact match.
-  Pairing uses that version, and `ls` and `audit` show it.
-- Removing a version from the list makes the entries that used it stale. Adding one changes nothing
-  that is already locked. `update` returns to an exact file when one appears.
-- Each version passes `CheckMinecraft`; the pack's own version and duplicates are errors.
-- Importing packwiz maps `acceptable-game-versions` to it, dropping versions before 1.20.1 with a warning.
-- `accept_minecraft` needs manifest `format = 2`. Format 1 stays valid and is not rewritten. In a format 1
-  file the field is an error that says to set `format = 2`. The importer writes 2 only when it uses the field.
-- `upgrade` in `internal/lock/migrate.go` becomes a chain, 1 to 2 to 3. The step to 3 changes only the number,
-  since an absent `minecraft` means an exact match.
+- The jar's own `minecraft` range is still checked against the pack's version, which packwiz does not do. A nearby
+  file that wants another version of a mod in the pack gives `mod_version`.
+- It adds no requests for entries that have an exact file.
 
-**Touches** `internal/manifest`, `internal/lock`, `internal/resolve`, `internal/app/pair.go`, SPEC 2.1,
-3.2, 3.5, 5.1 and 9, both schemas, and the manifest reference page.
+What differs from the first draft of this plan:
 
-**Done when** tests cover: exact beats newer nearby, exact on the second source beats nearby on the
-first, dependencies, a jar that refuses, staleness both ways, locks of version 1 and 2, both
-manifest formats, and no extra requests for exact matches.
+- **Versions before 1.20.1 may be listed**, since 1.20 is what a 1.20.1 pack needs most.
+- **The loader tags follow the pack's version.** Otherwise listing 1.20.1 would let Forge mods into a 1.21.1 pack.
+- **`audit` does not list these files.** The user asked for them, and `audit --strict` would fail forever. `ls` shows
+  them, and choosing one gives the warning `other_minecraft`.
 
 ## 3. Change the Minecraft version with a command
 

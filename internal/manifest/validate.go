@@ -13,8 +13,12 @@ import (
 	"github.com/rigerc/packdex/internal/model"
 )
 
-// Format is the manifest format this version reads and writes.
-const Format = 1
+// The manifest formats. Format 2 adds accept_minecraft and is only needed for
+// it, so new packs start with format 1.
+const (
+	Format       = 1
+	FormatAccept = 2
+)
 
 // CheckField validates one string-valued resolution field, by its TOML name.
 // The lock uses it for the copy it stores. Errors never quote URLs.
@@ -85,7 +89,7 @@ var (
 		"pin", "channel", "ignore_dependencies", "side", "optional", "default", "redistribute",
 	}
 	topFields = []string{
-		"format", "name", "version", "summary", "authors", "license", "minecraft",
+		"format", "name", "version", "summary", "authors", "license", "minecraft", "accept_minecraft",
 		"targets", "loader", "sources", "mods", "resourcepacks", "shaders",
 	}
 )

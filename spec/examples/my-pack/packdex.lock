@@ -176,6 +176,6 @@
     "name": "neoforge",
     "version": "21.1.269"
   },
-  "lock_version": 2,
+  "lock_version": 3,
   "minecraft": "1.21.1"
 }

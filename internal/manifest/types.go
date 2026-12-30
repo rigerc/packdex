@@ -9,19 +9,22 @@ const Filename = "packdex.toml"
 // Manifest is a validated packdex.toml with defaults applied to Targets and
 // Prefer. Entry defaults are left to the accessor methods.
 type Manifest struct {
-	Format        int
-	Name          string
-	Version       string
-	Summary       string
-	Authors       []string
-	License       string
-	Minecraft     string
-	Loader        model.Loader
-	Targets       []model.Source
-	Prefer        []model.Source
-	Mods          map[string]Entry
-	ResourcePacks map[string]Entry
-	Shaders       map[string]Entry
+	Format    int
+	Name      string
+	Version   string
+	Summary   string
+	Authors   []string
+	License   string
+	Minecraft string
+	// AcceptMinecraft lists other Minecraft versions whose files will do when
+	// there is none for Minecraft, most preferred first.
+	AcceptMinecraft []string
+	Loader          model.Loader
+	Targets         []model.Source
+	Prefer          []model.Source
+	Mods            map[string]Entry
+	ResourcePacks   map[string]Entry
+	Shaders         map[string]Entry
 }
 
 // Request holds the resolution fields of an entry. Changing one makes the lock

@@ -79,7 +79,7 @@ func Parse(data []byte) (*Lock, error) {
 func decodeEntry(key string, raw entryJSON) (Entry, error) {
 	e := Entry{
 		Type: model.Type(raw.Type), Name: raw.Name, Version: raw.Version,
-		Side: model.Side(raw.Side), Source: model.Source(raw.Source), Request: nil,
+		Minecraft: "", Side: model.Side(raw.Side), Source: model.Source(raw.Source), Request: nil,
 		Dependencies: raw.Dependencies, ModDexID: 0, Mods: raw.Mods, NestedMods: raw.NestedMods, License: "",
 		Pairing: model.Pairing(raw.Pairing), Requirements: nil, Files: map[model.Source]model.FileRef{},
 	}
@@ -103,6 +103,11 @@ func decodeEntry(key string, raw entryJSON) (Entry, error) {
 				need.Side = model.Side(*r.Side)
 			}
 			e.Requirements[id][i] = need
+		}
+	}
+	if raw.Minecraft != nil {
+		if e.Minecraft = *raw.Minecraft; e.Minecraft == "" {
+			return e, invalid(key+": minecraft cannot be empty", key)
 		}
 	}
 	if raw.License != nil {
@@ -246,7 +251,7 @@ func optional[T ~string](v T) *string {
 func encodeEntry(key string, e Entry) (entryJSON, error) {
 	out := entryJSON{
 		Dependencies: sortedSet(e.Dependencies), Files: filesJSON{CurseForge: nil, GitHub: nil, Local: nil, Modrinth: nil, URL: nil},
-		License: optional(e.License), Mods: e.Mods, NestedMods: e.NestedMods, ModDexID: nil,
+		License: optional(e.License), Minecraft: optional(e.Minecraft), Mods: e.Mods, NestedMods: e.NestedMods, ModDexID: nil,
 		Name: e.Name, Pairing: string(e.Pairing), Request: nil,
 		Requirements: nil,
 		Side:         string(e.Side), Source: string(e.Source), Type: string(e.Type), Version: e.Version,

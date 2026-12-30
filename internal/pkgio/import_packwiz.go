@@ -11,6 +11,7 @@ import (
 
 	"github.com/pelletier/go-toml/v2"
 	"github.com/rigerc/packdex/internal/loader"
+	"github.com/rigerc/packdex/internal/manifest"
 	"github.com/rigerc/packdex/internal/model"
 	"github.com/rigerc/packdex/internal/platform"
 )
@@ -127,15 +128,47 @@ func (b *builder) packwiz(ctx context.Context) error {
 	if pack.Author != "" {
 		b.out.Manifest.Authors = []string{pack.Author}
 	}
-	if len(pack.Options.AcceptableVersions) > 0 {
-		b.warn("packwiz also accepted files for Minecraft " + strings.Join(pack.Options.AcceptableVersions, ", ") +
-			"; packdex only looks for " + pack.Versions["minecraft"] + ", so such mods stay as they are but may not update")
-	}
+	b.packwizVersions(pack.Options.AcceptableVersions)
 	metafiles, err := b.packwizIndex(pack)
 	if err != nil {
 		return err
 	}
 	return b.packwizMods(ctx, metafiles)
+}
+
+// packwizVersions takes over the other Minecraft versions that packwiz accepts
+// files for. packwiz puts the most preferred one last.
+func (b *builder) packwizVersions(versions []string) {
+	m := b.out.Manifest
+	var dropped []string
+	for _, v := range slices.Backward(versions) {
+		switch {
+		case v == m.Minecraft || slices.Contains(m.AcceptMinecraft, v):
+		case model.IsMinecraftVersion(v):
+			m.AcceptMinecraft = append(m.AcceptMinecraft, v)
+			m.Format = manifest.FormatAccept
+		default:
+			dropped = append(dropped, strconv.Quote(v))
+		}
+	}
+	if len(dropped) > 0 {
+		b.warn("acceptable-game-versions has values that are not releases, which were dropped: " + strings.Join(dropped, ", "))
+	}
+}
+
+// acceptedVersion is the version of accept_minecraft that a release is for, or
+// "" when it is for the pack's own or for none.
+func (b *builder) acceptedVersion(r platform.Release) string {
+	m := b.out.Manifest
+	if slices.Contains(r.Minecraft, m.Minecraft) {
+		return ""
+	}
+	for _, v := range m.AcceptMinecraft {
+		if slices.Contains(r.Minecraft, v) {
+			return v
+		}
+	}
+	return ""
 }
 
 // packwizIndex verifies the indexed files, keeps the ordinary ones and returns
@@ -531,7 +564,7 @@ func (b *builder) addMeta(e *pwEntry, project platform.Project) (string, error) 
 		}
 		in = newIncoming(e.typ, slug, name, e.release.Version, ref, project.Side, side)
 		in.entry.License, in.deps = project.License, e.release.Dependencies
-		in.unlocked = e.unlocked
+		in.unlocked, in.entry.Minecraft = e.unlocked, b.acceptedVersion(e.release)
 		if e.twin != nil {
 			in.entry.Files[model.CurseForge] = e.curseForgeRecord()
 			in.entry.Pairing = model.PairSHA1

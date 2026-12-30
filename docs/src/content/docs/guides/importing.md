@@ -24,7 +24,7 @@ exist yet. A failed import leaves it as it was.
 |---|---|
 | `.mrpack` | Files are looked up on Modrinth by hash. Unknown GitHub links become `github` entries, other links `url` entries. Overrides go to `files/`; unknown jars there become `local` entries |
 | CurseForge zip | `curseforge` entries with the exact files; overrides as above |
-| packwiz | `side`, `pin` and `option` carry over; other indexed files go to `files/common/` |
+| packwiz | `side`, `pin`, `option` and `acceptable-game-versions` carry over; other indexed files go to `files/common/` |
 
 Exact versions are kept in `packdex.lock` without writing `pin`, except for
 packwiz `pin = true`. These formats do not say which mods you chose yourself and
@@ -46,8 +46,8 @@ Either:
 - set a [key](/packdex/configuration/) and run `packdex install`, or
 - remove them with `packdex rm`.
 
-packdex has no counterpart for packwiz's `acceptable-game-versions` and
-descriptions of optional mods. It says so when a pack has them.
+packdex has no counterpart for packwiz's descriptions of optional mods. It says
+so when a pack has them.
 
 ## Limits
 

@@ -85,9 +85,10 @@ jei = { pin = "19.76.1.484" }
 
 | Field | Type | Required | Default | Notes |
 |---|---|---|---|---|
-| `format` | integer | yes | | `1` |
+| `format` | integer | yes | | `1`, or `2` for `accept_minecraft` |
 | `name`, `version` | string | yes | | Version is free text; used in export names |
 | `minecraft` | string | yes | | Exact release, 1.20.1 or later **[code]** |
+| `accept_minecraft` | list | no | empty | Other Minecraft versions whose files will do (5.1), most preferred first. Needs `format = 2`. Any release number, but not `minecraft` or one twice **[code]** |
 | `loader.name`, `loader.version` | string | yes | | Name is `neoforge` in format 1 **[code]** |
 | `summary`, `authors`, `license` | | no | | Pack metadata |
 | `targets` | list | no | both platforms | What `export` and warnings consider |
@@ -156,6 +157,7 @@ and two branches adding different mods usually merge cleanly.
 | `pairing` | yes | How the two platform files were matched (3.4) |
 | `dependencies` | yes | Sorted keys of required dependencies |
 | `request` | no | Resolution fields copied from the manifest. **Absent = only a dependency** |
+| `minecraft` | no | The version of `accept_minecraft` that the file was taken for. Absent = the pack's version |
 | `moddex_id`, `license` | no | Absent = unknown |
 | `mods` | no | The jar's own mod IDs with their versions, from its loader metadata. `""` is an unknown version |
 | `nested_mods` | no | The same for the jars inside it, the newest copy of each, and for the mod of a Fabric-only jar. **Absent = the jar was not read in full**; `{}` = nothing nested |
@@ -202,6 +204,7 @@ The lock is **stale** if any of these differ from the manifest: **[code]**
 - `minecraft` or `loader`
 - the set of manifest keys versus entries with a `request`
 - any entry's type or resolution fields versus its `request`
+- any entry's `minecraft` versus the pack's version and `accept_minecraft`. Adding a version to that list makes nothing stale
 
 `--frozen` fails on a stale lock. Other commands re-resolve only the entries that differ.
 
@@ -326,8 +329,13 @@ cannot set it.
 4. Take the newest by publish date; break ties by higher file ID.
 
 If nothing is left, try the next source in `sources.prefer`, unless `source` is set. An
-update stays on the entry's current source. If all fail,
-list what exists for nearby versions.
+update stays on the entry's current source. If all fail, start again with each version of `accept_minecraft` in
+step 1, in order. If that fails too, list what exists for nearby versions.
+
+So a file for the pack's own version always goes before one for another version, even an older file or one from a less
+preferred source, and `update` returns to it when it appears. The loader tags that fit are those for the pack's
+version. The entry stores the other version, pairing uses it, and a new such file gives the warning
+`other_minecraft`. The jar still has the last word: its own `minecraft` range is checked against the pack's version.
 
 The loader metadata of every downloaded mod jar names the versions its required dependencies
 accept. The `minecraft` ranges are checked against the pack's Minecraft version and the
@@ -462,7 +470,7 @@ contain NeoForge. Every jar in it is redistributed, so 6.3 applies to all of the
 |---|---|
 | `.mrpack` | Look up files by `sha1` on Modrinth. Unknown GitHub URLs become `github`, others `url`. Overrides map to `files/`; jars in overrides are looked up by hash, else become `local` |
 | CurseForge zip | `files[]` become `curseforge` entries pinned in the lock; overrides as above |
-| packwiz | `pack.toml` versions; each `.pw.toml` by its `[update]` table; `side`, `pin` and `option` map directly; other indexed files go to `files/common/`. Without a CurseForge key, see below |
+| packwiz | `pack.toml` versions; each `.pw.toml` by its `[update]` table; `side`, `pin` and `option` map directly; `acceptable-game-versions` becomes `accept_minecraft`, in reverse, since packwiz puts the preferred one last; other indexed files go to `files/common/`. Without a CurseForge key, see below |
 
 Import keeps exact versions in the lock without writing `pin`, except for packwiz `pin = true`.
 Entries needed only by others still get a `request`, since imported packs do not say which mods were
@@ -618,4 +626,6 @@ Manifest `format`, `lock_version` and `state_version` change separately.
 - An older lock or state: migrate in memory, write on the next change.
 - `lock_version` 2 replaced `mod_ids` with `mods`, added `nested_mods`, and gave `requirements` sides and other
   mods. Entries of a version 1 lock count as not read in full.
-- An older manifest: read it; `packdex migrate` rewrites it (**planned**, needed once there is a format 2).
+- `lock_version` 3 added `minecraft` to entries. A version 2 lock needs no other change.
+- Manifest `format` 2 added `accept_minecraft`. Format 1 stays valid and is not rewritten.
+- An older manifest: read it; `packdex migrate` rewrites it (**planned**, needed once there is a format that cannot be used as it is).

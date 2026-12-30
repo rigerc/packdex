@@ -50,7 +50,7 @@ var (
 )
 
 const (
-	head = `{"lock_version":2,"minecraft":"1.21.1","loader":{"name":"neoforge","version":"21.1.1"},"entries":{`
+	head = `{"lock_version":3,"minecraft":"1.21.1","loader":{"name":"neoforge","version":"21.1.1"},"entries":{`
 	base = `"type":"mod","name":"A","version":"1","side":"both","dependencies":[]`
 )
 
@@ -79,6 +79,7 @@ func TestSchemaAgreement(t *testing.T) {
 		with(`"request":{}`),
 		with(`"request":{"source":"modrinth","modrinth":"abc","curseforge":5,"pin":"1","channel":"alpha","ignore_dependencies":["b"]}`),
 		with(`"request":{"curseforge":"slug","repo":"a/b","asset":"*","url":"https://e.com/x","sha512":"` + hash512 + `","path":"jars/x.jar","tag":"v"}`),
+		with(`"minecraft":"1.21"`),
 		with(`"moddex_id":1,"license":"MIT","mods":{"a":"1","B.c":""},"nested_mods":{}`),
 		with(`"requirements":{"neoforge":[{"range":"[21.1.65,)"}]}`),
 		with(`"requirements":{"Create":[{"range":"[6,)","side":"client"},{}],"forge":[{"side":"server"}]}`),
@@ -89,12 +90,12 @@ func TestSchemaAgreement(t *testing.T) {
 		record("local", local),
 	}
 	invalid := []string{
-		swap(`"lock_version":2,`, ``),
+		swap(`"lock_version":3,`, ``),
 		swap(`"minecraft":"1.21.1",`, ``),
 		swap(`"minecraft":"1.21.1"`, `"minecraft":"latest"`),
 		swap(`"name":"neoforge"`, `"name":"forge"`),
 		swap(`"version":"21.1.1"`, `"version":""`),
-		`{"lock_version":2,"minecraft":"1.21.1","loader":{"name":"neoforge","version":"1"}}`,
+		`{"lock_version":3,"minecraft":"1.21.1","loader":{"name":"neoforge","version":"1"}}`,
 		swap(`"a":{`, `"A":{`),
 		swap(`"type":"mod",`, ``),
 		swap(`"type":"mod"`, `"Type":"mod"`),
@@ -120,6 +121,8 @@ func TestSchemaAgreement(t *testing.T) {
 		swap(`"filename":"a.jar"`, `"filename":"../a.jar"`),
 		swap(`"filename":"a.jar",`, ``),
 		with(`"extra":1`),
+		with(`"minecraft":""`),
+		with(`"minecraft":"latest"`),
 		with(`"moddex_id":0`),
 		with(`"license":""`),
 		with(`"mod_ids":["a"]`),

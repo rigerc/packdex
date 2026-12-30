@@ -6,6 +6,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"syscall"
@@ -261,6 +262,15 @@ func CheckMinecraft(version string) error {
 		return nil
 	}
 	return bad
+}
+
+// IsMinecraftVersion reports whether version has the form of a release, however
+// old: two or three numbers.
+func IsMinecraftVersion(version string) bool {
+	parts := strings.Split(version, ".")
+	return (len(parts) == 2 || len(parts) == 3) && !slices.ContainsFunc(parts, func(part string) bool {
+		return part == "" || strings.Trim(part, "0123456789") != ""
+	})
 }
 
 // LoaderLine returns the leading components that a NeoForge version for the

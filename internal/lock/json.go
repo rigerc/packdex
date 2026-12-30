@@ -12,7 +12,7 @@ import (
 )
 
 // Version is the lock_version this package writes.
-const Version = 2
+const Version = 3
 
 // The structs below declare fields in byte order of their JSON names, which is
 // the order the canonical form requires.
@@ -33,6 +33,7 @@ type entryJSON struct {
 	Dependencies []string                     `json:"dependencies"`
 	Files        filesJSON                    `json:"files"`
 	License      *string                      `json:"license,omitempty"`
+	Minecraft    *string                      `json:"minecraft,omitempty"`
 	ModDexID     *int64                       `json:"moddex_id,omitempty"`
 	Mods         map[string]string            `json:"mods,omitempty"`
 	Name         string                       `json:"name"`
