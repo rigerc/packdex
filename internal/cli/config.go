@@ -32,15 +32,19 @@ func (r *runner) configCommand() *cobra.Command {
 
 func (r *runner) configSet() *cobra.Command {
 	return &cobra.Command{
-		Use:   "set <key> [value...]",
+		Use:   "set [key] [value...]",
 		Short: `Change a setting; "" removes it`,
 		Long: "Change a setting. Credentials are saved in the system keyring, never in a file.\n" +
 			"Leave out the value of a credential to type it at a hidden prompt or pipe it\n" +
-			"in, which keeps it out of the shell history.\n" +
+			"in, which keeps it out of the shell history. With prompts allowed, packdex asks\n" +
+			"for any other key or value that is left out.\n" +
 			"For java_paths and launchers.<name>.command, give one item per argument.",
 		// Not cobra.RangeArgs: its message would be fine, but an unquoted secret
 		// with spaces must not be echoed either.
 		Args: func(_ *cobra.Command, args []string) error {
+			if len(args) == 0 && r.mayAsk() {
+				return nil // the picker asks for the setting
+			}
 			// List settings take one item per argument.
 			if len(args) < 1 || len(args) > 2 && !isListItem(args[0]) {
 				return errors.New("config set takes a key and at most one value")
@@ -50,7 +54,14 @@ func (r *runner) configSet() *cobra.Command {
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return r.doLocal(cmd, func(ctx context.Context, d *app.Deps) (Output, error) {
 				none := Output{Data: nil, Text: nil, Warnings: nil}
-				value, err := r.configValue(ctx, args)
+				if len(args) == 0 {
+					key, err := r.pickSetting(ctx)
+					if err != nil {
+						return none, err
+					}
+					args = []string{key}
+				}
+				value, err := r.configValue(ctx, d, args)
 				if err != nil {
 					return none, err
 				}
@@ -115,8 +126,8 @@ func (r *runner) stdinTerminalFile() bool {
 	return ok && term.IsTerminal(int(f.Fd())) // #nosec G115 -- file descriptors are small
 }
 
-// configValue returns the value argument, or reads a credential.
-func (r *runner) configValue(ctx context.Context, args []string) (string, error) {
+// configValue returns the value argument, reads a credential, or asks.
+func (r *runner) configValue(ctx context.Context, d *app.Deps, args []string) (string, error) {
 	if len(args) >= 2 {
 		return strings.Join(args[1:], string(os.PathListSeparator)), nil
 	}
@@ -126,7 +137,14 @@ func (r *runner) configValue(ctx context.Context, args []string) (string, error)
 	}
 	missing := &model.Error{Code: model.CodeUsage, Message: key + " needs a value", Hint: "", Entries: nil, Err: nil}
 	if !secret {
-		return "", missing
+		if !r.mayAsk() {
+			return "", missing
+		}
+		value, err := r.askSetting(ctx, d, key)
+		if err == nil && value == "" {
+			err = missing
+		}
+		return value, err
 	}
 	var value string
 	switch credentialHow(r.stdinTerminalFile(), r.mayAsk()) {
@@ -160,6 +178,23 @@ func (r *runner) configValue(ctx context.Context, args []string) (string, error)
 	return value, nil
 }
 
+// askSetting asks for the value of a setting. An empty answer keeps the current
+// one, unless that comes from the environment: it must not end up in the file.
+func (r *runner) askSetting(ctx context.Context, d *app.Deps, key string) (string, error) {
+	entry, err := d.ConfigGet(key)
+	if err != nil {
+		return "", err
+	}
+	if entry.Environment {
+		entry.Value = ""
+	}
+	label := key
+	if isListItem(key) {
+		label += " (separate items with " + string(os.PathListSeparator) + ")"
+	}
+	return r.prompts().Input(ctx, label, entry.Value)
+}
+
 // envName is the variable that also gives a credential.
 func envName(key string) string {
 	return strings.ToUpper(strings.TrimPrefix(key, "credentials."))
@@ -167,16 +202,25 @@ func envName(key string) string {
 
 func (r *runner) configGet() *cobra.Command {
 	return &cobra.Command{
-		Use:   "get <key>",
+		Use:   "get [key]",
 		Short: "Show one setting",
-		Args:  cobra.ExactArgs(1),
+		Args:  r.exactArgsOrAsk(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			// Only a credential needs the keyring.
+			// Only a credential needs the keyring. A pick may be one.
 			run := r.doLocal
-			if _, secret, err := userconfig.Lookup(args[0]); err == nil && secret {
+			if len(args) == 0 {
+				run = r.do
+			} else if _, secret, err := userconfig.Lookup(args[0]); err == nil && secret {
 				run = r.do
 			}
-			return run(cmd, func(_ context.Context, d *app.Deps) (Output, error) {
+			return run(cmd, func(ctx context.Context, d *app.Deps) (Output, error) {
+				if len(args) == 0 {
+					picked, err := r.pickSetting(ctx)
+					if err != nil {
+						return Output{Data: nil, Text: nil, Warnings: nil}, err
+					}
+					args = []string{picked}
+				}
 				entry, err := d.ConfigGet(args[0])
 				if err != nil {
 					return Output{Data: nil, Text: nil, Warnings: nil}, err

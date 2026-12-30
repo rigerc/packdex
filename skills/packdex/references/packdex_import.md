@@ -3,7 +3,7 @@
 Make a pack from an .mrpack, CurseForge zip or packwiz pack
 
 ```
-packdex import <path> [flags]
+packdex import [path] [flags]
 ```
 
 ### Options

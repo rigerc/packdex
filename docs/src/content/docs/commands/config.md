@@ -16,5 +16,6 @@ printed. Leave out the value of a credential to type it at
 a hidden prompt or pipe it in, which keeps it out of the shell history. On a
 terminal the prompt is only shown when prompts are allowed (see
 [commands](/packdex/commands/)); otherwise the command fails and names the
-environment variable and the pipe. `set <key> ""` removes a setting. See
+environment variable and the pipe. With prompts allowed, packdex also asks for a
+key or another value that you leave out; an empty answer keeps the current value. `set <key> ""` removes a setting. See
 [configuration](/packdex/configuration/).

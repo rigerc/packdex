@@ -3,7 +3,7 @@
 Search for projects that fit the pack
 
 ```
-packdex search <query> [flags]
+packdex search [query] [flags]
 ```
 
 ### Options

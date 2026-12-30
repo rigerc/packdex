@@ -3,7 +3,7 @@
 Hold an entry at one version
 
 ```
-packdex pin <key> [version] [flags]
+packdex pin [key] [version] [flags]
 ```
 
 ### Options

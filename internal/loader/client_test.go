@@ -206,3 +206,19 @@ func TestLatestFollowsMinecraftPatch(t *testing.T) {
 		t.Fatalf("Latest(26.1) = %q, %v", got, err)
 	}
 }
+
+// TestNewestWithRelease: a Minecraft version with only betas is passed over.
+func TestNewestWithRelease(t *testing.T) {
+	client := testClient(t, liveJSON("21.4.0-beta", "21.1.2", "21.0.167"), http.StatusOK)
+	got, err := client.NewestWithRelease(context.Background(), []string{"1.21.4", "1.21.1", "1.21"})
+	if err != nil || got != "1.21.1" {
+		t.Errorf("got %q, %v; want 1.21.1", got, err)
+	}
+	if got, err = client.NewestWithRelease(context.Background(), []string{"1.21.4"}); err != nil || got != "" {
+		t.Errorf("only betas: got %q, %v", got, err)
+	}
+	down := testClient(t, "", http.StatusNotFound)
+	if got, err = down.NewestWithRelease(context.Background(), []string{"1.21.1"}); err == nil {
+		t.Errorf("no list: got %q without an error", got)
+	}
+}

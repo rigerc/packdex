@@ -3,6 +3,10 @@ package cli
 import (
 	"context"
 	"fmt"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
 
 	"github.com/spf13/cobra"
 
@@ -10,6 +14,7 @@ import (
 	"github.com/rigerc/packdex/internal/launcher"
 	"github.com/rigerc/packdex/internal/model"
 	"github.com/rigerc/packdex/internal/pkgio"
+	"github.com/rigerc/packdex/internal/userconfig"
 )
 
 // searchPickLimit is how many hits the picker of add shows.
@@ -60,12 +65,8 @@ func (r *runner) pickKeys(ctx context.Context, d *app.Deps) ([]string, error) {
 	if len(res.Entries) == 0 {
 		return nil, &model.Error{Code: model.CodeNotFound, Message: "the pack has no entries", Hint: "", Entries: nil, Err: nil}
 	}
-	choices := make([]string, len(res.Entries))
-	for i, e := range res.Entries {
-		choices[i] = e.Key + " (" + string(e.Type) + ")"
-	}
 	p := r.prompts()
-	picked, err := p.SelectMany(ctx, "Entries to remove:", choices)
+	picked, err := p.SelectMany(ctx, "Entries to remove:", entryChoices(res.Entries))
 	if err != nil {
 		return nil, err
 	}
@@ -131,6 +132,48 @@ func (r *runner) pickLauncher(ctx context.Context) (string, error) {
 	return choices[i], nil
 }
 
+// linkInstance links an instance to a pack that has none, for play: one that the
+// launcher has, or a new one.
+func (r *runner) linkInstance(ctx context.Context, d *app.Deps) error {
+	name, err := r.pickLauncher(ctx)
+	if err != nil {
+		return err
+	}
+	res, err := d.LauncherList(ctx, app.LauncherListRequest{
+		WorkDir: r.env.Dir, Launcher: name, Streams: r.launcherStreams(), Environ: r.env.Environ,
+	})
+	if err != nil {
+		return err
+	}
+	choices := append([]string{"Create a new instance"}, instanceChoices(res.Instances)...)
+	i, err := r.prompts().Select(ctx, "This pack has no linked instance. Instance of "+name+":", choices)
+	if err != nil {
+		return err
+	}
+	if i > 0 {
+		_, err = d.LauncherLink(ctx, app.LauncherLinkRequest{
+			WorkDir: r.env.Dir, Launcher: name, Instance: res.Instances[i-1].Name, Streams: r.launcherStreams(), Environ: r.env.Environ,
+		})
+		return err
+	}
+	instance, err := r.pickNewInstance(ctx)
+	if err != nil {
+		return err
+	}
+	_, err = d.LauncherCreate(ctx, app.LauncherCreateRequest{
+		WorkDir: r.env.Dir, Launcher: name, Instance: instance, Streams: r.launcherStreams(), Environ: r.env.Environ,
+	})
+	return err
+}
+
+func instanceChoices(instances []app.LauncherInstance) []string {
+	choices := make([]string, len(instances))
+	for i, inst := range instances {
+		choices[i] = inst.Name + " (" + inst.Path + ")"
+	}
+	return choices
+}
+
 // pickInstance asks which instance of the launcher to link.
 func (r *runner) pickInstance(ctx context.Context, d *app.Deps, launcher string) (string, error) {
 	res, err := d.LauncherList(ctx, app.LauncherListRequest{
@@ -145,11 +188,7 @@ func (r *runner) pickInstance(ctx context.Context, d *app.Deps, launcher string)
 			Hint: "Create one with packdex launcher create " + launcher + " <name>", Entries: nil, Err: nil,
 		}
 	}
-	choices := make([]string, len(res.Instances))
-	for i, inst := range res.Instances {
-		choices[i] = clean(inst.Name) + " (" + clean(inst.Path) + ")"
-	}
-	i, err := r.prompts().Select(ctx, "Instance of "+launcher+":", choices)
+	i, err := r.prompts().Select(ctx, "Instance of "+launcher+":", instanceChoices(res.Instances))
 	if err != nil {
 		return "", err
 	}
@@ -168,33 +207,37 @@ func (r *runner) pickNewInstance(ctx context.Context) (string, error) {
 	return name, nil
 }
 
-// searchPick asks what to look for and which of the hits to add. It gives the
-// refs add takes: mr: or cf: plus the ID of the project. With a source it offers
-// only the projects that are there.
-func (r *runner) searchPick(ctx context.Context, d *app.Deps, typ model.Type, source model.Source) ([]string, error) {
-	p := r.prompts()
-	query, err := p.Input(ctx, "What are you looking for?", "")
+// searchHits asks what to look for. It gives the hits to pick from and the refs
+// that add and info take: mr: or cf: plus the ID of the project. With a source
+// it offers only the projects that are there.
+func (r *runner) searchHits(ctx context.Context, d *app.Deps, typ model.Type, source model.Source) (choices, refs []string, err error) {
+	query, err := r.askText(ctx, askQuery)
 	if err != nil {
-		return nil, err
-	}
-	if query == "" {
-		return nil, cancelled()
+		return nil, nil, err
 	}
 	res, err := d.Search(ctx, r.env.Dir, app.SearchOptions{Query: query, Type: typ, Limit: searchPickLimit})
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	var choices, found []string
 	for _, h := range res.Hits {
 		if ref := hitRef(h, source); ref != "" {
-			choices = append(choices, clean(h.Slug)+" ("+clean(h.Name)+")")
-			found = append(found, ref)
+			choices = append(choices, h.Slug+" ("+h.Name+")")
+			refs = append(refs, ref)
 		}
 	}
-	if len(found) == 0 {
-		return nil, &model.Error{Code: model.CodeNotFound, Message: "no projects found for " + query, Hint: "Try another search with packdex search", Entries: nil, Err: nil}
+	if len(refs) == 0 {
+		return nil, nil, &model.Error{Code: model.CodeNotFound, Message: "no projects found for " + query, Hint: "Try another search with packdex search", Entries: nil, Err: nil}
 	}
-	picked, err := p.SelectMany(ctx, "Projects to add:", choices)
+	return choices, refs, nil
+}
+
+// searchPick asks which projects to add.
+func (r *runner) searchPick(ctx context.Context, d *app.Deps, typ model.Type, source model.Source) ([]string, error) {
+	choices, found, err := r.searchHits(ctx, d, typ, source)
+	if err != nil {
+		return nil, err
+	}
+	picked, err := r.prompts().SelectMany(ctx, "Projects to add:", choices)
 	if err != nil {
 		return nil, err
 	}
@@ -206,6 +249,113 @@ func (r *runner) searchPick(ctx context.Context, d *app.Deps, typ model.Type, so
 		refs[i] = found[j]
 	}
 	return refs, nil
+}
+
+// pickProject asks which project to describe.
+func (r *runner) pickProject(ctx context.Context, d *app.Deps) (string, error) {
+	choices, refs, err := r.searchHits(ctx, d, model.TypeMod, "")
+	if err != nil {
+		return "", err
+	}
+	i, err := r.prompts().Select(ctx, "Project:", choices)
+	if err != nil {
+		return "", err
+	}
+	return refs[i], nil
+}
+
+const askQuery = "What are you looking for?"
+
+// askText asks for a line that has no default; an empty one cancels.
+func (r *runner) askText(ctx context.Context, label string) (string, error) {
+	answer, err := r.prompts().Input(ctx, label, "")
+	if err == nil && answer == "" {
+		err = cancelled()
+	}
+	return answer, err
+}
+
+// askPath asks for a path. No shell reads the answer, so ~/ is expanded here.
+func (r *runner) askPath(ctx context.Context, label string) (string, error) {
+	answer, err := r.askText(ctx, label)
+	if rest, ok := strings.CutPrefix(answer, "~/"); ok && err == nil {
+		home, err := os.UserHomeDir()
+		if err != nil {
+			return "", cannotRead(err)
+		}
+		return filepath.Join(home, rest), nil
+	}
+	return answer, err
+}
+
+func entryChoices(entries []app.ListEntry) []string {
+	choices := make([]string, len(entries))
+	for i, e := range entries {
+		choices[i] = e.Key + " (" + string(e.Type) + ")"
+	}
+	return choices
+}
+
+// pickEntry asks for one of the entries. none is the error when there are none.
+func (r *runner) pickEntry(ctx context.Context, label string, entries []app.ListEntry, none string) (string, error) {
+	if len(entries) == 0 {
+		return "", &model.Error{Code: model.CodeNotFound, Message: none, Hint: "", Entries: nil, Err: nil}
+	}
+	i, err := r.prompts().Select(ctx, label, entryChoices(entries))
+	if err != nil {
+		return "", err
+	}
+	return entries[i].Key, nil
+}
+
+// pickPin asks which entry to pin, or which pin to release.
+func (r *runner) pickPin(ctx context.Context, d *app.Deps, remove bool) (string, error) {
+	entries, err := d.PinChoices(r.env.Dir, remove)
+	if err != nil {
+		return "", err
+	}
+	if remove {
+		return r.pickEntry(ctx, "Pin to release:", entries, "no entry is pinned")
+	}
+	return r.pickEntry(ctx, "Entry to pin at its current version:", entries, "the pack has no entries to pin")
+}
+
+// pickWhy asks which locked entry to explain.
+func (r *runner) pickWhy(ctx context.Context, d *app.Deps) (string, error) {
+	res, _, err := d.List(app.ListRequest{WorkDir: r.env.Dir, Side: "", Type: ""})
+	if err != nil {
+		return "", err
+	}
+	locked := slices.DeleteFunc(res.Entries, func(e app.ListEntry) bool { return !e.Locked })
+	return r.pickEntry(ctx, "Entry to explain:", locked, "the pack has no locked entries")
+}
+
+// pickCaptured asks which of the changed files to copy into the pack. None is
+// an answer: then the files are only listed, as without prompts.
+func (r *runner) pickCaptured(ctx context.Context, files []app.CapturedFile) ([]string, error) {
+	choices := make([]string, len(files))
+	for i, f := range files {
+		choices[i] = f.Path + " (" + string(f.Status) + ")"
+	}
+	picked, err := r.prompts().SelectMany(ctx, "Files to copy into the pack (none: only list them):", choices)
+	if err != nil {
+		return nil, err
+	}
+	paths := make([]string, len(picked))
+	for i, j := range picked {
+		paths[i] = files[j].Path
+	}
+	return paths, nil
+}
+
+// pickSetting asks which setting to read or change.
+func (r *runner) pickSetting(ctx context.Context) (string, error) {
+	keys := userconfig.Keys()
+	i, err := r.prompts().Select(ctx, "Setting:", keys)
+	if err != nil {
+		return "", err
+	}
+	return keys[i], nil
 }
 
 // hitRef gives the reference add takes for a hit: the Modrinth ID when it has

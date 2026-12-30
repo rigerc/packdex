@@ -2,7 +2,8 @@
 
 Copy files changed in the game back into the pack
 
-Copy files changed in the game folder into files/. Without a path, only list them.
+Copy files changed in the game folder into files/. Without a path, only list
+them; with prompts allowed, packdex then asks which of them to copy.
 
 ```
 packdex capture [path...] [flags]

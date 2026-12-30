@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/rigerc/packdex/internal/loader"
 	"github.com/rigerc/packdex/internal/userconfig"
 )
 
@@ -52,6 +53,35 @@ func TestMinecraftVersionsUnavailable(t *testing.T) {
 	d := testDeps(t, server.URL)
 	if got, err := d.MinecraftVersions(context.Background()); err == nil || len(got) != 0 {
 		t.Fatalf("MinecraftVersions = %v, %v", got, err)
+	}
+}
+
+// TestDefaultMinecraft: init preselects a version that a pack can be made for.
+func TestDefaultMinecraft(t *testing.T) {
+	t.Parallel()
+	server := httptest.NewServer(http.HandlerFunc(func(rw http.ResponseWriter, _ *http.Request) {
+		_, _ = rw.Write([]byte(`{"versions":["21.4.0-beta","21.1.200","21.0.167"]}`))
+	}))
+	t.Cleanup(server.Close)
+	d, down := testDeps(t, ""), testDeps(t, "")
+	d.Loader = loader.New(d.files, server.URL+"/")
+	down.Loader = nil
+	versions := []string{"1.21.4", "1.21.1", "1.21"}
+	for _, c := range []struct {
+		name         string
+		d            *Deps
+		versions     []string
+		loader, want string
+	}{
+		{"newest with a release", d, versions, "", "1.21.1"},
+		{"fits --loader-version", d, versions, "21.0.167", "1.21"},
+		{"fits nothing", d, versions, "20.4.80", "1.21.4"},
+		{"no maven", down, versions, "", "1.21.4"},
+		{"no versions", d, nil, "", ""},
+	} {
+		if got := c.d.DefaultMinecraft(t.Context(), c.versions, c.loader); got != c.want {
+			t.Errorf("%s: %q, want %q", c.name, got, c.want)
+		}
 	}
 }
 

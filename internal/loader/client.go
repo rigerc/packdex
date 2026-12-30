@@ -92,15 +92,51 @@ func (c *Client) list(ctx context.Context, minecraft string) ([]version, []versi
 		return nil, nil, err
 	}
 	artifact, prefix := listingFor(minecraft)
-	req := httpx.Request{Method: http.MethodGet, URL: c.url(artifact)}
+	entries, err := c.fetch(ctx, artifact)
+	if err != nil {
+		return nil, nil, err
+	}
+	releases, betas := split(entries, prefix, line)
+	return releases, betas, nil
+}
+
+// NewestWithRelease returns the first of the Minecraft versions that NeoForge
+// has a release for, or "" when none has one. A new Minecraft version often has
+// only betas for a while.
+func (c *Client) NewestWithRelease(ctx context.Context, minecrafts []string) (string, error) {
+	fetched := map[string][]string{}
+	for _, minecraft := range minecrafts {
+		line, err := model.LoaderLine(minecraft)
+		if err != nil {
+			return "", err
+		}
+		artifact, prefix := listingFor(minecraft)
+		if _, ok := fetched[artifact]; !ok {
+			if fetched[artifact], err = c.fetch(ctx, artifact); err != nil {
+				return "", err
+			}
+		}
+		if releases, _ := split(fetched[artifact], prefix, line); len(releases) > 0 {
+			return minecraft, nil
+		}
+	}
+	return "", nil
+}
+
+// fetch reads the versions of one artifact of the maven.
+func (c *Client) fetch(ctx context.Context, artifact string) ([]string, error) {
 	parsed, err := httpx.DoJSON[struct {
 		Versions []string `json:"versions"`
-	}](ctx, c.http, req)
+	}](ctx, c.http, httpx.Request{Method: http.MethodGet, URL: c.url(artifact)})
 	if err != nil {
-		return nil, nil, lookupError(err, "cannot read the NeoForge version list")
+		return nil, lookupError(err, "cannot read the NeoForge version list")
 	}
-	releases, betas := []version{}, []version{}
-	for _, entry := range parsed.Versions {
+	return parsed.Versions, nil
+}
+
+// split gives the releases, sorted oldest first, and the betas of one line.
+func split(entries []string, prefix, line string) (releases, betas []version) {
+	for _, entry := range entries {
 		v, ok := parseVersion(strings.TrimPrefix(entry, prefix))
 		if !ok || !sameLine(v, line) {
 			continue
@@ -112,7 +148,7 @@ func (c *Client) list(ctx context.Context, minecraft string) ([]version, []versi
 		}
 	}
 	slices.SortFunc(releases, compareVersion)
-	return releases, betas, nil
+	return releases, betas
 }
 
 func lookupError(err error, what string) error {

@@ -8,7 +8,7 @@ packdex search "storage" --limit 5
 ```
 
 Inside a pack, results are filtered by its Minecraft version, and for mods by
-NeoForge. Ratings, when shown, are reviews from [ModDex](https://moddex.gg).
+NeoForge. Without a query and with prompts allowed, packdex asks for one. Ratings, when shown, are reviews from [ModDex](https://moddex.gg).
 
 | Flag | Meaning |
 |---|---|

@@ -42,6 +42,15 @@ func TestPromptsOffNeverReadStdin(t *testing.T) {
 		{2, []string{"site", ".", "p2"}},  // several packs: --output is missing
 		{-1, []string{"run", "server"}},   // the EULA needs --accept-eula here
 		{0, []string{"add", "--missing"}}, // nothing is missing, so nothing is asked
+		{2, []string{"play"}},             // no launcher is linked
+		{2, []string{"pin"}},
+		{2, []string{"why"}},
+		{2, []string{"info"}},
+		{2, []string{"search"}},
+		{2, []string{"import"}},
+		{2, []string{"config", "get"}},
+		{2, []string{"config", "set"}},
+		{2, []string{"config", "set", "catalog"}},
 		{2, []string{"rm"}},               // keys may be picked
 		{2, []string{"launcher", "link"}}, // launcher and instance may be picked
 		{2, []string{"launcher", "create"}},

@@ -50,6 +50,29 @@ func (d *Deps) MinecraftVersions(ctx context.Context) ([]string, error) {
 	return out, nil
 }
 
+// DefaultMinecraft picks the version that init preselects from the list: the
+// newest that the given NeoForge version is for, or that NeoForge has a release
+// for. When that cannot be told it is the newest one.
+func (d *Deps) DefaultMinecraft(ctx context.Context, versions []string, loaderVersion string) string {
+	if len(versions) == 0 {
+		return ""
+	}
+	if loaderVersion != "" {
+		for _, v := range versions {
+			if model.CheckLoaderVersion(v, loaderVersion) == nil {
+				return v
+			}
+		}
+		return versions[0]
+	}
+	if d.Loader != nil {
+		if v, err := d.Loader.NewestWithRelease(ctx, versions); err == nil && v != "" {
+			return v
+		}
+	}
+	return versions[0]
+}
+
 // LoaderVersions lists the NeoForge releases of the Minecraft version's line,
 // newest first, as `init` offers them to pick from.
 func (d *Deps) LoaderVersions(ctx context.Context, minecraft string) ([]string, error) {

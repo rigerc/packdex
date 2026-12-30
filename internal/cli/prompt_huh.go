@@ -154,6 +154,7 @@ func (h huhPrompt) Init(ctx context.Context, d *app.Deps, q *app.InitRequest) er
 	if minecraft == "" {
 		// Without the list the version is asked as text.
 		if versions, err := d.MinecraftVersions(ctx); err == nil && len(versions) > 0 {
+			minecraft = d.DefaultMinecraft(ctx, versions, q.LoaderVersion)
 			fields = append(fields, h.minecraftSelect(versions).Value(&minecraft))
 		} else {
 			fields = append(fields, h.minecraftField().Value(&minecraft))
@@ -199,11 +200,11 @@ func (h huhPrompt) askLoader(ctx context.Context, d *app.Deps, q *app.InitReques
 }
 
 // minecraftSelect is the Minecraft question as a pick of the releases Mojang
-// publishes, newest first, with a filter for the older ones.
+// publishes, newest first. The value that is set beforehand is preselected.
 func (huhPrompt) minecraftSelect(versions []string) *huh.Select[string] {
 	options := make([]huh.Option[string], len(versions))
 	for i, v := range versions {
-		options[i] = huh.NewOption(v, v).Selected(i == 0)
+		options[i] = huh.NewOption(v, v)
 	}
 	return huh.NewSelect[string]().Title("Minecraft version").Options(options...)
 }

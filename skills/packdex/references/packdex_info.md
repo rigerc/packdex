@@ -3,7 +3,7 @@
 Describe a project
 
 ```
-packdex info <mod> [flags]
+packdex info [mod] [flags]
 ```
 
 ### Options

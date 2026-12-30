@@ -714,6 +714,12 @@ the instance (`create` asks for a new name), and `add` without references asks w
 the hits to add, as `mr:` or `cf:` references. `repo` asks for the CI pin and the Pages workflow (§10). `add --missing` keeps the projects that earlier rounds of the
 same run added when the rest is cancelled.
 
+`pin` and `why` ask for an entry, `config get` and `set` for the
+setting (and `set` for its value; an empty answer keeps the current one), `search` and `import` for their
+argument, and `info` searches and asks for the project. `play` without a linked instance asks which one to link,
+or creates one. `capture` without a path asks which of the listed files to copy; none only lists them. `init`
+preselects the newest Minecraft version that NeoForge has a release for, or that `--loader-version` is for.
+
 ## 9. Versioning
 
 Manifest `format`, `lock_version` and `state_version` change separately.

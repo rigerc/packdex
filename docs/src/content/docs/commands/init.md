@@ -10,7 +10,8 @@ packdex init [dir] --minecraft 1.21.1
 Creates `packdex.toml`, `packdex.lock`, the `files/` and `jars/` folders and
 `.gitignore` lines, which also keep `.env` files out of Git. It never overwrites a pack. In a terminal it asks for what
 no flag gave, and offers the Minecraft versions Mojang publishes, plus the
-NeoForge releases of the chosen line, to pick from. When the lists cannot be
+NeoForge releases of the chosen line, to pick from. The newest Minecraft version
+that NeoForge has a release for is preselected. When the lists cannot be
 reached, the Minecraft version is asked as text and the NeoForge version is
 picked for you.
 
