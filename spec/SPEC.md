@@ -383,7 +383,7 @@ compared with the `mods` and `nested_mods` of the pack, for the client and the s
 - Only required dependencies are checked. A mod in the entry's `ignore_dependencies`, by mod ID or by the key
   of an entry that has it, is not. An unknown version or unreadable range is accepted.
 - Nothing is reported for a side while one of its jars was not read in full, or while `files/*/mods` has jars,
-  since those may have the mod.
+  since those may have the mod. Nothing is reported at all while `packdex.toml` has mods that are not locked.
 
 A mod that nothing has is `mod_missing`; one outside the range is `mod_version`. Both are warnings, never errors.
 Commands that resolve report only those that the old lock did not have; installing a pack as locked reports
@@ -462,13 +462,26 @@ contain NeoForge. Every jar in it is redistributed, so 6.3 applies to all of the
 |---|---|
 | `.mrpack` | Look up files by `sha1` on Modrinth. Unknown GitHub URLs become `github`, others `url`. Overrides map to `files/`; jars in overrides are looked up by hash, else become `local` |
 | CurseForge zip | `files[]` become `curseforge` entries pinned in the lock; overrides as above |
-| packwiz | `pack.toml` versions; each `.pw.toml` by its `[update]` table; `side`, `pin` and `option` map directly; other indexed files go to `files/common/` |
+| packwiz | `pack.toml` versions; each `.pw.toml` by its `[update]` table; `side`, `pin` and `option` map directly; other indexed files go to `files/common/`. Without a CurseForge key, see below |
 
 Import keeps exact versions in the lock without writing `pin`, except for packwiz `pin = true`.
 Entries needed only by others still get a `request`, since imported packs do not say which mods were
 chosen on purpose. Another loader, or a Minecraft version below 1.20.1, is an error. Archives are
 limited to 100,000 files, 4 GB unpacked and a 200:1 ratio per file. The ratio is not
 checked for files up to 1 MiB.
+
+**CurseForge files without a key.** A CurseForge zip is refused: it names files only by ID. packwiz stores a hash, so
+each CurseForge file is looked up on Modrinth by its `sha1` or `sha512`:
+
+- A match is the same file. The entry comes from Modrinth, with the CurseForge IDs as its other record and the
+  pairing `sha1`.
+- Without a match, the entry goes only into `packdex.toml`, with `source`, `curseforge` and, as the lock cannot hold
+  the version, `pin`. The lock is therefore stale. The warning `key_missing` names these entries, and `install`
+  locks them once there is a key.
+- A file outside the entry folders that has no match is an error, since there is nothing to write down for it.
+
+`rm` leaves CurseForge entries that are not locked as they are while there is no key, with the same warning. Other
+commands that resolve fail with `key_missing`.
 
 ## 7. Local and user settings
 

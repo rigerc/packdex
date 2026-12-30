@@ -31,6 +31,9 @@ type Resolver struct {
 	Fetch       func(ctx context.Context, key string, f model.FileRef) (Download, error)
 	Concurrency int  // default 8
 	Force       bool // accept declared incompatibilities
+	// Leave names manifest keys that stay out of the lock for now, which leaves
+	// it stale.
+	Leave []string
 }
 
 // Result is a resolved lock and what the user should know about it.
@@ -98,6 +101,9 @@ func (s *session) plan(keys []string) ([]job, error) {
 	}
 	for _, t := range model.Types() {
 		for k := range s.manifest.Table(t) {
+			if _, locked := s.entries[k]; !locked && slices.Contains(s.resolver.Leave, k) {
+				continue
+			}
 			if e, ok := s.entries[k]; !ok || e.Request == nil || s.packChanged {
 				todo[k] = true
 			}

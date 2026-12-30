@@ -48,9 +48,17 @@ func (d *Deps) Remove(ctx context.Context, dir string, keys []string) (RemoveRes
 			return out, nil, err
 		}
 	}
-	warnings, err := d.Sync(ctx, pack, nil, false)
+	// Removing an entry must not need the key that the others wait for.
+	waiting := d.waiting(pack)
+	warnings, _, err := d.sync(ctx, pack, nil, false, waiting)
 	if err != nil {
 		return out, warnings, err
+	}
+	if len(waiting) > 0 {
+		warnings = append(warnings, model.Warning{
+			Code: model.CodeKeyMissing, Entries: waiting,
+			Message: "still not locked, which needs a CurseForge API key: " + strings.Join(waiting, ", "),
+		})
 	}
 	if err := pack.Save(); err != nil {
 		return out, warnings, err

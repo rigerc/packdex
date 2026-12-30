@@ -3,6 +3,7 @@ package pkgio
 import (
 	"context"
 	"fmt"
+	"maps"
 	"path"
 	"slices"
 	"strconv"
@@ -25,6 +26,9 @@ type pwPack struct {
 		Hash   string `toml:"hash"`
 	} `toml:"index"`
 	Versions map[string]string `toml:"versions"`
+	Options  struct {
+		AcceptableVersions []string `toml:"acceptable-game-versions"`
+	} `toml:"options"`
 }
 
 type pwIndex struct {
@@ -52,8 +56,9 @@ type pwMod struct {
 		Mode   string `toml:"mode"`
 	} `toml:"download"`
 	Option struct {
-		Optional bool `toml:"optional"`
-		Default  bool `toml:"default"`
+		Optional    bool   `toml:"optional"`
+		Default     bool   `toml:"default"`
+		Description string `toml:"description"`
 	} `toml:"option"`
 	Update struct {
 		Modrinth *struct {
@@ -76,6 +81,17 @@ type pwEntry struct {
 	ref      model.FileRef
 	rule     model.Source // source of ref, or "" for a plain download
 	release  platform.Release
+	twin     *platform.Release // the same file on Modrinth, looked up without a CurseForge key
+	unlocked bool              // a CurseForge file that nothing can describe without a key
+}
+
+// onCurseForge reports whether the metafile names a CurseForge file. A Modrinth
+// record goes first, as in resolveMeta.
+func (e *pwEntry) onCurseForge() bool {
+	if e.mod.Update.Modrinth != nil && e.typ != "" {
+		return false
+	}
+	return e.mod.Update.CurseForge != nil && e.typ != "" || e.mod.Download.Mode == "metadata:curseforge"
 }
 
 func (b *builder) readToml(name string, into *pwPack) error {
@@ -110,6 +126,10 @@ func (b *builder) packwiz(ctx context.Context) error {
 	b.out.Manifest.Summary = truncate(pack.Description, 256)
 	if pack.Author != "" {
 		b.out.Manifest.Authors = []string{pack.Author}
+	}
+	if len(pack.Options.AcceptableVersions) > 0 {
+		b.warn("packwiz also accepted files for Minecraft " + strings.Join(pack.Options.AcceptableVersions, ", ") +
+			"; packdex only looks for " + pack.Versions["minecraft"] + ", so such mods stay as they are but may not update")
 	}
 	metafiles, err := b.packwizIndex(pack)
 	if err != nil {
@@ -247,6 +267,9 @@ func (b *builder) packwizMods(ctx context.Context, entries []*pwEntry) error {
 		}
 	}
 	platform.Warm(ctx, b.opts.Modrinth, platform.Needs{Projects: nil, Releases: releases, Hashes: nil, Newest: nil})
+	if err := b.findTwins(ctx, entries); err != nil {
+		return err
+	}
 	for _, e := range entries {
 		if err := b.resolveMeta(ctx, e); err != nil {
 			return err
@@ -293,7 +316,7 @@ func (b *builder) packwizMods(ctx context.Context, entries []*pwEntry) error {
 	}
 	ids := map[model.Source][]string{}
 	for _, e := range entries {
-		if e.rule != "" {
+		if e.rule != "" && !e.unlocked {
 			ids[e.rule] = append(ids[e.rule], e.ref.ProjectID)
 		}
 	}
@@ -309,12 +332,67 @@ func (b *builder) packwizMods(ctx context.Context, entries []*pwEntry) error {
 		}
 		projects[source] = found
 	}
+	var described []string
 	for _, e := range entries {
 		if e.typ == "" {
 			continue
 		}
-		if err := b.addMeta(e, projects[e.rule][e.ref.ProjectID]); err != nil {
+		key, err := b.addMeta(e, projects[e.rule][e.ref.ProjectID])
+		if err != nil {
 			return err
+		}
+		if e.mod.Option.Description != "" {
+			described = append(described, key)
+		}
+	}
+	if len(described) > 0 {
+		b.warn("packdex.toml has no descriptions of optional entries, so these were dropped: "+strings.Join(described, ", "), described...)
+	}
+	if left := b.out.Unlocked; len(left) > 0 {
+		slices.Sort(left)
+		b.out.Warnings = append(b.out.Warnings, model.Warning{
+			Code: model.CodeKeyMissing, Entries: left,
+			Message: "not found on Modrinth, so a CurseForge API key is needed to lock them: " + strings.Join(left, ", ") +
+				". Set CURSEFORGE_API_KEY and run packdex install, or remove them with packdex rm",
+		})
+	}
+	return nil
+}
+
+// findTwins looks for the CurseForge files on Modrinth when there is no
+// CurseForge key. packwiz stores their SHA-1, so a match is the same file.
+func (b *builder) findTwins(ctx context.Context, entries []*pwEntry) error {
+	if b.opts.CurseForge != nil {
+		return nil
+	}
+	wanted := map[model.Hashes][]*pwEntry{}
+	for _, e := range entries {
+		if !e.onCurseForge() {
+			continue
+		}
+		var h model.Hashes
+		switch hash := strings.ToLower(e.mod.Download.Hash); strings.ToLower(e.mod.Download.Format) {
+		case "sha1":
+			h.SHA1 = hash
+		case "sha512":
+			h.SHA512 = hash
+		}
+		if h != (model.Hashes{SHA1: "", SHA512: "", Fingerprint: 0}) {
+			wanted[h] = append(wanted[h], e)
+		}
+	}
+	if len(wanted) == 0 {
+		return nil
+	}
+	found, err := b.opts.Modrinth.ByHash(ctx, slices.Collect(maps.Keys(wanted)))
+	if err != nil {
+		return fmt.Errorf("look up CurseForge files on Modrinth: %w", err)
+	}
+	for h, release := range found {
+		for _, e := range wanted[h] {
+			if release.File.URL != "" && sameFile(release.File, e.mod) {
+				e.twin = &release
+			}
 		}
 	}
 	return nil
@@ -337,15 +415,15 @@ func (b *builder) resolveMeta(ctx context.Context, e *pwEntry) error {
 		e.release, e.ref, e.rule = release, release.File, model.Modrinth
 		e.ref.Source, e.ref.Filename = model.Modrinth, mod.Filename
 		return nil
-	case (mod.Update.CurseForge != nil && e.typ != "") || mod.Download.Mode == "metadata:curseforge":
+	case e.onCurseForge():
 		if mod.Update.CurseForge == nil {
 			return invalid("%s has no CurseForge IDs", mod.Filename)
 		}
+		project, file := strconv.FormatInt(mod.Update.CurseForge.ProjectID, 10), strconv.FormatInt(mod.Update.CurseForge.FileID, 10)
 		if b.opts.CurseForge == nil {
-			return failf(model.CodeKeyMissing, "Set CURSEFORGE_API_KEY", "%s is a CurseForge file, which needs an API key", mod.Filename)
+			return e.withoutKey(project, file)
 		}
-		project := strconv.FormatInt(mod.Update.CurseForge.ProjectID, 10)
-		release, err := b.opts.CurseForge.Release(ctx, project, strconv.FormatInt(mod.Update.CurseForge.FileID, 10))
+		release, err := b.opts.CurseForge.Release(ctx, project, file)
 		if err != nil {
 			return fmt.Errorf("look up %s: %w", mod.Filename, err)
 		}
@@ -366,6 +444,26 @@ func (b *builder) resolveMeta(ctx context.Context, e *pwEntry) error {
 	return nil
 }
 
+// withoutKey uses the file's twin on Modrinth, else leaves the entry unlocked.
+func (e *pwEntry) withoutKey(project, file string) error {
+	switch {
+	case e.twin != nil:
+		e.release, e.ref = *e.twin, e.twin.File
+		e.ref.Source, e.ref.Filename = model.Modrinth, e.mod.Filename
+		if e.typ != "" {
+			e.rule = model.Modrinth
+		}
+	case e.typ == "":
+		// It would have to be downloaded into files/, so there is nothing to
+		// write down for later.
+		return failf(model.CodeKeyMissing, "Set CURSEFORGE_API_KEY", "%s is a CurseForge file, which needs an API key", e.mod.Filename)
+	default:
+		e.rule, e.unlocked = model.CurseForge, true
+		e.ref.Source, e.ref.ProjectID, e.ref.FileID = model.CurseForge, project, file
+	}
+	return nil
+}
+
 // sameFile reports whether the record can be the file the metafile locks.
 func sameFile(ref model.FileRef, mod pwMod) bool {
 	want := mod.Download.Hash
@@ -381,6 +479,9 @@ func sameFile(ref model.FileRef, mod pwMod) bool {
 
 // needsDownload is true when a hash is missing or can only be checked on disk.
 func (e *pwEntry) needsDownload() bool {
+	if e.unlocked {
+		return false
+	}
 	switch e.rule {
 	case model.Modrinth:
 		format := strings.ToLower(e.mod.Download.Format)
@@ -390,7 +491,7 @@ func (e *pwEntry) needsDownload() bool {
 	}
 }
 
-func (b *builder) addMeta(e *pwEntry, project platform.Project) error {
+func (b *builder) addMeta(e *pwEntry, project platform.Project) (string, error) {
 	ref := e.ref
 	side := model.Side("")
 	switch e.mod.Side {
@@ -401,7 +502,7 @@ func (b *builder) addMeta(e *pwEntry, project platform.Project) error {
 	case "both", "":
 		side = model.SideBoth
 	default:
-		return invalid("%s has the unknown side %s", e.mod.Filename, strconv.Quote(e.mod.Side))
+		return "", invalid("%s has the unknown side %s", e.mod.Filename, strconv.Quote(e.mod.Side))
 	}
 	slug, name := e.slug, e.mod.Name
 	if project.Slug != "" {
@@ -412,7 +513,7 @@ func (b *builder) addMeta(e *pwEntry, project platform.Project) error {
 	case "":
 		web, rule, err := webRef(e.mod.Download.URL, ref)
 		if err != nil {
-			return err
+			return "", err
 		}
 		web.Hashes.SHA1, web.Hashes.Fingerprint = "", 0
 		in = newIncoming(e.typ, slug, name, web.Tag, web, "", side)
@@ -430,7 +531,13 @@ func (b *builder) addMeta(e *pwEntry, project platform.Project) error {
 		}
 		in = newIncoming(e.typ, slug, name, e.release.Version, ref, project.Side, side)
 		in.entry.License, in.deps = project.License, e.release.Dependencies
-		if e.mod.Pin {
+		in.unlocked = e.unlocked
+		if e.twin != nil {
+			in.entry.Files[model.CurseForge] = e.curseForgeRecord()
+			in.entry.Pairing = model.PairSHA1
+		}
+		// Without a lock entry only the pin says which file it is.
+		if e.mod.Pin || e.unlocked {
 			in.rule.Pin = ref.FileID
 		}
 	}
@@ -441,6 +548,15 @@ func (b *builder) addMeta(e *pwEntry, project platform.Project) error {
 			in.rule.Default = &off
 		}
 	}
-	_, err := b.add(in)
-	return err
+	return b.add(in)
+}
+
+// curseForgeRecord describes the CurseForge copy of an entry's twin.
+func (e *pwEntry) curseForgeRecord() model.FileRef {
+	var ref model.FileRef
+	ref.Source = model.CurseForge
+	ref.ProjectID = strconv.FormatInt(e.mod.Update.CurseForge.ProjectID, 10)
+	ref.FileID = strconv.FormatInt(e.mod.Update.CurseForge.FileID, 10)
+	ref.Filename, ref.Size, ref.Hashes = e.mod.Filename, e.twin.File.Size, e.twin.File.Hashes
+	return ref
 }

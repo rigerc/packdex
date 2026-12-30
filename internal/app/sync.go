@@ -23,21 +23,23 @@ import (
 // result and puts it in p.Lock. force accepts declared incompatibilities and unmet requirements. It
 // writes nothing; call Save afterwards. On an error p is unchanged.
 func (d *Deps) Sync(ctx context.Context, p *Pack, keys []string, force bool) ([]model.Warning, error) {
-	warnings, _, err := d.sync(ctx, p, keys, force)
+	warnings, _, err := d.sync(ctx, p, keys, force, nil)
 	return warnings, err
 }
 
-// sync is Sync that also tells the optional dependencies of new files.
-func (d *Deps) sync(ctx context.Context, p *Pack, keys []string, force bool) ([]model.Warning, []resolve.Optional, error) {
+// sync is Sync that also tells the optional dependencies of new files. The
+// entries named in leave are not added to the lock.
+func (d *Deps) sync(ctx context.Context, p *Pack, keys []string, force bool, leave []string) ([]model.Warning, []resolve.Optional, error) {
 	stale := lock.Compare(p.Lock, p.Manifest)
-	all := slices.Concat(keys, stale.Added, stale.Changed)
+	added := slices.DeleteFunc(stale.Added, func(key string) bool { return slices.Contains(leave, key) })
+	all := slices.Concat(keys, added, stale.Changed)
 	slices.Sort(all)
 
 	fetcher := d.Fetcher(p.Dir)
 	var mu sync.Mutex
 	broken := map[string]model.Warning{}
 	resolver := &resolve.Resolver{
-		Platforms: d.Platforms, Catalog: nil, GitHub: nil, Concurrency: d.Config.Concurrency, Force: force,
+		Platforms: d.Platforms, Catalog: nil, GitHub: nil, Concurrency: d.Config.Concurrency, Force: force, Leave: leave,
 		Fetch: func(ctx context.Context, key string, f model.FileRef) (resolve.Download, error) {
 			got, err := fetcher.Fetch(ctx, f)
 			if err != nil {
@@ -69,13 +71,29 @@ func (d *Deps) sync(ctx context.Context, p *Pack, keys []string, force bool) ([]
 		return nil, nil, err
 	}
 	unlisted := shipsJars(p.Dir)
-	problems := resolve.NewModProblems(resolve.CheckMods(p.Lock, p.Manifest, unlisted), resolve.CheckMods(result.Lock, p.Manifest, unlisted))
+	problems := resolve.NewModProblems(resolve.CheckMods(p.Lock, p.Manifest, unlisted), resolve.CheckMods(result.Lock, p.Manifest, unlisted || len(resolve.Unlocked(result.Lock, p.Manifest)) > 0))
 	p.Lock = result.Lock
 	warnings := slices.Concat(result.Warnings, modWarnings(problems))
 	for _, key := range slices.Sorted(maps.Keys(broken)) {
 		warnings = append(warnings, broken[key])
 	}
 	return warnings, result.Optional, nil
+}
+
+// waiting lists the CurseForge entries that cannot be locked for want of an API
+// key.
+func (d *Deps) waiting(p *Pack) []string {
+	if d.Platforms[model.CurseForge] != nil {
+		return nil
+	}
+	var out []string
+	for _, key := range lock.Compare(p.Lock, p.Manifest).Added {
+		_, locked := p.Lock.Entries[key]
+		if e, _, _ := p.Manifest.Find(key); e.Source == model.CurseForge && !locked {
+			out = append(out, key)
+		}
+	}
+	return out
 }
 
 // readCached reads the jars that an import or an older packdex left unread, as

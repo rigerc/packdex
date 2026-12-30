@@ -131,7 +131,7 @@ func (d *Deps) Add(ctx context.Context, dir string, o AddOptions) (AddResult, []
 		return out, a.warnings, err
 	}
 	if len(a.keys) > 0 {
-		warnings, optional, err := d.sync(ctx, pack, a.keys, o.Force)
+		warnings, optional, err := d.sync(ctx, pack, a.keys, o.Force, nil)
 		a.warnings = append(a.warnings, warnings...)
 		if err != nil {
 			return out, a.warnings, err

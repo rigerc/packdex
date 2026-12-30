@@ -8,4 +8,5 @@ packdex import <path> [--to folder]
 ```
 
 Reads a Modrinth `.mrpack`, a CurseForge zip, or a packwiz folder or zip. See
-[importing](/packdex/guides/importing/).
+[importing](/packdex/guides/importing/), also for packwiz packs with CurseForge
+files when you have no API key.

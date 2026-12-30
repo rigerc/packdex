@@ -38,13 +38,14 @@ type Finding struct {
 // AuditResult is the data of packdex audit. Unchecked entries had no ModDex
 // data, so their delisting and disclosures are unknown. While there are Unread
 // jars, or the pack has mod jars outside the lock, what mods need of each other
-// is not checked on their side.
+// is not checked on their side, nor at all while mods are Unlocked.
 type AuditResult struct {
 	Entries   int       `json:"entries"`
 	Findings  []Finding `json:"findings"`
 	Unchecked []string  `json:"moddex_unavailable"`
 	Unread    []string  `json:"jars_unread"`
 	Unlisted  bool      `json:"jars_unlisted"`
+	Unlocked  []string  `json:"not_locked"`
 }
 
 type audited struct {
@@ -56,7 +57,7 @@ type audited struct {
 // Audit reports risks in the locked entries. With strict, any finding is an
 // error.
 func (d *Deps) Audit(ctx context.Context, dir string, strict bool) (AuditResult, []model.Warning, error) {
-	out := AuditResult{Entries: 0, Findings: []Finding{}, Unchecked: []string{}, Unread: []string{}, Unlisted: false}
+	out := AuditResult{Entries: 0, Findings: []Finding{}, Unchecked: []string{}, Unread: []string{}, Unlisted: false, Unlocked: []string{}}
 	pack, err := openFrom(dir)
 	if err != nil {
 		return out, nil, err
@@ -108,7 +109,8 @@ func (d *Deps) Audit(ctx context.Context, dir string, strict bool) (AuditResult,
 	readCached(ctx, d.Fetcher(pack.Dir), read)
 	out.Unread = append(out.Unread, resolve.Unread(read)...)
 	out.Unlisted = shipsJars(pack.Dir)
-	for _, p := range resolve.CheckMods(read, pack.Manifest, out.Unlisted) {
+	out.Unlocked = append(out.Unlocked, resolve.Unlocked(pack.Lock, pack.Manifest)...)
+	for _, p := range resolve.CheckMods(read, pack.Manifest, out.Unlisted || len(out.Unlocked) > 0) {
 		out.Findings = append(out.Findings, Finding{Key: p.Key, Kind: string(p.Code), Detail: p.String()})
 	}
 	slices.SortStableFunc(out.Findings, func(a, b Finding) int { return strings.Compare(a.Key, b.Key) })
