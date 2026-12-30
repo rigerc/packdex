@@ -9,6 +9,7 @@ import (
 	"github.com/rigerc/packdex/internal/jar"
 	"github.com/rigerc/packdex/internal/model"
 	"github.com/rigerc/packdex/internal/platform"
+	"github.com/rigerc/packdex/internal/resolve"
 )
 
 // overrideDir maps a folder of an archive to a side of files/.
@@ -186,8 +187,8 @@ func (b *builder) addUnmatched(f *packFile) error {
 	in := newIncoming(f.typ, stem(name), "", "", ref, "", wanted)
 	in.rule.Path = ref.Path
 	// A jar without readable metadata is still a usable file.
-	if own, _, err := jar.ModIDs(f.staged); err == nil {
-		in.entry.ModIDs = own
+	if read, err := jar.Read(f.staged); err == nil {
+		resolve.ReadInto(&in.entry, read)
 	}
 	if _, err := b.add(in); err != nil {
 		return err

@@ -3,6 +3,7 @@ package jar
 import (
 	"archive/zip"
 	"bytes"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -50,6 +51,12 @@ func writeJar(t *testing.T, content string) string {
 	return path
 }
 
+// ids reads a jar and lists its mod IDs.
+func ids(path string, lim limits) (own, nested []string, err error) {
+	m, err := read(path, lim)
+	return slices.Sorted(maps.Keys(m.Mods)), slices.Sorted(maps.Keys(m.Nested)), err
+}
+
 func TestModIDs(t *testing.T) {
 	deep := zipOf(t, map[string]string{neoForgeToml: mods("deep")})
 	lib := zipOf(t, map[string]string{forgeToml: mods("lib", "main"), "META-INF/jarjar/deep.jar": deep})
@@ -81,13 +88,13 @@ func TestModIDs(t *testing.T) {
 		{name: "invalid toml with readable mods", files: map[string]string{neoForgeToml: "[[mods]]\nmodId='a' # x\nbad line\n[[dependencies.a]]\nmodId=\"dep\"\n"}, own: []string{"a"}},
 		{name: "byte order mark", files: map[string]string{neoForgeToml: "\xef\xbb\xbf" + mods("a")}, own: []string{"a"}},
 		{name: "broken toml", files: map[string]string{neoForgeToml: "not [ toml"}, fails: true},
-		{name: "broken jarjar metadata", files: map[string]string{neoForgeToml: mods("a"), jarJarMeta: "{", "META-INF/jarjar/d.jar": deep}, own: []string{"a"}, nested: []string{"deep"}, fails: true},
+		{name: "broken jarjar metadata", files: map[string]string{neoForgeToml: mods("a"), jarJarMeta: "{", "META-INF/jarjar/d.jar": deep}, own: []string{"a"}, fails: true},
 		{name: "listed jar missing", files: map[string]string{jarJarMeta: `{"jars":[{"path":"META-INF/jarjar/no.jar"}]}`}, fails: true},
 		{name: "corrupt nested jar", files: map[string]string{neoForgeToml: mods("a"), "META-INF/jarjar/x.jar": "junk"}, own: []string{"a"}, fails: true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			own, nested, err := ModIDs(writeJar(t, zipOf(t, tt.files)))
+			own, nested, err := ids(writeJar(t, zipOf(t, tt.files)), defaultLimits())
 			if (err != nil) != tt.fails {
 				t.Fatalf("err = %v", err)
 			}
@@ -118,7 +125,7 @@ func TestModIDsLimits(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			lim := base
 			shrink(&lim)
-			if _, _, err := modIDs(outer, lim); err == nil {
+			if _, _, err := ids(outer, lim); err == nil {
 				t.Fatal("limit not enforced")
 			}
 		})
@@ -126,10 +133,57 @@ func TestModIDsLimits(t *testing.T) {
 }
 
 func TestModIDsUnreadable(t *testing.T) {
-	if _, _, err := ModIDs(writeJar(t, "junk")); model.CodeOf(err) != model.CodeIntegrity {
+	if _, _, err := ids(writeJar(t, "junk"), defaultLimits()); model.CodeOf(err) != model.CodeIntegrity {
 		t.Fatalf("err = %v", err)
 	}
-	if _, _, err := ModIDs(filepath.Join(t.TempDir(), "none")); err == nil {
+	if _, _, err := ids(filepath.Join(t.TempDir(), "none"), defaultLimits()); err == nil {
 		t.Fatal("missing file accepted")
+	}
+}
+
+func modOf(id, version string) string {
+	return "[[mods]]\nmodId=\"" + id + "\"\nversion=\"" + version + "\"\n"
+}
+
+func TestReadVersions(t *testing.T) {
+	const manifest = "Manifest-Version: 1.0\r\nImplementation-Version: 1.21.1-6.0.7\r\nX: y\r\n"
+	old := zipOf(t, map[string]string{neoForgeToml: modOf("lib", "1.0.4") + modOf("main", "9")})
+	newer := zipOf(t, map[string]string{neoForgeToml: modOf("lib", "1.0.10") + modOf("vague", "${file.jarVersion}")})
+	named := zipOf(t, map[string]string{neoForgeToml: modOf("named", "${file.jarVersion}"), "META-INF/MANIFEST.MF": manifest})
+	tests := []struct {
+		name         string
+		files        map[string]string
+		mods, nested map[string]string
+	}{
+		{"plain", map[string]string{neoForgeToml: modOf("a", " 1.0 ")}, map[string]string{"a": "1.0"}, map[string]string{}},
+		{"from the manifest", map[string]string{neoForgeToml: modOf("a", "${file.jarVersion}"), "META-INF/MANIFEST.MF": manifest}, map[string]string{"a": "1.21.1-6.0.7"}, map[string]string{}},
+		{"no manifest", map[string]string{neoForgeToml: modOf("a", "${file.jarVersion}")}, map[string]string{"a": ""}, map[string]string{}},
+		{"other placeholder", map[string]string{neoForgeToml: modOf("a", "${version}")}, map[string]string{"a": ""}, map[string]string{}},
+		{"absurd", map[string]string{neoForgeToml: modOf("a", strings.Repeat("1", 300)) + modOf("b", `1\u0007`)}, map[string]string{"a": "", "b": ""}, map[string]string{}},
+		{"sloppy file", map[string]string{neoForgeToml: modOf("a", "1") + "bad line\n"}, map[string]string{"a": "1"}, map[string]string{}},
+		{
+			"newest nested copy, each with its own manifest", map[string]string{
+				neoForgeToml: modOf("main", "10"), "META-INF/jarjar/a.jar": newer, "META-INF/jarjar/b.jar": old,
+				"META-INF/jars/c.jar": named, jarJarMeta: `{"jars":[{"path":"META-INF/jars/c.jar"}]}`,
+			},
+			map[string]string{"main": "10"}, map[string]string{"lib": "1.0.10", "vague": "", "named": "1.21.1-6.0.7"},
+		},
+		{"newer copy of an own mod", map[string]string{neoForgeToml: modOf("lib", "1.0.9"), "META-INF/jarjar/a.jar": newer}, map[string]string{"lib": "1.0.9"}, map[string]string{"lib": "1.0.10", "vague": ""}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got, err := Read(writeJar(t, zipOf(t, tt.files)))
+			if err != nil || !maps.Equal(got.Mods, tt.mods) || !maps.Equal(got.Nested, tt.nested) || got.Nested == nil {
+				t.Fatalf("got %+v, %v", got, err)
+			}
+		})
+	}
+	for text, want := range map[string]map[string]string{
+		`{"id":"sable-x","version":"2","provides":["old"]}`: {"sable_x": "2", "old": "2"}, `{`: {}, `{}`: {},
+	} {
+		got, err := Read(writeJar(t, zipOf(t, map[string]string{"fabric.mod.json": text})))
+		if err != nil || len(got.Mods) != 0 || got.Nested == nil || !maps.Equal(got.Nested, want) {
+			t.Errorf("fabric %s: %+v, %v", text, got, err)
+		}
 	}
 }

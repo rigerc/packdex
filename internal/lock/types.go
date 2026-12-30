@@ -26,14 +26,16 @@ type Entry struct {
 	Request      *manifest.Request // nil: only a dependency
 	Dependencies []string          // sorted keys
 	ModDexID     int64
-	ModIDs       []string
 	License      string
 	Pairing      model.Pairing
 	Files        map[model.Source]model.FileRef
-	// Requirements holds the version ranges the jar's required dependencies
-	// declare, keyed by mod ID: only minecraft, neoforge and forge, which the
-	// loader check reads. Absent when the jar declares nothing checkable.
-	Requirements map[string][]string
+	// Mods holds the jar's own mod IDs with their versions, "" when unknown.
+	Mods map[string]string
+	// NestedMods is the same for the jars inside it. nil means that the jar was
+	// not read in full, unlike an empty map.
+	NestedMods map[string]string
+	// Requirements holds what the jar's loader metadata requires, by mod ID.
+	Requirements map[string][]model.Requirement
 }
 
 // File returns the record that is installed.

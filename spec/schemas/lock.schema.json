@@ -1,11 +1,11 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
   "title": "packdex.lock",
-  "description": "Pack lock, version 1. Generated; do not edit.",
+  "description": "Pack lock, version 2. Generated; do not edit.",
   "type": "object",
   "properties": {
     "lock_version": {
-      "const": 1
+      "const": 2
     },
     "minecraft": {
       "$ref": "#/definitions/minecraft"
@@ -31,6 +31,19 @@
   ],
   "additionalProperties": false,
   "definitions": {
+    "mod_id": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_.-]{1,64}$"
+    },
+    "mods": {
+      "type": "object",
+      "propertyNames": {
+        "$ref": "#/definitions/mod_id"
+      },
+      "additionalProperties": {
+        "type": "string"
+      }
+    },
     "key": {
       "type": "string",
       "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$"
@@ -224,14 +237,13 @@
           "type": "integer",
           "minimum": 1
         },
-        "mod_ids": {
-          "type": "array",
-          "items": {
-            "type": "string",
-            "minLength": 1
-          },
-          "uniqueItems": true,
-          "description": "Loader mod IDs read from the jar, sorted."
+        "mods": {
+          "$ref": "#/definitions/mods",
+          "description": "The jar's own mod IDs with their versions. An empty version is unknown."
+        },
+        "nested_mods": {
+          "$ref": "#/definitions/mods",
+          "description": "The same for the jars inside it, the newest copy of each. Absent: the jar was not read in full."
         },
         "license": {
           "type": "string",
@@ -251,21 +263,32 @@
         "requirements": {
           "type": "object",
           "propertyNames": {
-            "enum": [
-              "minecraft",
-              "neoforge",
-              "forge"
-            ]
+            "$ref": "#/definitions/mod_id"
           },
           "additionalProperties": {
             "type": "array",
             "items": {
-              "type": "string",
-              "minLength": 1
+              "type": "object",
+              "properties": {
+                "range": {
+                  "type": "string",
+                  "minLength": 1,
+                  "description": "Maven version range. Absent: any version."
+                },
+                "side": {
+                  "enum": [
+                    "client",
+                    "server"
+                  ],
+                  "description": "Absent: both sides."
+                }
+              },
+              "additionalProperties": false
             },
-            "minItems": 1
+            "minItems": 1,
+            "uniqueItems": true
           },
-          "description": "Version ranges the jar's required dependencies declare, read from the loader metadata. Checked against the pack's loader and Minecraft versions; absent when nothing checkable is declared."
+          "description": "What the jar's loader metadata requires, by mod ID. Absent when it requires nothing checkable."
         },
         "files": {
           "type": "object",

@@ -104,8 +104,8 @@ func TestResolveNewEntryAndSources(t *testing.T) {
 			if e.Source == cf && e.File().Hashes.SHA512 == "" {
 				t.Fatal("curseforge source without sha512")
 			}
-			if !slices.Equal(e.ModIDs, []string{"a"}) {
-				t.Fatalf("mod IDs = %v", e.ModIDs)
+			if !maps.Equal(e.Mods, map[string]string{"a": "1"}) {
+				t.Fatalf("mod IDs = %v", e.Mods)
 			}
 		})
 	}
@@ -205,7 +205,7 @@ func TestResourcePackDependencyOfAMod(t *testing.T) {
 	p.Type, p.Side = model.TypeResourcePack, ""
 	w.mr.projects["mr-pack"] = p
 	got := resolveOK(t, w.resolver(), testManifest(plain("a")), nil).Lock.Entries["pack"]
-	if got.Type != model.TypeResourcePack || got.Side != model.SideClient || len(got.ModIDs) != 0 {
+	if got.Type != model.TypeResourcePack || got.Side != model.SideClient || len(got.Mods) != 0 {
 		t.Fatalf("entry = %+v", got)
 	}
 }
@@ -437,7 +437,7 @@ func TestMinecraftChangeRebuildsDependencies(t *testing.T) {
 	// old is a dependency the new version of a no longer has, and it has no
 	// release for the new Minecraft version.
 	stale := cloneEntry(first.Entries["lib"])
-	stale.ModIDs = []string{"old"}
+	stale.Mods = map[string]string{"old": "1"}
 	first.Entries["old"] = stale
 	a := first.Entries["a"]
 	a.Dependencies = []string{"lib", "old"}
@@ -519,7 +519,7 @@ func TestResultIsAValidLock(t *testing.T) {
 	w.ids = []catalog.Identity{{ModDexID: 1, ModrinthID: "AAAAAAAA", CurseForgeID: "", Slug: "aa", Name: "aa", Type: model.TypeMod}}
 	r := w.resolver()
 	r.Fetch = func(_ context.Context, _ string, f model.FileRef) (Download, error) {
-		return Download{Hashes: model.Hashes{SHA1: hex(40), SHA512: hex(128), Fingerprint: 3}, Size: 4, ModIDs: w.modIDs[f.ProjectID]}, nil
+		return Download{Hashes: model.Hashes{SHA1: hex(40), SHA512: hex(128), Fingerprint: 3}, Size: 4, Metadata: w.metadata(f.ProjectID)}, nil
 	}
 	m := testManifest(plain("aa", "only"))
 	m.Loader.Version = "21.1.1"

@@ -12,7 +12,7 @@ import (
 )
 
 // Version is the lock_version this package writes.
-const Version = 1
+const Version = 2
 
 // The structs below declare fields in byte order of their JSON names, which is
 // the order the canonical form requires.
@@ -30,19 +30,25 @@ type loaderJSON struct {
 }
 
 type entryJSON struct {
-	Dependencies []string            `json:"dependencies"`
-	Files        filesJSON           `json:"files"`
-	License      *string             `json:"license,omitempty"`
-	ModIDs       []string            `json:"mod_ids,omitempty"`
-	ModDexID     *int64              `json:"moddex_id,omitempty"`
-	Name         string              `json:"name"`
-	Pairing      string              `json:"pairing"`
-	Request      *requestJSON        `json:"request,omitempty"`
-	Requirements map[string][]string `json:"requirements,omitempty"`
-	Side         string              `json:"side"`
-	Source       string              `json:"source"`
-	Type         string              `json:"type"`
-	Version      string              `json:"version"`
+	Dependencies []string                     `json:"dependencies"`
+	Files        filesJSON                    `json:"files"`
+	License      *string                      `json:"license,omitempty"`
+	ModDexID     *int64                       `json:"moddex_id,omitempty"`
+	Mods         map[string]string            `json:"mods,omitempty"`
+	Name         string                       `json:"name"`
+	NestedMods   map[string]string            `json:"nested_mods,omitzero"`
+	Pairing      string                       `json:"pairing"`
+	Request      *requestJSON                 `json:"request,omitempty"`
+	Requirements map[string][]requirementJSON `json:"requirements,omitempty"`
+	Side         string                       `json:"side"`
+	Source       string                       `json:"source"`
+	Type         string                       `json:"type"`
+	Version      string                       `json:"version"`
+}
+
+type requirementJSON struct {
+	Range *string `json:"range,omitempty"`
+	Side  *string `json:"side,omitempty"`
 }
 
 type requestJSON struct {
@@ -153,6 +159,7 @@ func checkKeys(data []byte) error {
 	dec.UseNumber()
 	type frame struct {
 		object bool
+		modIDs bool // the keys are mod IDs, which are not field names
 		key    bool // the next string is a key
 		seen   []string
 	}
@@ -171,7 +178,7 @@ func checkKeys(data []byte) error {
 			top = stack[len(stack)-1]
 		}
 		if name, ok := token.(string); ok && top != nil && top.object && top.key {
-			if strings.ToLower(name) != name || strings.ContainsFunc(name, func(r rune) bool { return r > 127 }) {
+			if !top.modIDs && (strings.ToLower(name) != name || strings.ContainsFunc(name, func(r rune) bool { return r > 127 })) {
 				return fmt.Errorf("unknown field %q", name)
 			}
 			if slices.Contains(top.seen, name) {
@@ -196,9 +203,18 @@ func checkKeys(data []byte) error {
 			top.key = true
 		}
 		if token == json.Delim('{') {
-			stack = append(stack, &frame{object: true, key: true, seen: nil})
+			// The document, entries and the entry are open around a field.
+			field := len(stack) == 3 && slices.Contains([]string{"mods", "nested_mods", "requirements"}, last(top.seen))
+			stack = append(stack, &frame{object: true, modIDs: field, key: true, seen: nil})
 		} else if token == json.Delim('[') {
-			stack = append(stack, &frame{object: false, key: false, seen: nil})
+			stack = append(stack, &frame{object: false, modIDs: false, key: false, seen: nil})
 		}
 	}
+}
+
+func last(names []string) string {
+	if len(names) == 0 {
+		return ""
+	}
+	return names[len(names)-1]
 }

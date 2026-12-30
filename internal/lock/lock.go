@@ -31,17 +31,17 @@ func Parse(data []byte) (*Lock, error) {
 	if err := json.Unmarshal(data, &head); err != nil {
 		return nil, invalid("not valid JSON: " + err.Error())
 	}
-	// Older versions get migrated here, in memory, once there are any.
-	switch {
-	case head.LockVersion > Version:
+	if head.LockVersion > Version {
 		return nil, &model.Error{
 			Code: model.CodeFormatTooNew, Message: fmt.Sprintf("%s has lock_version %g; this packdex reads %d", Filename, head.LockVersion, Version),
 			Hint: "Upgrade packdex", Entries: nil, Err: nil,
 		}
-	case head.LockVersion != Version:
-		return nil, invalid("lock_version must be 1")
 	}
 	if err := checkKeys(data); err != nil {
+		return nil, invalid(err.Error())
+	}
+	data, err := upgrade(data, head.LockVersion)
+	if err != nil {
 		return nil, invalid(err.Error())
 	}
 	var raw lockJSON
@@ -80,11 +80,30 @@ func decodeEntry(key string, raw entryJSON) (Entry, error) {
 	e := Entry{
 		Type: model.Type(raw.Type), Name: raw.Name, Version: raw.Version,
 		Side: model.Side(raw.Side), Source: model.Source(raw.Source), Request: nil,
-		Dependencies: raw.Dependencies, ModDexID: 0, ModIDs: raw.ModIDs, License: "",
-		Pairing: model.Pairing(raw.Pairing), Requirements: raw.Requirements, Files: map[model.Source]model.FileRef{},
+		Dependencies: raw.Dependencies, ModDexID: 0, Mods: raw.Mods, NestedMods: raw.NestedMods, License: "",
+		Pairing: model.Pairing(raw.Pairing), Requirements: nil, Files: map[model.Source]model.FileRef{},
 	}
 	if raw.Dependencies == nil {
 		return e, invalid(key+": dependencies is required", key)
+	}
+	if raw.Requirements != nil {
+		e.Requirements = make(map[string][]model.Requirement, len(raw.Requirements))
+	}
+	for id, list := range raw.Requirements {
+		e.Requirements[id] = make([]model.Requirement, len(list))
+		for i, r := range list {
+			if r.Range != nil && *r.Range == "" || r.Side != nil && *r.Side != string(model.SideClient) && *r.Side != string(model.SideServer) {
+				return e, invalid(key+": requirements of "+id+" need a non-empty range, and a side of client or server", key)
+			}
+			need := model.Requirement{Range: "", Side: model.SideBoth}
+			if r.Range != nil {
+				need.Range = *r.Range
+			}
+			if r.Side != nil {
+				need.Side = model.Side(*r.Side)
+			}
+			e.Requirements[id][i] = need
+		}
 	}
 	if raw.License != nil {
 		if e.License = *raw.License; e.License == "" {
@@ -227,10 +246,22 @@ func optional[T ~string](v T) *string {
 func encodeEntry(key string, e Entry) (entryJSON, error) {
 	out := entryJSON{
 		Dependencies: sortedSet(e.Dependencies), Files: filesJSON{CurseForge: nil, GitHub: nil, Local: nil, Modrinth: nil, URL: nil},
-		License: optional(e.License), ModIDs: sortedSet(e.ModIDs), ModDexID: nil,
+		License: optional(e.License), Mods: e.Mods, NestedMods: e.NestedMods, ModDexID: nil,
 		Name: e.Name, Pairing: string(e.Pairing), Request: nil,
-		Requirements: e.Requirements,
+		Requirements: nil,
 		Side:         string(e.Side), Source: string(e.Source), Type: string(e.Type), Version: e.Version,
+	}
+	if len(e.Requirements) > 0 {
+		out.Requirements = make(map[string][]requirementJSON, len(e.Requirements))
+	}
+	for id, list := range e.Requirements {
+		for _, r := range list {
+			side := r.Side
+			if side == model.SideBoth {
+				side = ""
+			}
+			out.Requirements[id] = append(out.Requirements[id], requirementJSON{Range: optional(r.Range), Side: optional(side)})
+		}
 	}
 	if e.ModDexID != 0 {
 		out.ModDexID = &e.ModDexID

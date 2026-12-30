@@ -17,6 +17,7 @@ import (
 	"github.com/rigerc/packdex/internal/lock"
 	"github.com/rigerc/packdex/internal/manifest"
 	"github.com/rigerc/packdex/internal/model"
+	"github.com/rigerc/packdex/internal/resolve"
 )
 
 // Warning codes of install.
@@ -195,6 +196,10 @@ func (d *Deps) install(ctx context.Context, q InstallRequest, hold installHold) 
 	// requirements; only a pack installed exactly as locked needs this.
 	if !src.local {
 		warnings = append(warnings, requirementWarnings(p.Lock)...)
+		problems := slices.DeleteFunc(resolve.CheckMods(p.Lock, p.Manifest, shipsJars(packDir)), func(x resolve.ModProblem) bool {
+			return x.Side != model.SideBoth && x.Side != res.Side
+		})
+		warnings = append(warnings, modWarnings(problems)...)
 	}
 	if src.local && q.To != "" && !q.DryRun && !hold.forget {
 		if err := install.WriteLocal(packDir, local.Set(res.Side, target.Dir)); err != nil {

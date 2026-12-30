@@ -13,7 +13,7 @@ func (r *runner) auditCommand() *cobra.Command {
 	var strict bool
 	cmd := &cobra.Command{
 		Use:   "audit",
-		Short: "Report risks: delisted, incompatible, unpaired, licenses, disclosures",
+		Short: "Report risks: delisted, incompatible, missing mods, unpaired, licenses, disclosures",
 		Args:  cobra.NoArgs,
 	}
 	cmd.RunE = func(cmd *cobra.Command, _ []string) error {
@@ -33,5 +33,11 @@ func auditText(p *printer, res app.AuditResult) {
 	p.line("%d entries, %d findings", res.Entries, len(res.Findings))
 	if len(res.Unchecked) > 0 {
 		p.line("delisting and disclosures from ModDex are unavailable for: %s", strings.Join(res.Unchecked, ", "))
+	}
+	if len(res.Unread) > 0 {
+		p.line("what mods need of each other was not fully checked: %d jars were not read yet. Run packdex install, then audit again", len(res.Unread))
+	}
+	if res.Unlisted {
+		p.line("what mods need of each other was not checked: files/ has mod jars that packdex.lock does not list")
 	}
 }

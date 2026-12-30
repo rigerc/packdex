@@ -17,18 +17,31 @@ type Unmet struct {
 	Unreadable []string // ranges that say nothing checkable
 }
 
+// Checks reports whether a mod ID is one that CheckRequirements knows: the game
+// or the loader.
+func Checks(id string) bool {
+	return id == "minecraft" || id == model.LoaderNeoForge || id == "forge"
+}
+
 // CheckRequirements compares the version ranges a jar declares, keyed by mod
-// ID, with the pack's versions. Every range must hold. Only IDs with a problem
-// are returned, sorted.
-func CheckRequirements(minecraft, version string, requirements map[string][]string) []Unmet {
+// ID, with the pack's versions. Every range must hold. Requirements on other
+// mods are skipped. Only IDs with a problem are returned, sorted.
+func CheckRequirements(minecraft, version string, requirements map[string][]model.Requirement) []Unmet {
 	var out []Unmet
 	for _, id := range slices.Sorted(maps.Keys(requirements)) {
+		if !Checks(id) {
+			continue
+		}
 		u := Unmet{ID: id, Have: version, Ranges: nil, Unreadable: nil}
 		if id == "minecraft" {
 			u.Have = minecraft
 		}
 		alias := compatible(minecraft, id)
-		for _, rng := range requirements[id] {
+		for _, r := range requirements[id] {
+			rng := r.Range
+			if rng == "" {
+				continue
+			}
 			ok, readable := Satisfies(u.Have, rng)
 			if !ok && readable && alias != "" {
 				ok, _ = Satisfies(alias, rng)
@@ -72,6 +85,18 @@ func compatible(minecraft, id string) string {
 // version satisfies. readable is false for a range that cannot be parsed,
 // which says nothing about the version.
 func Satisfies(version, rng string) (ok, readable bool) {
+	return satisfies(version, rng, compareVersionText)
+}
+
+// ModSatisfies is Satisfies for the versions of mods, which mod authors choose
+// freely. They are ordered as Maven does, which is what the loader uses.
+func ModSatisfies(version, rng string) (ok, readable bool) {
+	return satisfies(version, rng, func(a, b string) (int, bool) { return CompareModVersions(a, b), true })
+}
+
+type comparer func(a, b string) (order int, readable bool)
+
+func satisfies(version, rng string, compare comparer) (ok, readable bool) {
 	rng = strings.TrimSpace(rng)
 	if rng == "" {
 		return false, false
@@ -80,7 +105,7 @@ func Satisfies(version, rng string) (ok, readable bool) {
 		return true, true
 	}
 	for _, set := range splitRanges(rng) {
-		inside, parsed := satisfiesOne(version, strings.TrimSpace(set))
+		inside, parsed := satisfiesOne(version, strings.TrimSpace(set), compare)
 		if !parsed {
 			return false, false
 		}
@@ -114,7 +139,7 @@ func splitRanges(rng string) []string {
 
 // satisfiesOne reports whether version matches one set: "[a,b]", "(a,b)",
 // either end empty for unbounded, or "[a]" for exactly a.
-func satisfiesOne(version, set string) (ok, readable bool) {
+func satisfiesOne(version, set string, compare comparer) (ok, readable bool) {
 	if len(set) < 2 || set[0] != '[' && set[0] != '(' {
 		return false, false
 	}
@@ -124,20 +149,20 @@ func satisfiesOne(version, set string) (ok, readable bool) {
 	}
 	low, high, found := strings.Cut(set[1:len(set)-1], ",")
 	if !found {
-		order, parsed := compareVersionText(version, strings.TrimSpace(low))
+		order, parsed := compare(version, strings.TrimSpace(low))
 		return parsed && order == 0, parsed
 	}
 	low, high = strings.TrimSpace(low), strings.TrimSpace(high)
 	ok = true
 	if low != "" {
-		order, parsed := compareVersionText(version, low)
+		order, parsed := compare(version, low)
 		if !parsed {
 			return false, false
 		}
 		ok = order > 0 || order == 0 && set[0] == '['
 	}
 	if high != "" {
-		order, parsed := compareVersionText(version, high)
+		order, parsed := compare(version, high)
 		if !parsed {
 			return false, false
 		}

@@ -368,7 +368,7 @@ func duplicateModIDs(l *lock.Lock, m *manifest.Manifest) error {
 			continue
 		}
 		side := cmp.Or(settings.Side, e.Side, model.SideBoth)
-		for _, id := range e.ModIDs {
+		for _, id := range slices.Sorted(maps.Keys(e.Mods)) {
 			for _, o := range seen[id] {
 				if o.side == side || o.side == model.SideBoth || side == model.SideBoth {
 					return &model.Error{

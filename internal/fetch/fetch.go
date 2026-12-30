@@ -113,6 +113,20 @@ func (f *Fetcher) Fetch(ctx context.Context, ref model.FileRef) (Result, error) 
 	}
 }
 
+// Cached is Fetch for a file that needs no download: one in the cache or, for a
+// local file, in the pack.
+func (f *Fetcher) Cached(ctx context.Context, ref model.FileRef) (Result, bool) {
+	ref, err := f.check(ref)
+	if err != nil {
+		return noResult(), false
+	}
+	if ref.Source == model.Local {
+		res, err := f.local(ctx, ref)
+		return res, err == nil
+	}
+	return f.cached(ref)
+}
+
 // FetchAll downloads every file, keyed like the input. It tries all files and
 // reports every failure in one error whose Entries are the failed keys.
 func (f *Fetcher) FetchAll(ctx context.Context, files map[string]model.FileRef) (map[string]Result, error) {

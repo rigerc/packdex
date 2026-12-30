@@ -195,10 +195,10 @@ func lockedPack(t *testing.T, w *world, dir string) {
 	ref.URL = "https://cdn.modrinth.com/BBBBBBBB"
 	e := lock.Entry{
 		Type: model.TypeMod, Name: "Jeix", Version: "1.0", Side: model.SideBoth, Source: model.Modrinth,
-		Request: &manifest.Request{}, Dependencies: []string{}, ModDexID: 0, ModIDs: []string{"jeix"},
+		Request: &manifest.Request{}, Dependencies: []string{}, ModDexID: 0, Mods: map[string]string{"jeix": "1.0"},
 		License: "MIT", Pairing: model.PairNone,
 		Files:        map[model.Source]model.FileRef{model.Modrinth: ref},
-		Requirements: map[string][]string{"neoforge": {"[99,)"}},
+		Requirements: map[string][]model.Requirement{"neoforge": {{Range: "[99,)", Side: model.SideBoth}}},
 	}
 	l := &lock.Lock{Minecraft: "1.21.1", Loader: model.Loader{Name: model.LoaderNeoForge, Version: "21.1.200"}, Entries: map[string]lock.Entry{"jeix": e}}
 	src, err := manifest.Render(&manifest.Manifest{

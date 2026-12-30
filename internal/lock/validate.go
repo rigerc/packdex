@@ -32,9 +32,24 @@ func checkPack(l *Lock) error {
 	return nil
 }
 
-func unique(values []string, ok func(string) bool) bool {
+func unique[T comparable](values []T, ok func(T) bool) bool {
 	for i, v := range values {
 		if !ok(v) || slices.Contains(values[:i], v) {
+			return false
+		}
+	}
+	return true
+}
+
+func validModID(id string) bool {
+	return id != "" && len(id) <= 64 && !strings.ContainsFunc(id, func(r rune) bool {
+		return r > 127 || !unicode.IsLetter(r) && !unicode.IsDigit(r) && !strings.ContainsRune("_.-", r)
+	})
+}
+
+func validMods(mods map[string]string) bool {
+	for id, version := range mods {
+		if !validModID(id) || strings.ContainsFunc(version, unicode.IsControl) {
 			return false
 		}
 	}
@@ -55,19 +70,20 @@ func checkEntry(key string, e Entry) error {
 		return fail("side must be both, client or server")
 	case !unique(e.Dependencies, model.ValidKey):
 		return fail("dependencies must be distinct keys")
-	case !unique(e.ModIDs, func(id string) bool { return id != "" }):
-		return fail("mod_ids must be distinct and not empty")
+	case !validMods(e.Mods) || !validMods(e.NestedMods):
+		return fail("mods and nested_mods must map mod ids to versions")
 	case e.ModDexID < 0:
 		return fail("moddex_id must be at least 1")
 	}
 	for _, id := range slices.Sorted(maps.Keys(e.Requirements)) {
-		switch id {
-		case "minecraft", "neoforge", "forge":
-		default:
+		if !validModID(id) {
 			return fail("requirements holds the mod id " + strconv.Quote(id))
 		}
-		if len(e.Requirements[id]) == 0 || slices.Contains(e.Requirements[id], "") {
-			return fail("requirements of " + id + " needs a non-empty range")
+		if len(e.Requirements[id]) == 0 {
+			return fail("requirements of " + id + " is empty")
+		}
+		if !unique(e.Requirements[id], func(r model.Requirement) bool { return !strings.ContainsFunc(r.Range, unicode.IsControl) }) {
+			return fail("requirements of " + id + " must be distinct and printable")
 		}
 	}
 	for _, source := range slices.Sorted(maps.Keys(e.Files)) {
@@ -211,7 +227,7 @@ func collisions(l *Lock, m *manifest.Manifest, keys []string) error {
 		if !override.StartsOn() {
 			continue
 		}
-		for _, id := range e.ModIDs {
+		for _, id := range slices.Sorted(maps.Keys(e.Mods)) {
 			if other, ok := claim(mods, id, who); !ok {
 				return invalid(fmt.Sprintf("%s and %s both contain the mod %q", other, key, id), other, key)
 			}

@@ -128,13 +128,15 @@ func (s *session) matchWanted(entries map[string]lock.Entry, w wanted) string {
 	return s.match(entries, other, w.id.ID(other))
 }
 
-func matchModID(entries map[string]lock.Entry, ids []string) string {
+func matchModID(entries map[string]lock.Entry, mods map[string]string) string {
 	for _, k := range slices.Sorted(maps.Keys(entries)) {
 		if entries[k].Type != model.TypeMod {
 			continue
 		}
-		if slices.ContainsFunc(entries[k].ModIDs, func(id string) bool { return slices.Contains(ids, id) }) {
-			return k
+		for id := range entries[k].Mods {
+			if _, ok := mods[id]; ok {
+				return k
+			}
 		}
 	}
 	return ""
@@ -377,7 +379,7 @@ func (s *session) add(ctx context.Context, wants []wanted) ([]string, error) {
 		f := found[i]
 		key := cmp.Or(
 			s.match(s.entries, f.entry.Source, f.entry.File().ProjectID),
-			matchModID(s.entries, f.entry.ModIDs),
+			matchModID(s.entries, f.entry.Mods),
 		)
 		if key == "" {
 			if key, err = s.newKey(jobs[i], f); err != nil {
@@ -467,7 +469,7 @@ func (s *session) newKey(j job, f resolved) (string, error) {
 		return j.key, nil
 	}
 	// A dependency matched by mod ID only after resolution keeps its old key.
-	if k := matchModID(s.stash, f.entry.ModIDs); k != "" {
+	if k := matchModID(s.stash, f.entry.Mods); k != "" {
 		return k, nil
 	}
 	key, err := model.KeyFromSlug(cmp.Or(f.slug, f.entry.Name, f.entry.File().ProjectID), taken)

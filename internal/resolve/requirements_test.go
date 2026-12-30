@@ -18,7 +18,7 @@ func TestResolveRequirements(t *testing.T) {
 	}{
 		{name: "older than declared fails", requires: map[string]map[string][]string{"mr-a": newer}, code: model.CodeLoaderUnsatisfied},
 		{name: "satisfied resolves", requires: map[string]map[string][]string{"mr-a": {"neoforge": {"[21,)"}}}},
-		{name: "nothing declared resolves", requires: map[string]map[string][]string{"mr-a": {"friend": {"[1,)"}}}},
+		{name: "another mod is not the resolver's business", requires: map[string]map[string][]string{"mr-a": {"friend": {"[1,)"}}}},
 		{name: "minecraft is checked too", requires: map[string]map[string][]string{"mr-a": {"minecraft": {"[1.21,)"}}}},
 		{name: "minecraft too new fails", requires: map[string]map[string][]string{"mr-a": {"minecraft": {"[1.22,)"}}}, code: model.CodeLoaderUnsatisfied},
 		{name: "force turns it into a warning", requires: map[string]map[string][]string{"mr-a": newer}, force: true, code: model.CodeLoaderUnsatisfied},
@@ -51,22 +51,8 @@ func TestResolveRequirements(t *testing.T) {
 					t.Fatalf("warning = %+v", warning)
 				}
 			}
-			if tt.requires["mr-a"] == nil || len(lockRequirements(tt.requires["mr-a"])) == 0 {
-				if len(e.Requirements) != 0 {
-					t.Fatalf("requirements = %v", e.Requirements)
-				}
-				return
-			}
 			if len(e.Requirements) == 0 {
 				t.Fatal("requirements were not stored")
-			}
-			// Only what the check can use is kept.
-			for id := range e.Requirements {
-				switch id {
-				case "minecraft", "neoforge", "forge":
-				default:
-					t.Fatalf("stored the uncheckable id %q", id)
-				}
 			}
 		})
 	}

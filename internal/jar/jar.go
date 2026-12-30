@@ -1,4 +1,4 @@
-// Package jar reads hashes and mod IDs from downloaded files.
+// Package jar reads hashes and mod metadata from downloaded files.
 package jar
 
 import (
