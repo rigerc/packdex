@@ -12,6 +12,7 @@ import (
 	"github.com/rigerc/packdex/internal/launcher/cmdlauncher"
 	"github.com/rigerc/packdex/internal/launcher/pandora"
 	"github.com/rigerc/packdex/internal/launcher/prism"
+	"github.com/rigerc/packdex/internal/loader"
 	"github.com/rigerc/packdex/internal/model"
 	"github.com/rigerc/packdex/internal/resolve"
 )
@@ -283,7 +284,7 @@ func (d *Deps) LauncherCreate(ctx context.Context, q LauncherCreateRequest) (Lau
 		return res, err
 	}
 	inst, err := adapter.Create(ctx, launcher.Spec{
-		Name: q.Instance, Minecraft: p.Manifest.Minecraft, LoaderVersion: p.Manifest.Loader.Version,
+		Name: q.Instance, Minecraft: p.Manifest.Minecraft, Loader: p.Manifest.Loader.Name, LoaderVersion: p.Manifest.Loader.Version,
 	})
 	if err != nil {
 		return res, err
@@ -373,15 +374,16 @@ func (d *Deps) Play(ctx context.Context, q PlayRequest) (PlayResult, []model.War
 	res.Minecraft, res.LoaderVersion = wantMC, wantLoader
 	if inst.Minecraft != wantMC || inst.LoaderVersion != wantLoader {
 		if !local.Launcher.Managed {
+			display := loader.Display(p.Manifest.Loader.Name)
 			return res, warnings, &model.Error{
 				Code: model.CodeConflict,
-				Message: fmt.Sprintf("instance %s uses Minecraft %s and NeoForge %s, but the pack needs Minecraft %s and NeoForge %s",
-					inst.Name, describeVersion(inst.Minecraft), describeVersion(inst.LoaderVersion), wantMC, wantLoader),
+				Message: fmt.Sprintf("instance %s uses Minecraft %s and %s %s, but the pack needs Minecraft %s and %s %s",
+					inst.Name, describeVersion(inst.Minecraft), display, describeVersion(inst.LoaderVersion), wantMC, display, wantLoader),
 				Hint: "Change the instance's versions in " + string(parsed) + ", or create one with packdex launcher create " +
 					string(parsed) + " <instance>", Entries: nil, Err: nil,
 			}
 		}
-		if err := adapter.SetVersions(ctx, inst, launcher.Spec{Name: inst.Name, Minecraft: wantMC, LoaderVersion: wantLoader}); err != nil {
+		if err := adapter.SetVersions(ctx, inst, launcher.Spec{Name: inst.Name, Minecraft: wantMC, Loader: p.Manifest.Loader.Name, LoaderVersion: wantLoader}); err != nil {
 			return res, warnings, err
 		}
 		res.Updated = true

@@ -77,7 +77,7 @@ func (c *Client) List(ctx context.Context, minecraft string) ([]string, error) {
 }
 
 func lineOf(minecraft string) string {
-	line, err := model.LoaderLine(minecraft)
+	line, err := neoforgeLine(minecraft)
 	if err != nil {
 		return minecraft
 	}
@@ -87,7 +87,7 @@ func lineOf(minecraft string) string {
 // list fetches the maven's version list and splits it into the releases and
 // betas of the Minecraft version's NeoForge line, each sorted oldest first.
 func (c *Client) list(ctx context.Context, minecraft string) ([]version, []version, error) {
-	line, err := model.LoaderLine(minecraft)
+	line, err := neoforgeLine(minecraft)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -106,7 +106,7 @@ func (c *Client) list(ctx context.Context, minecraft string) ([]version, []versi
 func (c *Client) NewestWithRelease(ctx context.Context, minecrafts []string) (string, error) {
 	fetched := map[string][]string{}
 	for _, minecraft := range minecrafts {
-		line, err := model.LoaderLine(minecraft)
+		line, err := neoforgeLine(minecraft)
 		if err != nil {
 			return "", err
 		}

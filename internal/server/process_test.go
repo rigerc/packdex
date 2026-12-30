@@ -15,6 +15,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/rigerc/packdex/internal/loader"
 	"github.com/rigerc/packdex/internal/model"
 )
 
@@ -80,7 +81,7 @@ func fakeQuery(t *testing.T, mode string) (RunQuery, *recorder) {
 		"GORACE=atexit_sleep_ms=0")
 	console := newRecorder()
 	return RunQuery{
-		Dir: t.TempDir(), Java: Java{Path: self, Major: 21, Version: "21"}, ArgsFile: "libraries/args.txt",
+		Dir: t.TempDir(), Java: Java{Path: self, Major: 21, Version: "21"}, Loader: "neoforge", ArgsFile: "libraries/args.txt",
 		Args: nil, Env: env, Stdin: nil, Console: console, Check: true, Timeout: patience, Grace: patience, Now: nil,
 	}, console
 }
@@ -475,6 +476,11 @@ func TestChildEnv(t *testing.T) {
 }
 
 func TestReadyLine(t *testing.T) {
+	installed, err := loader.Server(model.LoaderNeoForge)
+	if err != nil {
+		t.Fatal(err)
+	}
+	readyLine := installed.ReadyLine()
 	const prefix = "[21:12:46] [Server thread/INFO] [minecraft/DedicatedServer]: "
 	for line, want := range map[string]bool{
 		doneLine: true,
@@ -492,7 +498,7 @@ func TestReadyLine(t *testing.T) {
 		}
 	}
 	for _, name := range []string{"testdata/run/ready-1.20.1.log", "testdata/run/ready-1.21.1.log"} {
-		c := &console{out: io.Discard, ready: make(chan struct{}), found: false, line: nil, tail: nil}
+		c := &console{out: io.Discard, ready: make(chan struct{}), readyLine: readyLine, found: false, line: nil, tail: nil}
 		data, err := os.ReadFile(name) //nolint:gosec // the fixtures named above
 		if err != nil {
 			t.Fatal(err)

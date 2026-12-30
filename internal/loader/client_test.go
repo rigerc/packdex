@@ -104,12 +104,12 @@ func TestLatestUnreachable(t *testing.T) {
 
 func TestFallback(t *testing.T) {
 	for _, minecraft := range []string{"1.20.1", "1.21.1", "1.21", "1.21.10", "1.21.11", "26.1.2", "26.2", "26.3"} {
-		if got, ok := Fallback(minecraft); !ok || got == "" {
+		if got, ok := (neoforgeLoader{}).Fallback(minecraft); !ok || got == "" {
 			t.Errorf("Fallback(%q) = %q, %v", minecraft, got, ok)
 		}
 	}
 	for _, minecraft := range []string{"1.20.3", "1.21.2", "1.21.9", "26.1", "26.1.1", "26.4", "1.19.2", ""} {
-		if got, ok := Fallback(minecraft); ok {
+		if got, ok := (neoforgeLoader{}).Fallback(minecraft); ok {
 			t.Errorf("Fallback(%q) = %q; want none", minecraft, got)
 		}
 	}
@@ -185,7 +185,7 @@ func TestCheckRequirements(t *testing.T) {
 		{"no alias on 1.21.4", "1.21.4", "21.4.161", "minecraft", "[1.21.3]", true, false},
 		{"unreadable", "1.21.1", "21.1.200", "minecraft", "[1.21,1.21.x]", false, true},
 	} {
-		got := CheckRequirements(c.minecraft, c.version, map[string][]model.Requirement{c.id: {{Range: c.rng, Side: model.SideBoth}}, "other": {{Range: "[99,)"}}})
+		got := CheckRequirements(c.minecraft, model.Loader{Name: model.LoaderNeoForge, Version: c.version}, map[string][]model.Requirement{c.id: {{Range: c.rng, Side: model.SideBoth}}, "other": {{Range: "[99,)"}}})
 		if c.unmet || c.unreadable {
 			if len(got) != 1 || got[0].ID != c.id || (len(got[0].Ranges) > 0) != c.unmet || (len(got[0].Unreadable) > 0) != c.unreadable {
 				t.Errorf("%s: %+v", c.name, got)

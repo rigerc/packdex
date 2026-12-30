@@ -1,6 +1,10 @@
 package loader
 
-import "testing"
+import (
+	"testing"
+
+	"github.com/rigerc/packdex/internal/model"
+)
 
 func TestByName(t *testing.T) {
 	if got := len(All()); got != 1 {
@@ -131,5 +135,24 @@ func TestNeoForgeServerInstall(t *testing.T) {
 		if _, ok := si.ServerInstall("1.21.1", version, "linux"); ok {
 			t.Errorf("ServerInstall accepts version %q", version)
 		}
+	}
+}
+
+func TestUnknownLoader(t *testing.T) {
+	if _, err := Get("rift"); model.CodeOf(err) != model.CodeManifestInvalid {
+		t.Errorf("Get: %v", err)
+	}
+	if _, err := Server("rift"); model.CodeOf(err) != model.CodeManifestInvalid {
+		t.Errorf("Server: %v", err)
+	}
+	if got := Display("rift"); got != "rift" {
+		t.Errorf("Display = %q", got)
+	}
+	if Checks("rift", "minecraft") || Checks(model.LoaderNeoForge, "fabricloader") || !Checks(model.LoaderNeoForge, "forge") {
+		t.Error("Checks takes the IDs of the pack's loader only")
+	}
+	needs := map[string][]model.Requirement{"minecraft": {{Range: "[1.20]", Side: model.SideBoth}}}
+	if got := CheckRequirements("1.21.1", model.Loader{Name: "rift", Version: "1"}, needs); got != nil {
+		t.Errorf("CheckRequirements = %+v", got)
 	}
 }

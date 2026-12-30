@@ -11,6 +11,7 @@ package loader
 
 import (
 	"fmt"
+	"regexp"
 	"strconv"
 	"strings"
 
@@ -35,6 +36,32 @@ type Loader interface {
 	// as this loader's file for that Minecraft version, most preferred first.
 	// An empty minecraft matches every version.
 	FileLoaders(minecraft string) []string
+	// ExportID is the loader's key in the dependencies of a Modrinth pack.
+	ExportID() string
+	// Fallback returns the newest release for the Minecraft version known at
+	// build time, and whether there is one.
+	Fallback(minecraft string) (string, bool)
+	ModRules
+}
+
+// ModRules is how a loader reads what mods require (SPEC sections 5.1 and 5.4).
+type ModRules interface {
+	// VersionedMods holds the mod IDs that stand for the loader itself, with the
+	// name to show for each. Ranges for them are about the loader's version.
+	VersionedMods() map[string]string
+	// ProvidedMods lists the other mod IDs that every game with this loader has
+	// without a jar in the pack.
+	ProvidedMods() []string
+	// Alias names an older version of the game or the loader, by mod ID, whose
+	// mods the loader also accepts on this Minecraft version, or "".
+	Alias(minecraft, id string) string
+	// Satisfies reports whether a version of the game or the loader is inside a
+	// range. readable is false for a range that says nothing checkable.
+	Satisfies(version, rng string) (ok, readable bool)
+	// ModSatisfies is Satisfies for the versions of mods.
+	ModSatisfies(version, rng string) (ok, readable bool)
+	// CompareMods orders two versions of a mod as the loader does.
+	CompareMods(a, b string) int
 }
 
 // ServerInstaller is the knowledge needed to install the loader's server side
@@ -45,6 +72,13 @@ type ServerInstaller interface {
 	// and loader version, for a Go GOOS value. It is false when the loader has
 	// no server installer for them.
 	ServerInstall(minecraft, version, goos string) (ServerSpec, bool)
+	// InstallArgs are the installer's own arguments to install into dir.
+	InstallArgs(minecraft, version, dir string) []string
+	// LaunchArgs are the arguments for Java that start the server from the file
+	// that the installer left.
+	LaunchArgs(file string) []string
+	// ReadyLine matches the console line that says the server is ready.
+	ReadyLine() *regexp.Regexp
 }
 
 // LineChecker is the knowledge of which loader versions belong to a Minecraft
@@ -61,12 +95,9 @@ type LineChecker interface {
 // named loader. Loaders without line knowledge accept every well-shaped
 // version; an unknown loader name is an error.
 func CheckLine(name, minecraft, version string) error {
-	l, ok := ByName(name)
-	if !ok {
-		return &model.Error{
-			Code: model.CodeManifestInvalid, Message: fmt.Sprintf("unsupported loader %q", name),
-			Hint: "Use " + Names(), Entries: nil, Err: nil,
-		}
+	l, err := Get(name)
+	if err != nil {
+		return err
 	}
 	if line, ok := l.(LineChecker); ok {
 		return line.CheckLine(minecraft, version)
@@ -94,6 +125,9 @@ type ServerSpec struct {
 	ArgsFile string
 }
 
+// Default is the name of the loader of a new pack.
+const Default = model.LoaderNeoForge
+
 // All lists the supported loaders in a stable order.
 func All() []Loader {
 	return []Loader{neoforgeLoader{}}
@@ -107,6 +141,42 @@ func ByName(name string) (Loader, bool) {
 		}
 	}
 	return nil, false
+}
+
+// Get is ByName with an error that names the supported loaders.
+func Get(name string) (Loader, error) {
+	l, ok := ByName(name)
+	if !ok {
+		return nil, &model.Error{
+			Code: model.CodeManifestInvalid, Message: fmt.Sprintf("unsupported loader %q", name),
+			Hint: "Use " + Names(), Entries: nil, Err: nil,
+		}
+	}
+	return l, nil
+}
+
+// Server returns the server knowledge of the loader with that name.
+func Server(name string) (ServerInstaller, error) {
+	l, err := Get(name)
+	if err != nil {
+		return nil, err
+	}
+	s, ok := l.(ServerInstaller)
+	if !ok {
+		return nil, &model.Error{
+			Code: model.CodeUsage, Message: l.Display() + " has no server installer",
+			Hint: "Run the server yourself", Entries: nil, Err: nil,
+		}
+	}
+	return s, nil
+}
+
+// Display returns the loader's name for messages; an unknown one stays as it is.
+func Display(name string) string {
+	if l, ok := ByName(name); ok {
+		return l.Display()
+	}
+	return name
 }
 
 // Valid reports whether name is a supported loader name.

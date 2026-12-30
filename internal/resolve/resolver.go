@@ -367,11 +367,11 @@ func (s *session) requirements(l *lock.Lock) error {
 		if _, resolved := s.found[k]; !resolved && !s.packChanged {
 			continue
 		}
-		for _, u := range loader.CheckRequirements(s.pack.minecraft, s.pack.loaderVersion, e.Requirements) {
+		for _, u := range loader.CheckRequirements(s.pack.minecraft, model.Loader{Name: s.pack.loader, Version: s.pack.loaderVersion}, e.Requirements) {
 			if len(u.Unreadable) > 0 {
 				s.warnings = append(s.warnings, model.Warning{
 					Code:    model.CodeIntegrity,
-					Message: fmt.Sprintf("%s: cannot read the %s range %s; it was not checked", k, checkableName(u.ID), strings.Join(u.Unreadable, " and ")),
+					Message: fmt.Sprintf("%s: cannot read the %s range %s; it was not checked", k, u.Name, strings.Join(u.Unreadable, " and ")),
 					Entries: []string{k},
 				})
 			}
@@ -379,7 +379,7 @@ func (s *session) requirements(l *lock.Lock) error {
 				continue
 			}
 			message := fmt.Sprintf("%s needs %s %s, but the pack has %s",
-				k, checkableName(u.ID), strings.Join(u.Ranges, " and "), u.Have)
+				k, u.Name, strings.Join(u.Ranges, " and "), u.Have)
 			if !s.resolver.Force {
 				failed = append(failed, &model.Error{
 					Code:    model.CodeLoaderUnsatisfied,
@@ -399,18 +399,6 @@ func (s *session) requirements(l *lock.Lock) error {
 }
 
 const unsatisfiedHint = "Change the versions in packdex.toml, or pin another file; --force on add, install or update accepts it"
-
-// checkableName says what a required mod ID means for a person.
-func checkableName(id string) string {
-	switch id {
-	case "minecraft":
-		return "Minecraft"
-	case model.LoaderNeoForge:
-		return "NeoForge"
-	default:
-		return "Forge"
-	}
-}
 
 // duplicateModIDs rejects two entries that would load the same mod together.
 // Entries that start off, or never share a side, may (SPEC section 3.5).

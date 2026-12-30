@@ -34,12 +34,9 @@ func InstallLoader(ctx context.Context, q LoaderQuery) (Loader, error) {
 	if err := model.CheckMinecraft(q.Minecraft); err != nil {
 		return none, err
 	}
-	l, ok := loader.ByName(q.Loader)
-	if !ok {
-		return none, &model.Error{
-			Code: model.CodeManifestInvalid, Message: fmt.Sprintf("unsupported loader %q", q.Loader),
-			Hint: "Use " + loader.Names(), Entries: nil, Err: nil,
-		}
+	l, err := loader.Get(q.Loader)
+	if err != nil {
+		return none, err
 	}
 	badVersion := func() error {
 		return &model.Error{
@@ -56,12 +53,9 @@ func InstallLoader(ctx context.Context, q LoaderQuery) (Loader, error) {
 	if err := loader.CheckLine(q.Loader, q.Minecraft, q.Version); err != nil {
 		return none, err
 	}
-	serverInstall, ok := l.(loader.ServerInstaller)
-	if !ok {
-		return none, &model.Error{
-			Code: model.CodeUsage, Message: l.Display() + " has no server installer",
-			Hint: "Run the server yourself", Entries: nil, Err: nil,
-		}
+	serverInstall, err := loader.Server(q.Loader)
+	if err != nil {
+		return none, err
 	}
 	spec, ok := serverInstall.ServerInstall(q.Minecraft, q.Version, runtime.GOOS)
 	if !ok {
@@ -104,7 +98,7 @@ func InstallLoader(ctx context.Context, q LoaderQuery) (Loader, error) {
 			return none, loaderIOError(err, "cannot replace the old "+l.Display()+" installation")
 		}
 	}
-	if err := loaderRun(ctx, q, l, installer, dir); err != nil {
+	if err := loaderRun(ctx, q, l, installer, serverInstall.InstallArgs(q.Minecraft, q.Version, dir), dir); err != nil {
 		return none, err
 	}
 	if args, err = model.SafeJoin(dir, argsFile); err != nil {
@@ -299,7 +293,7 @@ func (o *loaderOutput) lastLines() string {
 
 // loaderRun runs the installer in a temporary folder, where it leaves its log,
 // and keeps the user's user_jvm_args.txt.
-func loaderRun(ctx context.Context, q LoaderQuery, l loader.Loader, installer, dir string) (result error) {
+func loaderRun(ctx context.Context, q LoaderQuery, l loader.Loader, installer string, args []string, dir string) (result error) {
 	work, err := os.MkdirTemp("", "packdex-"+l.Name()+"-*")
 	if err != nil {
 		return loaderIOError(err, "cannot create a temporary folder")
@@ -324,7 +318,7 @@ func loaderRun(ctx context.Context, q LoaderQuery, l loader.Loader, installer, d
 		}()
 	}
 
-	cmd := exec.CommandContext(ctx, q.Java.Path, "-jar", installer, "--install-server", dir) //nolint:gosec // running Java is the purpose
+	cmd := exec.CommandContext(ctx, q.Java.Path, append([]string{"-jar", installer}, args...)...) //nolint:gosec // running Java is the purpose
 	cmd.Dir = work
 	cmd.Env = append([]string{}, q.Env...) // never nil: that would pass on packdex's own environment
 	output := &loaderOutput{log: q.Log, tail: tailBuffer{limit: 16 << 10, data: nil}}

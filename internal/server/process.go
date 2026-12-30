@@ -14,6 +14,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/rigerc/packdex/internal/loader"
 	"github.com/rigerc/packdex/internal/model"
 )
 
@@ -34,12 +35,6 @@ var secretVars = []string{
 	"CURSEFORGE_API_KEY", "MODDEX_TOKEN", "GITHUB_TOKEN",
 	"CF_API_KEY", "MODRINTH_TOKEN", "GH_TOKEN", "GH_ENTERPRISE_TOKEN", "GITHUB_ENTERPRISE_TOKEN",
 }
-
-// readyLine is the dedicated server's own message with its log prefix. Anything
-// looser would also match chat, or a mod that prints "Done".
-var readyLine = regexp.MustCompile(`^\[(?:\d{2}[A-Za-z]{3}\d{4} )?\d{2}:\d{2}:\d{2}(?:[.,]\d{1,3})?\] ` +
-	`\[Server thread/INFO\] \[minecraft/DedicatedServer\]: ` +
-	`Done \(\d+(?:[.,]\d+)?s\)! For help, type "help"$`)
 
 // ChildEnv is base without packdex's credentials. Mods are untrusted code, so no
 // program started here may see them. The result is never nil, because os/exec
@@ -180,11 +175,15 @@ type process struct {
 }
 
 func start(q RunQuery) (*process, error) {
+	installed, err := loader.Server(q.Loader)
+	if err != nil {
+		return nil, err
+	}
 	var args []string
 	if _, err := os.Stat(filepath.Join(q.Dir, userArgs)); !errors.Is(err, fs.ErrNotExist) {
 		args = append(args, "@"+userArgs)
 	}
-	args = append(args, "@"+q.ArgsFile, "--nogui")
+	args = append(append(args, installed.LaunchArgs(q.ArgsFile)...), "--nogui")
 	args = append(args, q.Args...)
 
 	env := q.Env
@@ -224,7 +223,7 @@ func start(q RunQuery) (*process, error) {
 	p := &process{
 		tree: tree, exited: make(chan error, 1), stop: make(chan struct{}), quit: make(chan struct{}),
 		fed: make(chan struct{}), drained: make(chan struct{}),
-		output: &console{out: out, ready: make(chan struct{}), found: false, line: nil, tail: nil},
+		output: &console{out: out, ready: make(chan struct{}), readyLine: installed.ReadyLine(), found: false, line: nil, tail: nil},
 		pipe:   read, input: input, stdin: readInput(q.Stdin), finished: false,
 	}
 	go func() { p.exited <- cmd.Wait() }()
@@ -360,9 +359,11 @@ func (in *userInput) close() {
 type console struct {
 	out   io.Writer
 	ready chan struct{} // closed when the server reports that it is ready
-	found bool
-	line  []byte // the start of the current line, at most lineLimit
-	tail  []string
+	// readyLine matches the line that reports it.
+	readyLine *regexp.Regexp
+	found     bool
+	line      []byte // the start of the current line, at most lineLimit
+	tail      []string
 }
 
 func (c *console) copyFrom(source io.Reader) {
@@ -402,7 +403,7 @@ func (c *console) endLine() {
 	if line == "" {
 		return
 	}
-	if !c.found && readyLine.MatchString(line) {
+	if !c.found && c.readyLine.MatchString(line) {
 		c.found = true
 		close(c.ready)
 	}

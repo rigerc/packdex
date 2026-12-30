@@ -102,9 +102,9 @@ func (r *Resolver) resolveJob(ctx context.Context, p pack, j job) (resolved, err
 	)
 	switch j.req.Source {
 	case model.GitHub:
-		out, err = r.fromGitHub(ctx, j)
+		out, err = r.fromGitHub(ctx, p, j)
 	case model.URL, model.Local:
-		out, err = r.fromFile(ctx, j)
+		out, err = r.fromFile(ctx, p, j)
 	default:
 		out, err = r.fromPlatforms(ctx, p, j)
 		for _, channel := range []model.Channel{model.ChannelBeta, model.ChannelAlpha} {
@@ -292,7 +292,7 @@ func (r *Resolver) fromPlatform(ctx context.Context, p pack, j job, c candidate,
 	got.Size = cmp.Or(got.Size, d.Size)
 	e.Files[e.Source] = got
 	if needsIDs {
-		ReadInto(e, d.Metadata)
+		ReadInto(e, p.loader, d.Metadata)
 	}
 	return out, nil
 }
@@ -321,7 +321,7 @@ func newEntry(t model.Type, name, version string, file model.FileRef) lock.Entry
 	return e
 }
 
-func (r *Resolver) fromGitHub(ctx context.Context, j job) (resolved, error) {
+func (r *Resolver) fromGitHub(ctx context.Context, p pack, j job) (resolved, error) {
 	if r.GitHub == nil {
 		return resolved{}, &model.Error{Code: model.CodeInternal, Message: "no GitHub client", Hint: "", Entries: nil, Err: nil}
 	}
@@ -353,13 +353,13 @@ func (r *Resolver) fromGitHub(ctx context.Context, j job) (resolved, error) {
 	}
 	e := newEntry(j.typ, name, cmp.Or(rel.Version, file.Tag), file)
 	if j.typ == model.TypeMod {
-		ReadInto(&e, d.Metadata)
+		ReadInto(&e, p.loader, d.Metadata)
 	}
 	return resolved{entry: e, deps: nil, published: rel.Published, slug: "", hint: ""}, nil
 }
 
 // fromFile handles url and local entries, which are known only by their bytes.
-func (r *Resolver) fromFile(ctx context.Context, j job) (resolved, error) {
+func (r *Resolver) fromFile(ctx context.Context, p pack, j job) (resolved, error) {
 	var file model.FileRef
 	file.Source = j.req.Source
 	name := ""
@@ -398,7 +398,7 @@ func (r *Resolver) fromFile(ctx context.Context, j job) (resolved, error) {
 	stem := strings.TrimSuffix(name, path.Ext(name))
 	e := newEntry(j.typ, stem, stem, file)
 	if j.typ == model.TypeMod {
-		ReadInto(&e, d.Metadata)
+		ReadInto(&e, p.loader, d.Metadata)
 	}
 	return resolved{entry: e, deps: nil, published: time.Time{}, slug: "", hint: ""}, nil
 }

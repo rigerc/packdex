@@ -187,8 +187,8 @@ func (b *builder) addUnmatched(f *packFile) error {
 	in := newIncoming(f.typ, stem(name), "", "", ref, "", wanted)
 	in.rule.Path = ref.Path
 	// A jar without readable metadata is still a usable file.
-	if read, err := jar.Read(f.staged); err == nil {
-		resolve.ReadInto(&in.entry, read)
+	if read, err := jar.Read(f.staged, b.out.Manifest.Loader.Name); err == nil {
+		resolve.ReadInto(&in.entry, b.out.Manifest.Loader.Name, read)
 	}
 	if _, err := b.add(in); err != nil {
 		return err

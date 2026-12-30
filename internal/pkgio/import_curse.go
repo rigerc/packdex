@@ -32,11 +32,11 @@ func (b *builder) curseForge(ctx context.Context) error {
 	if m.ManifestType != "minecraftModpack" || m.ManifestVersion != 1 {
 		return invalid("only version 1 Minecraft modpack manifests are supported")
 	}
-	loader, err := cfNeoForge(m)
+	packLoader, err := cfPackLoader(m)
 	if err != nil {
 		return err
 	}
-	if err := b.setVersions(m.Name, m.Version, m.Minecraft.Version, loader); err != nil {
+	if err := b.setVersions(m.Name, m.Version, m.Minecraft.Version, packLoader); err != nil {
 		return err
 	}
 	if m.Author != "" {
@@ -57,18 +57,18 @@ func (b *builder) curseForge(ctx context.Context) error {
 	return b.overrides(ctx, []overrideDir{{prefix: folder, side: model.SideBoth}})
 }
 
-func cfNeoForge(m cfManifest) (string, error) {
-	version := ""
+func cfPackLoader(m cfManifest) (model.Loader, error) {
+	found := model.Loader{Name: "", Version: ""}
 	for _, l := range m.Minecraft.ModLoaders {
 		name, v, _ := strings.Cut(l.ID, "-")
 		if !loader.Valid(name) {
-			return "", invalid("the pack needs %s; only %s is supported", strconv.Quote(l.ID), loader.Supported())
+			return found, invalid("the pack needs %s; only %s is supported", strconv.Quote(l.ID), loader.Supported())
 		}
-		if version == "" || l.Primary {
-			version = strings.TrimPrefix(v, m.Minecraft.Version+"-")
+		if found.Version == "" || l.Primary {
+			found = model.Loader{Name: name, Version: strings.TrimPrefix(v, m.Minecraft.Version+"-")}
 		}
 	}
-	return version, nil
+	return found, nil
 }
 
 func (b *builder) curseFiles(ctx context.Context, files []cfFile) error {

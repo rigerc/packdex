@@ -13,7 +13,7 @@ import (
 
 const (
 	// checkMarker says that packdex owns a check folder, also while it is empty
-	// but for NeoForge's libraries.
+	// but for the loader's libraries.
 	checkMarker = "check"
 	metaName    = ".packdex"
 	lockFile    = "lock"

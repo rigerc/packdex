@@ -424,9 +424,9 @@ func globLiteral(name string) string {
 }
 
 // nameOf prefers the mod ID inside a jar over its file name.
-func nameOf(file, filename string) string {
+func nameOf(file, filename, loaderName string) string {
 	// Broken metadata is reported when the entry is resolved.
-	if read, err := jar.Read(file); err == nil && len(read.Mods) > 0 {
+	if read, err := jar.Read(file, loaderName); err == nil && len(read.Mods) > 0 {
 		return slices.Min(slices.Collect(maps.Keys(read.Mods)))
 	}
 	return strings.TrimSuffix(filename, path.Ext(filename))
@@ -454,7 +454,7 @@ func (a *adding) url(ctx context.Context, r ref) error {
 	var e manifest.Entry
 	e.Source, e.URL, e.SHA512 = model.URL, r.value, got.Hashes.SHA512
 	a.policy(&e)
-	key, err := a.newKey(nameOf(got.Path, name))
+	key, err := a.newKey(nameOf(got.Path, name, a.pack.Manifest.Loader.Name))
 	if err != nil {
 		return err
 	}
@@ -476,7 +476,7 @@ func (a *adding) local(ctx context.Context, r ref) error {
 	var e manifest.Entry
 	e.Source, e.Path = model.Local, rel
 	a.policy(&e)
-	key, err := a.newKey(nameOf(r.value, filepath.Base(r.value)))
+	key, err := a.newKey(nameOf(r.value, filepath.Base(r.value), a.pack.Manifest.Loader.Name))
 	if err != nil {
 		return err
 	}

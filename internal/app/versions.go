@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/rigerc/packdex/internal/httpx"
+	"github.com/rigerc/packdex/internal/loader"
 	"github.com/rigerc/packdex/internal/lock"
 	"github.com/rigerc/packdex/internal/manifest"
 	"github.com/rigerc/packdex/internal/model"
@@ -51,7 +52,7 @@ func (d *Deps) MinecraftVersions(ctx context.Context) ([]string, error) {
 }
 
 // DefaultMinecraft picks the version that init preselects from the list: the
-// newest that the given NeoForge version is for, or that NeoForge has a release
+// newest that the given loader version is for, or that the loader has a release
 // for. When that cannot be told it is the newest one.
 func (d *Deps) DefaultMinecraft(ctx context.Context, versions []string, loaderVersion string) string {
 	if len(versions) == 0 {
@@ -59,7 +60,7 @@ func (d *Deps) DefaultMinecraft(ctx context.Context, versions []string, loaderVe
 	}
 	if loaderVersion != "" {
 		for _, v := range versions {
-			if model.CheckLoaderVersion(v, loaderVersion) == nil {
+			if loader.CheckLine(loader.Default, v, loaderVersion) == nil {
 				return v
 			}
 		}
@@ -73,16 +74,16 @@ func (d *Deps) DefaultMinecraft(ctx context.Context, versions []string, loaderVe
 	return versions[0]
 }
 
-// LoaderVersions lists the NeoForge releases of the Minecraft version's line,
+// LoaderVersions lists the loader releases of the Minecraft version's line,
 // newest first, as `init` offers them to pick from.
 func (d *Deps) LoaderVersions(ctx context.Context, minecraft string) ([]string, error) {
 	return d.Loader.List(ctx, minecraft)
 }
 
-// LatestLoader asks for the newest NeoForge of the Minecraft version.
+// LatestLoader asks for the newest loader of the Minecraft version.
 const LatestLoader = "latest"
 
-// VersionsRequest changes the Minecraft or NeoForge version of a pack.
+// VersionsRequest changes the Minecraft or loader version of a pack.
 type VersionsRequest struct {
 	WorkDir       string
 	Minecraft     string // "" keeps it
@@ -139,7 +140,7 @@ func (d *Deps) UpdateVersions(ctx context.Context, q VersionsRequest) (VersionsR
 		return out, warnings, err
 	}
 	out.Changes = diffLocks(before, pack.Lock)
-	if err := out.blocked(q.DropMissing); err != nil {
+	if err := out.blocked(pack.Manifest.Loader.Name, q.DropMissing); err != nil {
 		return out, warnings, err
 	}
 	if q.Check {
@@ -168,7 +169,7 @@ func (d *Deps) setVersions(ctx context.Context, pack *Pack, q VersionsRequest, o
 		if wanted == LatestLoader {
 			wanted = ""
 		}
-		chosen, notice, err := d.initLoader(ctx, minecraft, wanted)
+		chosen, notice, err := d.initLoader(ctx, m.Loader.Name, minecraft, wanted)
 		if err != nil {
 			return nil, err
 		}
@@ -247,7 +248,7 @@ func blockers(pack *Pack, before *lock.Lock, e resolve.NoFile) []Blocked {
 }
 
 // blocked moves what may go to Dropped and fails for the rest.
-func (r *VersionsResult) blocked(drop bool) error {
+func (r *VersionsResult) blocked(loaderName string, drop bool) error {
 	slices.SortFunc(r.Blocked, func(a, b Blocked) int { return strings.Compare(a.Key, b.Key) })
 	var left []Blocked
 	var lines []string
@@ -279,7 +280,7 @@ func (r *VersionsResult) blocked(drop bool) error {
 	}
 	return &model.Error{
 		Code:    model.CodeNoVersion,
-		Message: fmt.Sprintf("cannot move to Minecraft %s with NeoForge %s; entries in the way: %d", r.Minecraft.To, r.Loader.To, len(left)),
+		Message: fmt.Sprintf("cannot move to Minecraft %s with %s %s; entries in the way: %d", r.Minecraft.To, loader.Display(loaderName), r.Loader.To, len(left)),
 		Hint:    hint, Entries: lines, Err: nil,
 	}
 }

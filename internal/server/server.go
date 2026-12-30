@@ -49,14 +49,17 @@ type LoaderQuery struct {
 
 // Loader is an installed loader.
 type Loader struct {
-	ArgsFile  string // unix_args.txt or win_args.txt, relative to Dir with forward slashes
+	ArgsFile  string // the file to start the server from, relative to Dir with forward slashes
 	Installed bool   // false when it was already there
 }
 
 // RunQuery describes one start of the server.
 type RunQuery struct {
-	Dir      string
-	Java     Java
+	Dir  string
+	Java Java
+	// Loader is the pack's loader. It decides how the server is started and
+	// what it prints when it is ready.
+	Loader   string
 	ArgsFile string
 	Args     []string // after --nogui
 	Env      []string // from ChildEnv

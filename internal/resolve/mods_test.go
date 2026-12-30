@@ -21,7 +21,7 @@ func jarred(key, version string, side model.Side, nested map[string]string, requ
 	if nested == nil {
 		nested = map[string]string{}
 	}
-	ReadInto(&e, jar.Metadata{Name: "", Mods: map[string]string{key: version}, Nested: nested, Requires: requires})
+	ReadInto(&e, model.LoaderNeoForge, jar.Metadata{Name: "", Mods: map[string]string{key: version}, Nested: nested, Requires: requires})
 	return e
 }
 
@@ -78,7 +78,7 @@ func TestCheckMods(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			var got []string
-			for _, p := range CheckMods(&lock.Lock{Entries: tt.entries}, testManifest(tt.settings), tt.unlisted) {
+			for _, p := range CheckMods(&lock.Lock{Loader: model.Loader{Name: model.LoaderNeoForge}, Entries: tt.entries}, testManifest(tt.settings), tt.unlisted) {
 				got = append(got, p.String())
 			}
 			if !slices.Equal(got, tt.want) {
@@ -86,14 +86,14 @@ func TestCheckMods(t *testing.T) {
 			}
 		})
 	}
-	l := &lock.Lock{Entries: map[string]lock.Entry{"p": pack, "u": unread(both), "a": wants("", both)}}
+	l := &lock.Lock{Loader: model.Loader{Name: model.LoaderNeoForge}, Entries: map[string]lock.Entry{"p": pack, "u": unread(both), "a": wants("", both)}}
 	if got := Unread(l); !slices.Equal(got, []string{"u"}) {
 		t.Fatalf("unread = %v", got)
 	}
 }
 
 func TestCheckModsServerModsOnClient(t *testing.T) {
-	l := &lock.Lock{Entries: map[string]lock.Entry{
+	l := &lock.Lock{Loader: model.Loader{Name: model.LoaderNeoForge}, Entries: map[string]lock.Entry{
 		"a":   jarred("a", "1", model.SideBoth, nil, map[string][]model.Requirement{"lib": needs("", model.SideBoth)}),
 		"lib": jarred("lib", "1", model.SideServer, nil, nil),
 	}}

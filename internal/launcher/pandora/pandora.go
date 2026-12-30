@@ -111,7 +111,7 @@ func (l *Launcher) Create(_ context.Context, s launcher.Spec) (launcher.Instance
 	}
 	info := map[string]any{
 		"minecraft_version":    s.Minecraft,
-		"loader":               model.LoaderNeoForge,
+		"loader":               s.Loader,
 		"disable_file_syncing": true,
 	}
 	if s.LoaderVersion != "" {
@@ -127,11 +127,11 @@ func (l *Launcher) Create(_ context.Context, s launcher.Spec) (launcher.Instance
 		return launcher.Instance{}, ioError("cannot write Pandora instance settings", err)
 	}
 	return launcher.Instance{
-		Name: s.Name, Path: gameDir, Minecraft: s.Minecraft, LoaderVersion: s.LoaderVersion,
+		Name: s.Name, Path: gameDir, Minecraft: s.Minecraft, Loader: s.Loader, LoaderVersion: s.LoaderVersion,
 	}, nil
 }
 
-// SetVersions updates the Minecraft and NeoForge fields in info_v1.json while
+// SetVersions updates the Minecraft and loader fields in info_v1.json while
 // keeping every other setting as it was.
 func (l *Launcher) SetVersions(_ context.Context, i launcher.Instance, s launcher.Spec) error {
 	root, err := l.instanceRoot(i)
@@ -157,7 +157,7 @@ func (l *Launcher) SetVersions(_ context.Context, i launcher.Instance, s launche
 	if err != nil {
 		return ioError("cannot encode the Minecraft version", err)
 	}
-	loader, err := json.Marshal(model.LoaderNeoForge)
+	loader, err := json.Marshal(s.Loader)
 	if err != nil {
 		return ioError("cannot encode the mod loader", err)
 	}
@@ -328,7 +328,7 @@ func (l *Launcher) fromList(dir string, listed []listEntry) []launcher.Instance 
 		instDir := filepath.Join(instancesDir, entry.Name)
 		inst := launcher.Instance{
 			Name: entry.Name, Path: filepath.Join(instDir, ".minecraft"),
-			Minecraft: entry.Minecraft, LoaderVersion: "",
+			Minecraft: entry.Minecraft, Loader: strings.ToLower(entry.Loader), LoaderVersion: "",
 		}
 		if info, err := readInfo(filepath.Join(instDir, "info_v1.json")); err == nil {
 			if inst.Minecraft == "" {
@@ -364,7 +364,7 @@ func instancesFromDisk(dir string) ([]launcher.Instance, error) {
 		}
 		out = append(out, launcher.Instance{
 			Name: name, Path: filepath.Join(instDir, ".minecraft"),
-			Minecraft: info.MinecraftVersion, LoaderVersion: info.PreferredLoaderVersion,
+			Minecraft: info.MinecraftVersion, Loader: strings.ToLower(info.Loader), LoaderVersion: info.PreferredLoaderVersion,
 		})
 	}
 	sortInstances(out)
