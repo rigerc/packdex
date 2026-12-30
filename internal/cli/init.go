@@ -26,7 +26,7 @@ func (r *runner) initCommand() *cobra.Command {
 				}
 			}
 			if r.mayAsk() {
-				if err := r.askInit(ctx, &q); err != nil {
+				if err := r.prompts().Init(ctx, &q); err != nil {
 					return Output{Data: nil, Text: nil, Warnings: nil}, err
 				}
 			}

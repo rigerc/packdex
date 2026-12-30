@@ -8,8 +8,10 @@ behaviour are defined in `spec/SPEC.md`, which is the authority;
 `spec/IMPLEMENTATION.md` has the package plan and the task list.
 
 Prompts and progress are plain lines on stderr, and stdout carries the result
-(one JSON object with `--json`). There is no TUI framework; do not add one, or an
-LLM agent framework, without an explicit requirement.
+(one JSON object with `--json`). Prompts may use `charm.land/huh/v2` when stdin
+is a real terminal (internal/cli/prompt.go, prompt_huh.go); huh is for prompts
+only. Do not add another TUI framework, or an LLM agent framework, without an
+explicit requirement.
 
 ## Environment
 

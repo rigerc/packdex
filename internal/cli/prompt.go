@@ -33,6 +33,9 @@ type prompter interface {
 	Secret(ctx context.Context, label string) (string, error)
 	// Confirm asks a yes or no question, which no is the default.
 	Confirm(ctx context.Context, label string) (bool, error)
+	// Init asks for a new pack in one screen when the prompter can, or one by
+	// one. Only the values that no flag gave are asked.
+	Init(ctx context.Context, q *app.InitRequest) error
 }
 
 // plainPrompt is the prompter without huh: plain lines on stderr, one line of
@@ -43,9 +46,12 @@ type plainPrompt struct {
 	in *bufio.Reader
 }
 
-// prompts returns the prompter of this run. It is plain whenever huh cannot
-// run, which includes every test.
+// prompts returns the prompter of this run: huh when the terminal can drive it,
+// else the plain prompter, which covers scripts, tests and every other stdin.
 func (r *runner) prompts() prompter {
+	if r.useHuh() {
+		return huhPrompt{r: r}
+	}
 	return plainPrompt{r: r, in: bufio.NewReader(r.env.Stdin)}
 }
 
@@ -65,9 +71,8 @@ func (r *runner) choose(ctx context.Context) func(string, []string) (string, err
 	}
 }
 
-// askInit prompts for what no flag gave. An empty answer keeps the default.
-func (r *runner) askInit(ctx context.Context, q *app.InitRequest) error {
-	p := r.prompts()
+// askInit prompts for what no flag gave, one question at a time.
+func (p plainPrompt) Init(ctx context.Context, q *app.InitRequest) error {
 	name, err := p.Input(ctx, "Pack name", filepath.Base(q.Dir))
 	if err != nil {
 		return err
