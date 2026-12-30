@@ -8,6 +8,8 @@ import (
 	"context"
 	"io"
 	"time"
+
+	"github.com/rigerc/packdex/internal/model"
 )
 
 // EULAURL is shown when the EULA has not been accepted.
@@ -55,8 +57,10 @@ type Loader struct {
 
 // RunQuery describes one start of the server.
 type RunQuery struct {
-	Dir      string
-	Java     Java
+	Dir  string
+	Java Java
+	// Settings go before user_jvm_args.txt, so that file wins.
+	Settings model.JavaSettings
 	ArgsFile string
 	Args     []string // after --nogui
 	Env      []string // from ChildEnv

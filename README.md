@@ -52,8 +52,8 @@ packdex java set --memory 8G -- -XX:+UseZGC   # stored in packdex.toml
 packdex java set --local --memory 6G          # only here
 ```
 
-These settings are only stored and shown so far; `play` and `run server` do not
-apply them yet.
+`run server` starts the server with the settings made with `--server`. `play`
+does not apply the client's yet.
 
 Play a pack through a supported launcher (Prism, Pandora or cmd-launcher):
 

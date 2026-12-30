@@ -80,7 +80,7 @@ func fakeQuery(t *testing.T, mode string) (RunQuery, *recorder) {
 		"GORACE=atexit_sleep_ms=0")
 	console := newRecorder()
 	return RunQuery{
-		Dir: t.TempDir(), Java: Java{Path: self, Major: 21, Version: "21"}, ArgsFile: "libraries/args.txt",
+		Dir: t.TempDir(), Java: Java{Path: self, Major: 21, Version: "21"}, Settings: model.JavaSettings{}, ArgsFile: "libraries/args.txt",
 		Args: nil, Env: env, Stdin: nil, Console: console, Check: true, Timeout: patience, Grace: patience, Now: nil,
 	}, console
 }
@@ -449,6 +449,46 @@ func TestRunCommandAndEnvironment(t *testing.T) {
 	write(t, filepath.Join(q.Dir, userArgs), "")
 	if r := run(t, q); !slices.Contains(r.Tail, "args: @user_jvm_args.txt @libraries/args.txt --nogui --port 1") {
 		t.Errorf("tail %q", r.Tail)
+	}
+}
+
+func TestRunJavaSettings(t *testing.T) {
+	for name, tt := range map[string]struct {
+		settings model.JavaSettings
+		want     string
+	}{
+		"none":        {model.JavaSettings{}, ""},
+		"memory":      {model.JavaSettings{Memory: 8192}, "-Xmx8192M "},
+		"min memory":  {model.JavaSettings{MinMemory: 512}, "-Xms512M "},
+		"flags":       {model.JavaSettings{Flags: []string{"-XX:+UseZGC", "-XX:ParallelGCThreads=2"}}, "-XX:+UseZGC -XX:ParallelGCThreads=2 "},
+		"empty flags": {model.JavaSettings{Flags: []string{}}, ""},
+		"all":         {model.JavaSettings{Memory: 2048, MinMemory: 1024, Flags: []string{"-XX:+UseZGC"}}, "-Xms1024M -Xmx2048M -XX:+UseZGC "},
+	} {
+		t.Run(name, func(t *testing.T) {
+			for _, check := range []bool{false, true} {
+				q, _ := fakeQuery(t, "inspect")
+				q.Check, q.Settings = check, tt.settings
+				write(t, filepath.Join(q.Dir, userArgs), "")
+				want := "args: " + tt.want + "@user_jvm_args.txt @libraries/args.txt --nogui"
+				if r := run(t, q); !slices.Contains(r.Tail, want) {
+					t.Errorf("check %v: no %q in %q", check, want, r.Tail)
+				}
+			}
+		})
+	}
+}
+
+func TestJVMRefused(t *testing.T) {
+	for line, want := range map[string]bool{
+		"Error occurred during initialization of VM":                                     true,
+		"Error: Could not create the Java Virtual Machine.":                              true,
+		"# There is insufficient memory for the Java Runtime Environment to continue.":   true,
+		"[12:00:00] [main/INFO]: Error occurred during initialization of VM":             false,
+		"[12:00:00] [main/ERROR] [minecraft/Main]: Failed to start the minecraft server": false,
+	} {
+		if got := JVMRefused([]string{"first", line, "last"}); got != want {
+			t.Errorf("%q: %v", line, got)
+		}
 	}
 }
 

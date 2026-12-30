@@ -21,11 +21,7 @@ const (
 
 // serverFolder chooses the folder of the server and refuses an unsafe one
 // without changing anything.
-func serverFolder(packDir string, check bool) (string, error) {
-	local, err := install.ReadLocal(packDir)
-	if err != nil {
-		return "", err
-	}
+func serverFolder(packDir string, local install.Local, check bool) (string, error) {
 	query := install.TargetQuery{
 		Side: model.SideServer, To: "", PackDir: packDir, Local: local, WorkDir: packDir, Resolver: nil,
 	}

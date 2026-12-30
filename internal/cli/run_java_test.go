@@ -65,6 +65,9 @@ func serve(mode string) {
 		ready()
 	case "hang":
 		waitForStop()
+	case "collectors": // as Java 21 says it
+		fmt.Println("Error occurred during initialization of VM\nMultiple garbage collectors selected")
+		os.Exit(1)
 	case "crash":
 		report := "---- Minecraft Crash Report ----\nDescription: Mod loading failures\n\n\tFailure message: Mod \x1b[2Jbroken needs\a jei\n"
 		if err := os.MkdirAll("crash-reports", 0o750); err != nil {

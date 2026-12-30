@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"net"
 	"os"
@@ -47,14 +48,17 @@ type RunServerRequest struct {
 // RunServerResult says what became of the server. Text from the server has no
 // control characters.
 type RunServerResult struct {
-	Folder         string      `json:"folder"`
-	Minecraft      string      `json:"minecraft"`
-	LoaderVersion  string      `json:"loader_version"`
-	Java           server.Java `json:"java"`
-	Ready          bool        `json:"ready"`
-	StartupSeconds float64     `json:"startup_seconds"`
-	CrashReport    string      `json:"crash_report"`
-	Reasons        []string    `json:"reasons"`
+	Folder        string      `json:"folder"`
+	Minecraft     string      `json:"minecraft"`
+	LoaderVersion string      `json:"loader_version"`
+	Java          server.Java `json:"java"`
+	// JavaSettings are the server settings of the pack and local.toml. The
+	// folder's user_jvm_args.txt can still override them.
+	JavaSettings   JavaView `json:"java_settings"`
+	Ready          bool     `json:"ready"`
+	StartupSeconds float64  `json:"startup_seconds"`
+	CrashReport    string   `json:"crash_report"`
+	Reasons        []string `json:"reasons"`
 	// Started is set when the server process was run.
 	Started bool `json:"-"`
 }
@@ -65,7 +69,8 @@ type RunServerResult struct {
 func (d *Deps) RunServer(ctx context.Context, q RunServerRequest) (RunServerResult, []model.Warning, error) {
 	res := RunServerResult{
 		Folder: "", Minecraft: "", LoaderVersion: "", Java: server.Java{Path: "", Major: 0, Version: ""},
-		Ready: false, StartupSeconds: 0, CrashReport: "", Reasons: []string{}, Started: false,
+		JavaSettings: JavaView{},
+		Ready:        false, StartupSeconds: 0, CrashReport: "", Reasons: []string{}, Started: false,
 	}
 	var warnings []model.Warning
 	packDir, err := FindPack(q.WorkDir)
@@ -77,12 +82,22 @@ func (d *Deps) RunServer(ctx context.Context, q RunServerRequest) (RunServerResu
 		return res, nil, err
 	}
 	res.Minecraft, res.LoaderVersion = p.Manifest.Minecraft, p.Manifest.Loader.Version
-	if res.Folder, err = serverFolder(packDir, q.Check); err != nil {
+	local, err := install.ReadLocal(packDir)
+	if err != nil {
+		return res, nil, err
+	}
+	if res.Folder, err = serverFolder(packDir, local, q.Check); err != nil {
 		return res, nil, err
 	}
 	env := server.ChildEnv(q.Environ)
 
-	// Everything that can fail cheaply comes before the downloads.
+	// Everything that can fail cheaply comes before the downloads. The install
+	// does not change the Java settings, so they are read only here.
+	settings, err := mergeJava(p.Manifest, local, model.SideServer)
+	if err != nil {
+		return res, nil, err
+	}
+	res.JavaSettings, _ = javaView(p.Manifest, local, model.SideServer)
 	if err := d.acceptedEULA(ctx, q, packDir, res.Folder, env); err != nil {
 		return res, nil, err
 	}
@@ -153,9 +168,9 @@ func (d *Deps) RunServer(ctx context.Context, q RunServerRequest) (RunServerResu
 	if port != 0 {
 		args = []string{"--port", strconv.Itoa(port)}
 	}
-	q.Progress.say("starting the server")
+	q.Progress.say("starting the server%s", withSettings(res.JavaSettings))
 	run, err := server.Run(ctx, server.RunQuery{
-		Dir: res.Folder, Java: java, ArgsFile: loader.ArgsFile, Args: args, Env: env, Stdin: q.Stdin,
+		Dir: res.Folder, Java: java, Settings: settings, ArgsFile: loader.ArgsFile, Args: args, Env: env, Stdin: q.Stdin,
 		Console: q.Console, Check: q.Check, Timeout: q.Timeout, Grace: 0, Now: d.Now,
 	})
 	// An interrupted check is reported like any server that did not get ready.
@@ -169,7 +184,7 @@ func (d *Deps) RunServer(ctx context.Context, q RunServerRequest) (RunServerResu
 		res.Reasons = append(res.Reasons, oneLine(reason))
 	}
 	if !run.Ready {
-		return res, warnings, notReady(ctx, q, res, run)
+		return res, warnings, notReady(ctx, q, res, run, !settings.IsZero())
 	}
 	// Ctrl+C is the normal end of a server; what it reports then is not a crash.
 	if res.CrashReport != "" || len(res.Reasons) > 0 && ctx.Err() == nil {
@@ -187,13 +202,44 @@ func (d *Deps) RunServer(ctx context.Context, q RunServerRequest) (RunServerResu
 	return res, warnings, nil
 }
 
-func notReady(ctx context.Context, q RunServerRequest, res RunServerResult, run server.RunResult) error {
+// withSettings names the Java settings in use for a progress line, "" for none.
+func withSettings(v JavaView) string {
+	var parts []string
+	if v.Memory.From != JavaUnset {
+		parts = append(parts, fmt.Sprintf("memory %s (%s)", v.Memory.Value, v.Memory.From))
+	}
+	if v.MinMemory.From != JavaUnset {
+		parts = append(parts, fmt.Sprintf("min_memory %s (%s)", v.MinMemory.Value, v.MinMemory.From))
+	}
+	if v.Flags.From != JavaUnset {
+		flags := "no JVM flags"
+		if len(v.Flags.Value) > 0 {
+			flags = "JVM flags " + strings.Join(v.Flags.Value, " ")
+		}
+		parts = append(parts, fmt.Sprintf("%s (%s)", flags, v.Flags.From))
+	}
+	if len(parts) == 0 {
+		return ""
+	}
+	return " with " + strings.Join(parts, ", ")
+}
+
+// notReady explains a server that did not get ready; configured says that
+// packdex passed Java settings to it.
+func notReady(ctx context.Context, q RunServerRequest, res RunServerResult, run server.RunResult, configured bool) error {
 	message := "the server stopped before it was ready"
+	hint := "See the logs in " + filepath.Join(res.Folder, "logs")
 	switch {
 	case run.TimedOut:
 		message = "the server was not ready within " + q.Timeout.String() + " (timed out)"
 	case ctx.Err() != nil:
 		message = "interrupted before the server was ready"
+	case configured && server.JVMRefused(run.Tail):
+		message = "Java did not start with the server settings of packdex java and user_jvm_args.txt"
+		hint = "Compare packdex java with " + filepath.Join(res.Folder, "user_jvm_args.txt") +
+			": they may choose different garbage collectors, the memory may not fit, or this Java may not know a flag. " +
+			"packdex java set --local --server -- replaces the pack's JVM flags on this computer, " +
+			"and --memory and --min-memory its memory"
 	}
 	if res.CrashReport != "" {
 		message += "\ncrash report: " + res.CrashReport
@@ -205,7 +251,7 @@ func notReady(ctx context.Context, q RunServerRequest, res RunServerResult, run 
 		}
 	}
 	return &model.Error{
-		Code: model.CodeServerFailed, Message: message, Hint: "See the logs in " + filepath.Join(res.Folder, "logs"),
+		Code: model.CodeServerFailed, Message: message, Hint: hint,
 		Entries: slices.Clone(res.Reasons), Err: nil,
 	}
 }

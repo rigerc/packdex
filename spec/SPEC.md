@@ -360,6 +360,14 @@ Rules:
 5. Start Java directly with NeoForge's argument files (`unix_args.txt` or `win_args.txt`) and `--nogui`.
    The console is passed through. Ctrl+C sends `stop`, then ends the process after 30 s.
 
+Java also gets the effective server settings of 2.4, in both modes: `-Xms<min_memory>`, `-Xmx<memory>` and the
+flags, in this order. They are separate arguments, before `@user_jvm_args.txt`, which packdex does not change;
+Java uses the last value of a repeated option, so that file wins. A field that is not set adds nothing. With only
+`min_memory`, Java raises its default maximum to it when needed. Settings that do not fit together fail before
+anything is downloaded or installed. Java refuses to start when the file selects another garbage collector than
+the flags, or a maximum below `min_memory`; the error then names both places. The settings and their origins are
+in the progress line and in `java_settings` of the result.
+
 The server is ready when it logs `Done (<seconds>s)! For help, type "help"`. Nothing else counts:
 NeoForge exits with code 0 even when a mod fails to load. A server that ends before it is ready, in either
 mode, exits 8 with the reasons from the crash report, its path and the last log lines.

@@ -37,7 +37,9 @@ func (r *runner) runServer() *cobra.Command {
 		Short: "Install and start a local test server",
 		Long: "Install the server side of this pack with NeoForge and start it, in run/server\n" +
 			"or the server folder last given to install --to. With --check it starts a new\n" +
-			"server in run/check, waits until it is ready, stops it and exits.",
+			"server in run/check, waits until it is ready, stops it and exits.\n\n" +
+			"Java gets the memory and JVM flags of packdex java for the server. The server\n" +
+			"folder's user_jvm_args.txt comes after them, so its values win.",
 		Args: cobra.NoArgs,
 	}
 	cmd.RunE = func(cmd *cobra.Command, _ []string) error {

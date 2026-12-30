@@ -19,6 +19,7 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/rigerc/packdex/internal/app"
 	"github.com/rigerc/packdex/internal/cli"
 	"github.com/rigerc/packdex/internal/model"
 )
@@ -210,6 +211,104 @@ func TestRunServerCheck(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(p.dir, ".packdex", "local.toml")); !os.IsNotExist(err) {
 		t.Error("local.toml was written")
 	}
+}
+
+// javaArgs are the arguments of the last fake server, up to NeoForge's file.
+func javaArgs(t *testing.T, folder string) string {
+	t.Helper()
+	args, _, found := strings.Cut(readFile(t, filepath.Join(folder, "server.seen")), "@libraries/")
+	if !found {
+		t.Fatalf("no NeoForge arguments: %s", args)
+	}
+	return strings.ReplaceAll(args, "\n", " ")
+}
+
+func TestRunServerJavaSettings(t *testing.T) {
+	const userFile = "-Xmx1G\n"
+	p := runPack(t, "accept_eula = true\n", map[string]string{"files/server/user_jvm_args.txt": userFile}).fake("ready-exit")
+	p.env.Interactive = true // progress lines
+	set := func(args ...string) {
+		t.Helper()
+		if code, _, stderr := p.run(append([]string{"java", "set", "--server"}, args...)...); code != 0 {
+			t.Fatal(stderr)
+		}
+	}
+	runBoth := func(want, progress string) {
+		t.Helper()
+		for folder, args := range map[string][]string{"server": {"run", "server"}, "check": {"run", "server", "--check"}} {
+			code, stdout, stderr := p.run(args...)
+			if code != 0 {
+				t.Fatalf("%v: exit %d: %s%s", args, code, stdout, stderr)
+			}
+			dir := filepath.Join(p.dir, "run", folder)
+			if got := javaArgs(t, dir); got != want+"@user_jvm_args.txt " {
+				t.Errorf("%v: arguments %q, want %q", args, got, want)
+			}
+			if !strings.Contains(stderr, "starting the server"+progress+"\n") {
+				t.Errorf("%v: no %q in %s", args, progress, stderr)
+			}
+			if readFile(t, filepath.Join(dir, "user_jvm_args.txt")) != userFile {
+				t.Errorf("%v: user_jvm_args.txt was changed", args)
+			}
+		}
+	}
+	runBoth("", "")
+	if code, _, stderr := p.run("java", "set", "--memory", "9G"); code != 0 { // the client's, which must not matter
+		t.Fatal(stderr)
+	}
+	set("--memory", "8G", "--min-memory", "1G", "--", "-XX:+UseZGC")
+	runBoth("-Xms1024M -Xmx8192M -XX:+UseZGC ", " with memory 8G (pack), min_memory 1G (pack), JVM flags -XX:+UseZGC (pack)")
+	set("--local", "--memory", "6G", "--")
+	runBoth("-Xms1024M -Xmx6144M ", " with memory 6G (local), min_memory 1G (pack), no JVM flags (local)")
+
+	code, stdout, stderr := p.run("run", "server", "--check", "--json")
+	var got struct {
+		Data struct {
+			Settings app.JavaView `json:"java_settings"`
+		} `json:"data"`
+	}
+	if err := json.Unmarshal([]byte(stdout), &got); err != nil || code != 0 {
+		t.Fatalf("exit %d, %v: %s%s", code, err, stdout, stderr)
+	}
+	if s := got.Data.Settings; s.Memory != (app.JavaMemory{Value: "6G", From: app.JavaLocal}) ||
+		s.MinMemory != (app.JavaMemory{Value: "1G", From: app.JavaPack}) || s.Flags.From != app.JavaLocal || len(s.Flags.Value) != 0 {
+		t.Errorf("settings %+v", s)
+	}
+
+	const hint = "packdex java set --local --server --"
+	if code, _, stderr := p.fake("collectors").run("run", "server"); code != 8 ||
+		!strings.Contains(stderr, "Multiple garbage collectors selected") || !strings.Contains(stderr, hint) {
+		t.Errorf("two collectors: exit %d: %s", code, stderr)
+	}
+}
+
+func TestRunServerJavaSettingsDoNotFit(t *testing.T) {
+	p := runPack(t, "accept_eula = true\n", nil).fake("ready-exit")
+	for _, args := range [][]string{
+		{"java", "set", "--server", "--local", "--memory", "2G"}, {"java", "set", "--server", "--min-memory", "4G"},
+	} {
+		if code, _, stderr := p.run(args...); code != 0 {
+			t.Fatal(stderr)
+		}
+	}
+	p.env.Endpoints.Transport = noNetwork{t}
+	for _, args := range [][]string{{"run", "server"}, {"run", "server", "--check"}} {
+		code, stdout, stderr := p.run(args...)
+		if code != 3 || !strings.Contains(stderr, "do not fit together") {
+			t.Errorf("%v: exit %d: %s%s", args, code, stdout, stderr)
+		}
+	}
+	if _, err := os.Stat(filepath.Join(p.dir, "run")); !os.IsNotExist(err) {
+		t.Errorf("something was installed: %v", err)
+	}
+}
+
+// noNetwork fails the test on any request.
+type noNetwork struct{ t *testing.T }
+
+func (n noNetwork) RoundTrip(req *http.Request) (*http.Response, error) {
+	n.t.Errorf("request to %s", req.URL)
+	return nil, http.ErrHandlerTimeout
 }
 
 func TestRunServerFails(t *testing.T) {
