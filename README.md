@@ -34,6 +34,12 @@ packdex export modrinth        # into dist/
 packdex site --open            # a web page for the pack, into website/
 ```
 
+To work on a pack in another folder, name it with `-C` (`--dir`):
+
+```sh
+packdex -C ~/packs/skyblock update --check
+```
+
 Or start from a pack you already have:
 
 ```sh

@@ -12,6 +12,7 @@ Build and maintain NeoForge modpacks for Modrinth and CurseForge
 
 - Pass `--json` to get one JSON object on stdout: check `ok`, then read `data`, or `error.code` and `error.hint`. Progress goes to stderr.
 - packdex prompts only in a terminal, and never with `--json`. `--yes` skips prompts, except the one for the Minecraft EULA.
+- Use `-C <folder>` to work on a pack in another folder. Other relative paths in the command then start from that folder too.
 - Pass `--accept-eula` to `run server` only when the user has said that they accept the Minecraft EULA.
 - Preview a change where the command allows it: `add --dry-run`, `install --dry-run`, `update --check`, `export --check`.
 - Use `--force` and `--overwrite` only when the user agrees: they accept incompatibilities and replace edited files.
