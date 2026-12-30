@@ -1,0 +1,70 @@
+# packdex repo writes a workspace template
+
+exec packdex repo ws --pin v1.2.3
+stdout 'Wrote 17 files into'
+stdout 'CI installs packdex v1.2.3'
+exists ws/README.md ws/docs/automation.md ws/packs/.gitkeep ws/scripts/list-packs.sh
+exists ws/.gitignore ws/.gitattributes ws/scripts/lib/workspace.sh
+exists ws/.github/actions/setup-packdex/action.yml
+exists ws/.github/workflows/validate.yml ws/.github/workflows/site.yml
+exists ws/.git
+grep 'packdex@.v1.2.3.' ws/.github/actions/setup-packdex/action.yml
+! grep __PACKDEX_REF__ ws/.github/actions/setup-packdex/action.yml
+
+# A second run keeps every file.
+exec packdex repo ws --pin v1.2.3
+stdout 'keep   README.md'
+! stdout 'create README.md'
+! stdout 'update README.md'
+
+# --dry-run writes nothing.
+exec packdex repo dry --dry-run --pin v1.2.3
+stdout 'Would write'
+stdout 'Would run git init'
+! exists dry
+
+# --json reports the same thing.
+exec packdex repo json-ws --json --pin v1.2.3
+stdout '"dry_run": false'
+stdout '"pin": "v1.2.3"'
+stdout '"git_initialized": true'
+
+# Without a version there is no pin: a warning, and the placeholder stays for
+# the setup action to refuse.
+exec packdex repo nopin --no-git
+stderr 'no version to pin'
+stdout 'No packdex pin'
+grep __PACKDEX_REF__ nopin/.github/actions/setup-packdex/action.yml
+
+# --no-ci leaves out the workflows.
+exec packdex repo noci --no-ci --no-git --pin v1.2.3
+! exists noci/.github
+exists noci/README.md
+
+# Missing lines of .gitignore and .gitattributes are added, old lines kept.
+mkdir gitignore-ws
+cp ignore gitignore-ws/.gitignore
+exec packdex repo gitignore-ws --no-ci --no-git --pin v1.2.3
+cmp gitignore-ws/.gitignore ignore.want
+cmp gitignore-ws/.gitattributes attrs.want
+exec packdex repo gitignore-ws --no-ci --no-git --pin v1.2.3
+stdout 'keep   .gitignore'
+
+# A workspace is refused in and below a pack.
+exec packdex init mypack --minecraft 1.21.1 --loader-version 21.1.200
+fails 2 packdex repo mypack
+mkdir mypack/sub
+fails 2 packdex repo mypack/sub
+
+# --pages with --no-ci contradict each other.
+fails 2 packdex repo pages-ws --pages --no-ci
+
+-- ignore --
+*.log
+-- ignore.want --
+*.log
+# Site generated for several packs by packdex site
+/website/
+-- attrs.want --
+# Shell scripts keep their line endings on every system.
+*.sh text eol=lf

@@ -305,6 +305,7 @@ downloaded.
 | 5.3 | `audit` | M | 2.3 | done | Delisted, archived, incompatible, unpaired and disclosures reported |
 | 5.4 | Completions, docs, published schemas, GoReleaser | M | all, 0.2 | partly | A new user can import and export from the docs alone |
 | 5.5 | Read the ModDex and CurseForge terms, ask ModDex about the name | S | | no | Answers written down |
+| 5.6 | `packdex repo`, the workspace template | M | 5.4 | done | SPEC §10; `repo` writes the template, refuses to overwrite, and CI validates packs with a pinned packdex |
 
 - 5.1: tags, branches and commits are tested against local repositories. A private remote is untested.
 - 5.2: the cases pass on Linux. They have not run on Windows.

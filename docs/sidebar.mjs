@@ -1,5 +1,5 @@
 const commands = [
-  'init', 'import', 'add', 'rm', 'update', 'pin', 'pair', 'search', 'info', 'why', 'ls', 'audit', 'diff',
+  'init', 'repo', 'import', 'add', 'rm', 'update', 'pin', 'pair', 'search', 'info', 'why', 'ls', 'audit', 'diff',
   'install', 'play', 'launcher', 'run', 'capture', 'export', 'site', 'config', 'completion',
 ];
 

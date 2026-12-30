@@ -1,0 +1,39 @@
+name: Validate Packdex projects
+
+on:
+  push:
+    paths:
+      - "packs/**"
+      - "scripts/**"
+      - ".github/actions/**"
+      - ".github/workflows/validate.yml"
+  pull_request:
+    paths:
+      - "packs/**"
+      - "scripts/**"
+      - ".github/actions/**"
+      - ".github/workflows/validate.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    name: Validate (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup-packdex
+      - name: Validate workspace
+        run: bash scripts/validate-workspace.sh
+        env:
+          # Packs whose sources are only on CurseForge need a key to resolve.
+          CURSEFORGE_API_KEY: ${{ secrets.CURSEFORGE_API_KEY }}

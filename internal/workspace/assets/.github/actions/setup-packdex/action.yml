@@ -1,0 +1,26 @@
+name: Set up packdex
+description: |
+  Installs the packdex that this workspace's CI pins. packdex repo fills in the
+  ref when it writes this file; without a pin the action fails with a message.
+
+  Re-run `packdex repo --pin <tag-or-commit>` in the workspace to fill it in.
+runs:
+  using: composite
+  steps:
+    - name: Check the pin
+      shell: bash
+      run: |
+        ref='__PACKDEX_REF__'
+        # The comparison spells the placeholder in two halves, so it stays
+        # itself when the pin is filled in above.
+        if [ "$ref" = '__PACKDEX'"_REF__"' ]; then
+          echo '::error::No packdex pin: run packdex repo --pin <tag-or-commit> in the workspace and commit the result.'
+          exit 1
+        fi
+        echo "Installing packdex $ref"
+    - uses: actions/setup-go@v5
+      with:
+        go-version: '1.27.5'
+    - name: Install packdex
+      shell: bash
+      run: go install github.com/rigerc/packdex/cmd/packdex@'__PACKDEX_REF__'

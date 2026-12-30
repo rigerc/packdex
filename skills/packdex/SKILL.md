@@ -49,6 +49,7 @@ Build and maintain NeoForge modpacks for Modrinth and CurseForge
 - [`packdex pair`](references/packdex_pair.md) - Find the counterpart file on the other platform
 - [`packdex pin`](references/packdex_pin.md) - Hold an entry at one version
 - [`packdex play`](references/packdex_play.md) - Install into the linked launcher instance and start it
+- [`packdex repo`](references/packdex_repo.md) - Create a workspace for several packs
 - [`packdex rm`](references/packdex_rm.md) - Remove entries and the dependencies nothing else needs
 - [`packdex run`](references/packdex_run.md) - Run the pack locally
 - [`packdex run server`](references/packdex_run_server.md) - Install and start a local test server
