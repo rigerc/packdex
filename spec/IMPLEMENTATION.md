@@ -71,6 +71,7 @@ internal/fetch/             parallel verified downloads, shared cache
 internal/install/           plan, apply, transaction, state, local.toml, Git source
 internal/pkgio/             importers and exporters
 internal/license/           bundling decision
+internal/site/              web page of a pack: projects, needs, themes, config files; no network code
 internal/launcher/          Launcher interface, registry and helpers; prism/ (1.16); pandora/ and cmdlauncher/ (1.17-1.18)
 internal/server/            Java choice, loader install, EULA, start and watch
 ```

@@ -146,6 +146,25 @@ func packFiles(packDir string, side model.Side) (map[string]packFile, error) {
 	return out, nil
 }
 
+// PackFiles lists the game folder paths of the files in files/, for both sides
+// and once each, sorted. It refuses what an install would refuse.
+func PackFiles(packDir string) ([]string, error) {
+	paths := map[string]string{}
+	for _, side := range []model.Side{model.SideClient, model.SideServer} {
+		files, err := packFiles(packDir, side)
+		if err != nil {
+			return nil, err
+		}
+		for fold, f := range files {
+			// The sides may spell a path differently. The client's spelling wins.
+			if _, ok := paths[fold]; !ok {
+				paths[fold] = f.path
+			}
+		}
+	}
+	return slices.Sorted(maps.Values(paths)), nil
+}
+
 func addLayer(out map[string]packFile, root, layer string) error {
 	seen := map[string]bool{}
 	err := filepath.WalkDir(root, func(full string, d fs.DirEntry, err error) error {

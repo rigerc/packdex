@@ -28,6 +28,27 @@ func testPack(entries map[string]lock.Entry) (*lock.Lock, *manifest.Manifest) {
 	return l, &m
 }
 
+func TestPackFiles(t *testing.T) {
+	dir := t.TempDir()
+	if got, err := PackFiles(dir); err != nil || len(got) != 0 {
+		t.Fatalf("no files/: %v, %v", got, err)
+	}
+	put(t, dir, map[string]string{
+		"files/common/config/a": "x", "files/client/config/B": "x", "files/server/config/b": "x",
+		"files/server/ops": "x", "files/common/.gitkeep": "",
+	})
+	got, err := PackFiles(dir)
+	if err != nil || !slices.Equal(got, []string{"config/B", "config/a", "ops"}) {
+		t.Fatalf("files = %v, %v", got, err)
+	}
+	if err := os.Symlink("ops", filepath.Join(dir, "files", "server", "link")); err != nil {
+		t.Skip("no symlinks here")
+	}
+	if _, err := PackFiles(dir); model.CodeOf(err) != model.CodeUnsafePath {
+		t.Fatalf("link: %v", err)
+	}
+}
+
 func TestBuildWanted(t *testing.T) {
 	dir := t.TempDir()
 	put(t, dir, map[string]string{

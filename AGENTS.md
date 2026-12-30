@@ -49,6 +49,7 @@ LLM agent framework, without an explicit requirement.
 - `internal/install/`: install plan, transaction, state, `local.toml`, Git
   sources.
 - `internal/pkgio/`, `internal/license/`: importers, exporters, bundling rules.
+- `internal/site/`: what the web page of a pack shows; no network code.
 - `internal/userconfig/`: the user's `config.toml`.
 - `internal/secrets/`: credentials in the system keyring.
 - `internal/launcher/`: launcher adapters (`prism`, `pandora`, `cmdlauncher`)

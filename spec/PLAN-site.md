@@ -1,6 +1,6 @@
 # Web pages for packs: plan
 
-Status: agreed on 2026-12-30. Step 1 is done. Once built, [SPEC.md](SPEC.md) wins where it differs.
+Status: agreed on 2026-12-30. Steps 1 and 2 are done. Once built, [SPEC.md](SPEC.md) wins where it differs.
 
 `packdex site` writes a static web page for a pack: what it is about, its mods, what they need and its
 config files. With several packs it also writes a front page that compares them. It is based on
@@ -47,20 +47,21 @@ mod, so the reader, the tab and the parts of the script for them are not ported.
 
 ## 2. Where the data comes from
 
-The lock answers most of what `packsite` has to look up, so every entry has a name and a version.
+The lock answers most of what `packsite` has to look up. Only `url` and `local` entries have no real name:
+the lock names them after their file.
 
 | On the page | From |
 |---|---|
 | Name, version, summary, Minecraft, loader | `packdex.toml` |
-| Project name, version, type | Lock; the current Modrinth title wins if there is one |
+| Project name, version, type | Lock; the current title on the platform wins. A `url` or `local` entry gets its jar's own mod ID in plain words, or "Unnamed mod" |
 | Side | `Entry.EffectiveSide` |
 | "Optional" mark (new) | `optional` in the manifest |
 | Description, icon, categories, download count | Modrinth, `Projects` in bulk |
 | The same for projects only on CurseForge | `Catalog.Info`: ModDex, without categories. It is asked one by one, and not again after an outage, as in `withLicenses` |
 | Links | Modrinth `PageURL`; `curseforge.com/projects/<id>`, as in `bundled.md`; the GitHub repository. None for `url` and `local` |
-| Which mods need which | `dependencies` in the lock, plus `requirements` matched to `mods` and `nested_mods` of other entries |
+| Which mods need which | `dependencies` in the lock, plus `requirements` matched to `mods` and `nested_mods` of other entries. If several entries would do, none is named |
 | Config files | Paths below `files/`, once each over `common`, `client` and `server` |
-| Files without a name | Jars and zips in the entry folders below `files/`: counted, never named |
+| Files without a name | Jars and zips in the entry folders below `files/`: counted, never named. An unpacked pack there counts once |
 
 `platform.Project` has `IconURL` and `Categories` for this, and `catalog.Info` has `IconURL`. Search
 results have no categories, since Modrinth mixes the loaders into them.
@@ -90,8 +91,8 @@ results have no categories, since Modrinth mixes the loaders into them.
   escaping. Line colours are classes, but the rings of the stops are gradients in
   `style`, which it would replace with `ZgotmplZ`. Build those as `template.CSS` from the fixed colour
   names only.
-- Export a function from `internal/install` for the files of a pack, so that `site` keeps its rules
-  on layers, symlinks and ignored files.
+- `install.PackFiles` lists the files of a pack, so that the page follows the rules for layers, symlinks
+  and ignored files.
 - `internal/site` goes in `COVERED_PACKAGES`.
 
 ## 5. Steps
@@ -108,7 +109,7 @@ Each step ends with `make check` and can be merged alone.
 
 **Check for step 3.** Build one NeoForge `.mrpack` with `packsite`, and import it and build it with
 packdex. Projects, sides, themes, stops and config files must be equal, apart from what section 2
-explains: more mods with needs, and names for all entries. Then try search, filters, tabs, both views,
+explains: more mods with needs, and other names for files that are on no platform. Then try search, filters, tabs, both views,
 compact rows and both themes in a browser, on wide and phone widths and without JavaScript.
 
 Notes:
@@ -118,7 +119,7 @@ Notes:
   A release needs the font's licence: `cabin-OFL.txt` is written beside each page.
 - **Step 4:** a slug comes from the pack's name, as for exports. If two packs have the same one, the
   first named keeps it and the next gets its version behind it; if that is taken too, it is an error.
-  Every packdex entry has a name, so `packsite`'s handling of unnamed files across packs is dropped.
+  Every entry has some name on the page, so `packsite`'s handling of unnamed files across packs is dropped.
 
 Command output: `data` has `output` and `pages`, each with `name`, `path` and the number of projects.
 No new exit code. SPEC gets a section for pages; also update `README.md`,
