@@ -38,35 +38,14 @@ func (c *Client) url(artifact string) string {
 // Latest returns the newest release of the Minecraft version's NeoForge
 // line. When the line has releases only as betas, the error names them.
 func (c *Client) Latest(ctx context.Context, minecraft string) (string, error) {
-	line, err := model.LoaderLine(minecraft)
+	releases, betas, err := c.list(ctx, minecraft)
 	if err != nil {
 		return "", err
-	}
-	artifact, prefix := listingFor(minecraft)
-	req := httpx.Request{Method: http.MethodGet, URL: c.url(artifact)}
-	list, err := httpx.DoJSON[struct {
-		Versions []string `json:"versions"`
-	}](ctx, c.http, req)
-	if err != nil {
-		return "", lookupError(err, "cannot read the NeoForge version list")
-	}
-
-	releases, betas := []version{}, []version{}
-	for _, entry := range list.Versions {
-		v, ok := parseVersion(strings.TrimPrefix(entry, prefix))
-		if !ok || !sameLine(v, line) {
-			continue
-		}
-		if v.prerelease {
-			betas = append(betas, v)
-		} else {
-			releases = append(releases, v)
-		}
 	}
 	if len(releases) == 0 {
 		e := &model.Error{
 			Code:    model.CodeNoVersion,
-			Message: fmt.Sprintf("the NeoForge %s line has no release for Minecraft %s", line, minecraft),
+			Message: fmt.Sprintf("the NeoForge %s line has no release for Minecraft %s", lineOf(minecraft), minecraft),
 			Hint:    "Pin a version with --loader-version",
 			Entries: nil, Err: nil,
 		}
@@ -80,8 +59,60 @@ func (c *Client) Latest(ctx context.Context, minecraft string) (string, error) {
 		}
 		return "", e
 	}
-	slices.SortFunc(releases, compareVersion)
 	return releases[len(releases)-1].text, nil
+}
+
+// List returns the releases of the Minecraft version's NeoForge line, newest
+// first. Betas are not in the list; `init` offers the releases to pick from.
+func (c *Client) List(ctx context.Context, minecraft string) ([]string, error) {
+	releases, _, err := c.list(ctx, minecraft)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]string, len(releases))
+	for i, v := range releases {
+		out[len(releases)-1-i] = v.text
+	}
+	return out, nil
+}
+
+func lineOf(minecraft string) string {
+	line, err := model.LoaderLine(minecraft)
+	if err != nil {
+		return minecraft
+	}
+	return line
+}
+
+// list fetches the maven's version list and splits it into the releases and
+// betas of the Minecraft version's NeoForge line, each sorted oldest first.
+func (c *Client) list(ctx context.Context, minecraft string) ([]version, []version, error) {
+	line, err := model.LoaderLine(minecraft)
+	if err != nil {
+		return nil, nil, err
+	}
+	artifact, prefix := listingFor(minecraft)
+	req := httpx.Request{Method: http.MethodGet, URL: c.url(artifact)}
+	parsed, err := httpx.DoJSON[struct {
+		Versions []string `json:"versions"`
+	}](ctx, c.http, req)
+	if err != nil {
+		return nil, nil, lookupError(err, "cannot read the NeoForge version list")
+	}
+	releases, betas := []version{}, []version{}
+	for _, entry := range parsed.Versions {
+		v, ok := parseVersion(strings.TrimPrefix(entry, prefix))
+		if !ok || !sameLine(v, line) {
+			continue
+		}
+		if v.prerelease {
+			betas = append(betas, v)
+		} else {
+			releases = append(releases, v)
+		}
+	}
+	slices.SortFunc(releases, compareVersion)
+	return releases, betas, nil
 }
 
 func lookupError(err error, what string) error {

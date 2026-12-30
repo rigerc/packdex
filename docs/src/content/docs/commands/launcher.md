@@ -20,7 +20,9 @@ and NeoForge versions. Without a name it uses the pack's linked launcher, else
 `launcher link <launcher> <instance>` links an existing instance to the pack in
 `.packdex/local.toml`, which is not for Git. `launcher create <launcher>
 <instance>` creates an instance with the pack's Minecraft and NeoForge versions
-and links it as managed. It never overwrites an existing folder. `play` updates
+and links it as managed. It never overwrites an existing folder. With prompts
+allowed, missing names are asked for: link picks from the instances the launcher
+has, create asks for a name. `play` updates
 a managed instance's versions when the pack changes; an unmanaged instance must
 match the pack.
 

@@ -33,7 +33,7 @@ func run() int {
 	return cli.Run(ctx, cli.Env{
 		Version: resolveVersion(), Stdin: os.Stdin, Stdout: os.Stdout, Stderr: os.Stderr, Getenv: os.Getenv,
 		Environ: os.Environ(),
-		Dir:     dir, ConfigPath: "", Interactive: interactive, Open: cli.OpenFile,
+		Dir:     dir, ConfigPath: "", Interactive: interactive, StdinTerminal: interactive, Open: cli.OpenFile,
 		Endpoints: app.Endpoints{ModDex: "", Modrinth: "", CurseForge: "", GitHub: "", Transport: nil},
 		Secrets:   secrets.System(),
 	}, os.Args[1:])

@@ -40,8 +40,11 @@ type Env struct {
 	Secrets secrets.Store
 	// Open shows a file in the user's browser; nil is not possible.
 	Open func(path string) error
-	// Interactive is true when prompts may be shown.
+	// Interactive is true when progress may be shown.
 	Interactive bool
+	// StdinTerminal is true when stdin and stderr are both terminals, which is
+	// what a prompt needs.
+	StdinTerminal bool
 }
 
 // Output is a command's result. Data goes into the JSON envelope; Text prints
@@ -63,9 +66,29 @@ type runner struct {
 	env     Env
 	json    bool
 	yes     bool
+	noInput bool
 	catalog string
 	dir     string // --dir, as given
+	// prompter is the one prompter of this run, created on demand. Sharing it
+	// keeps answers that the reader has buffered for later questions.
+	prompter prompter
 }
+
+// envOff reports whether a variable holds prompts back. It counts as set when
+// it is not empty, 0 or false.
+func (r *runner) envOff(name string) bool {
+	v := strings.ToLower(r.env.Getenv(name))
+	return v != "" && v != "0" && v != "false"
+}
+
+// canPrompt reports whether the EULA may be asked: stdin and stderr are
+// terminals, and nothing asks packdex to hold back.
+func (r *runner) canPrompt() bool {
+	return r.env.StdinTerminal && !r.json && !r.noInput && !r.envOff("PACKDEX_NO_INPUT") && !r.envOff("CI")
+}
+
+// mayAsk reports whether any other prompt may be shown.
+func (r *runner) mayAsk() bool { return r.canPrompt() && !r.yes }
 
 // Run executes one command line and returns the exit code (SPEC section 8).
 func Run(ctx context.Context, env Env, args []string) int {
@@ -134,7 +157,8 @@ func (r *runner) root() *cobra.Command {
 	}
 	f := root.PersistentFlags()
 	f.BoolVar(&r.json, "json", false, "print one JSON object on stdout")
-	f.BoolVarP(&r.yes, "yes", "y", false, "accept every prompt")
+	f.BoolVarP(&r.yes, "yes", "y", false, "skip optional prompts (never accepts the EULA)")
+	f.BoolVar(&r.noInput, "no-input", false, "never prompt; fail when input is missing")
 	f.StringVar(&r.catalog, "catalog", "", "where to look projects up: auto, moddex or direct")
 	f.StringVarP(&r.dir, "dir", "C", "", "run as if started in this folder; a packdex.toml stands for its folder")
 	// It only fails for a flag that does not exist.

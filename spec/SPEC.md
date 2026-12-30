@@ -103,7 +103,9 @@ for 1.20.2 to 1.21.11 (`21.1.269` for 1.21.1), and the full Minecraft version pl
 on (`26.1.2.x` for 26.1.2, `26.1.0.x` for 26.1). A lock that breaks this rule can still be read, so
 that correcting `packdex.toml` makes it stale and re-resolves it instead of losing its entries. A `-beta` or
 `+...` suffix is allowed. `init` picks the newest release of the line from the NeoForge maven, or
-from a table built into packdex when the maven cannot be reached.
+from a table built into packdex when the maven cannot be reached. With prompts allowed, `init` offers
+the Minecraft releases Mojang publishes and the NeoForge releases of the chosen line to pick from; without
+them, the version is asked as text.
 
 Unknown fields are errors, so a typo cannot be ignored.
 
@@ -306,7 +308,8 @@ Rules:
 3. Install NeoForge if this version is not there yet: download the installer from
    `maven.neoforged.net`, verify it against the published `.sha512`, run it with `--install-server`.
 4. Check the EULA. If `eula.txt` does not accept it, show the link and ask, with "no" as the default.
-   `--accept-eula` answers it. `--yes` MUST NOT. Without a terminal or the flag, exit 7.
+   `--accept-eula` answers it. `--yes` MUST NOT. The ask needs a terminal that `--json`, `--no-input`
+   or `CI` does not hold back; without it or the flag, exit 7.
 5. Start Java directly with NeoForge's argument files (`unix_args.txt` or `win_args.txt`) and `--nogui`.
    The console is passed through. Ctrl+C sends `stop`, then ends the process after 30 s.
 
@@ -429,7 +432,7 @@ the jar, and keeps the project only when the mod is no longer missing and no req
 
 - One such project, or the one the user picks when several are left, is added with `channel` and `--force` as
   given, and the check runs again, since the project can need more. At most 10 projects are added in one run.
-- Several without a way to ask (`--yes`, `--json`, no terminal), none, or `--dry-run`: nothing is added. The
+- Several without a way to ask (`--yes`, `--json`, `--no-input`, `CI`, no terminal), none, or `--dry-run`: nothing is added. The
   result lists each mod that is still missing, the entries that need it and the projects that were verified.
 - Refs, `--pin`, `--tag`, `--asset`, `--source`, `--type`, `--side` and `--optional` are usage errors with it.
 
@@ -533,7 +536,7 @@ in the pack, or to `--output`. It needs a current lock and does not change the p
 
 For several packs, `index.html` is a front page, and each pack gets the same files in a folder named with the
 slug of its name. A later pack with a slug that is taken adds its version; if that is taken too, it is an error.
-`--output` is then required, and asked for in a terminal. A run replaces the site that packdex wrote there before, including
+`--output` is then required, and asked for in a terminal when prompts are allowed. A run replaces the site that packdex wrote there before, including
 pages of packs that are not named any more. Pages that do not belong to a front page stay.
 
 The front page lists each project once. Projects of two packs are the same if they share a project ID on Modrinth
@@ -626,7 +629,9 @@ A credential comes from its environment variable, else from the system keyring: 
 Windows Credential Manager or a Linux Secret Service, under the service `packdex` and the setting's name
 without `credentials.`. An empty variable is ignored. `config set` saves one in the keyring and `""` deletes
 it. Leave out the value to type it at a hidden prompt or pipe it in, which keeps it out of the shell
-history. `config get` and `config list` show a credential only as `set`, and where it comes from.
+history. On a terminal the value is asked at the prompt only when prompts are allowed; otherwise the
+command exits 2 without reading and names the variable and the pipe. `config get` and `config list` show a
+credential only as `set`, and where it comes from.
 
 - packdex MUST NOT write a credential to a file. Without a keyring `config set` fails (`keyring`) and names
   the environment variable.
@@ -693,6 +698,21 @@ Codes are stable; messages are not. Progress and logs go to stderr.
 | 6 | Integrity: hash or size mismatch, unsafe path |
 | 7 | Blocked by policy: bundling, `--strict`, `update --check` found updates, EULA not accepted |
 | 8 | `run server`: the server crashed or was not ready in time |
+
+### 8.1 Prompts
+
+A prompt only fills in what a flag, argument, environment variable or stdin can also supply. Prompts go to
+stderr, so stdout keeps the result alone. They are shown only when stdin and stderr are both terminals and
+nothing holds them back: `--json`, `--no-input`, a non-empty `PACKDEX_NO_INPUT`, or a non-empty `CI` that is
+not `0` or `false`. `--yes` skips the other prompts, but never the one for the EULA. With prompts off, a
+command fails fast and names what is missing; piped input is still read where a command reads a value from
+stdin. A cancelled prompt, for example with Ctrl+C, ends the command with `cancelled` and exit 1.
+
+When prompts are allowed, a command also accepts a missing argument that a picker fills in: `export` asks for
+the target, `rm` asks for the entries and a confirmation, `launcher link` and `create` ask for the launcher and
+the instance (`create` asks for a new name), and `add` without references asks what to look for and which of
+the hits to add, as `mr:` or `cf:` references. `add --missing` keeps the projects that earlier rounds of the
+same run added when the rest is cancelled.
 
 ## 9. Versioning
 

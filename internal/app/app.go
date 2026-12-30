@@ -33,6 +33,7 @@ type Endpoints struct {
 	CurseForge string
 	GitHub     string
 	NeoForge   string
+	Mojang     string
 	// Transport replaces the HTTP transport of every client; nil is the default.
 	Transport http.RoundTripper
 }
@@ -61,6 +62,9 @@ type Deps struct {
 
 	files    *httpx.Client
 	cacheDir string
+	// endpoints keeps the test base URLs; only the ones the app reads later
+	// are kept here.
+	endpoints Endpoints
 	// launchers overrides the launcher registry in tests; nil uses the real
 	// adapters.
 	launchers *launcher.Registry
@@ -111,7 +115,7 @@ func NewDeps(version string, cfg userconfig.Config, configPath string, ep Endpoi
 		GitHub: github.New(client("github", 0), ep.GitHub, cfg.Credentials.GitHubToken), Catalog: auto,
 		Loader: loader.New(client("", 0), ep.NeoForge), Now: time.Now,
 		public: modrinth.New(mrClient, ep.Modrinth, ""),
-		files:  client("", 0), cacheDir: cache,
+		files:  client("", 0), cacheDir: cache, endpoints: ep,
 	}, nil
 }
 

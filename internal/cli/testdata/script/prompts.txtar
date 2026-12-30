@@ -1,0 +1,44 @@
+# Prompts obey CI, --no-input and PACKDEX_NO_INPUT, which scripts and agents set.
+
+# A terminal with CI on asks nothing: init fails fast and names what is missing.
+env PACKDEX_TEST_TTY=1
+env CI=true
+stdin empty
+fails 2 packdex init asked
+! stderr 'Minecraft version'
+
+# --no-input does the same on a terminal.
+fails 2 packdex init asked2 --no-input
+! stderr 'Minecraft version'
+
+# PACKDEX_NO_INPUT does too.
+env CI=
+env PACKDEX_NO_INPUT=true
+fails 2 packdex init asked3
+! stderr 'Minecraft version'
+
+# CI=false brings the prompts back: init asks for what no flag gave.
+env PACKDEX_NO_INPUT=
+env CI=false
+stdin answers
+exec packdex init asked4 --loader-version 21.1.200
+stderr 'Minecraft version'
+grep 'name = "asked4"' asked4/packdex.toml
+grep 'version = "0.1.0"' asked4/packdex.toml
+grep 'minecraft = "1.21.1"' asked4/packdex.toml
+
+# A credential is still read when it is piped in, which is what CI gets.
+mkdir $WORK/keyring
+env PACKDEX_TEST_KEYRING=$WORK/keyring
+stdin token
+exec packdex config set modrinth_token
+exec packdex config list
+stdout 'credentials.modrinth_token = set'
+
+-- answers --
+
+
+1.21.1
+-- token --
+mrp_s3cret
+-- empty --

@@ -4,7 +4,6 @@ import (
 	"bufio"
 	"context"
 	"errors"
-	"fmt"
 	"io"
 	"os"
 	"strings"
@@ -51,7 +50,7 @@ func (r *runner) configSet() *cobra.Command {
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return r.doLocal(cmd, func(ctx context.Context, d *app.Deps) (Output, error) {
 				none := Output{Data: nil, Text: nil, Warnings: nil}
-				value, err := r.configValue(args)
+				value, err := r.configValue(ctx, args)
 				if err != nil {
 					return none, err
 				}
@@ -84,8 +83,40 @@ func isListItem(key string) bool {
 	return err == nil && strings.HasPrefix(canonical, "launchers.") && strings.HasSuffix(canonical, ".command")
 }
 
+// credentialKind says how the value of a credential is read.
+type credentialKind int
+
+const (
+	askCredential  credentialKind = iota // a terminal, and prompts are allowed
+	denyCredential                       // a terminal, but prompts are not allowed
+	pipeCredential                       // piped input, read as it is
+)
+
+// credentialHow decides where the value comes from: a terminal asks, a terminal
+// without prompts refuses without reading, and a pipe is read as it is. stdin
+// alone decides the terminal: a prompt on it would be invisible when stderr is
+// not a terminal too, so mayAsk is false and the value is not read.
+func credentialHow(stdinTerminal bool, mayAsk bool) credentialKind {
+	switch {
+	case stdinTerminal && mayAsk:
+		return askCredential
+	case stdinTerminal:
+		return denyCredential
+	default:
+		return pipeCredential
+	}
+}
+
+// stdinTerminalFile reports whether stdin is a real terminal, which the hidden
+// prompt of a credential needs. A simulated terminal from a test cannot echo
+// one back, so the check stays on the file itself.
+func (r *runner) stdinTerminalFile() bool {
+	f, ok := r.env.Stdin.(*os.File)
+	return ok && term.IsTerminal(int(f.Fd())) // #nosec G115 -- file descriptors are small
+}
+
 // configValue returns the value argument, or reads a credential.
-func (r *runner) configValue(args []string) (string, error) {
+func (r *runner) configValue(ctx context.Context, args []string) (string, error) {
 	if len(args) >= 2 {
 		return strings.Join(args[1:], string(os.PathListSeparator)), nil
 	}
@@ -98,26 +129,40 @@ func (r *runner) configValue(args []string) (string, error) {
 		return "", missing
 	}
 	var value string
-	if f, ok := r.env.Stdin.(*os.File); ok && term.IsTerminal(int(f.Fd())) { // #nosec G115 -- file descriptors are small
-		_, _ = fmt.Fprint(r.env.Stderr, key+": ")
-		typed, err := term.ReadPassword(int(f.Fd())) // #nosec G115 -- as above
-		_, _ = fmt.Fprintln(r.env.Stderr)
+	switch credentialHow(r.stdinTerminalFile(), r.mayAsk()) {
+	case askCredential:
+		value, err = r.prompts().Secret(ctx, key)
 		if err != nil {
-			return "", &model.Error{Code: model.CodeUsage, Message: "cannot read the value", Hint: "", Entries: nil, Err: err}
+			return "", err
 		}
-		value = string(typed)
-	} else if r.env.Stdin != nil {
-		line, err := bufio.NewReader(io.LimitReader(r.env.Stdin, maxSecret)).ReadString('\n')
-		if err != nil && !errors.Is(err, io.EOF) {
-			return "", &model.Error{Code: model.CodeUsage, Message: "cannot read the value", Hint: "", Entries: nil, Err: err}
+	case denyCredential:
+		// A prompt nobody can see must not read either: the command would
+		// look hung while it waits for a value.
+		return "", &model.Error{
+			Code: model.CodeUsage, Message: key + " needs a value",
+			Hint: "Type it in a terminal (without --json, --yes or --no-input), set the environment variable " +
+				envName(key) + ", or pipe it in: echo <value> | packdex config set " + args[0],
+			Entries: nil, Err: nil,
 		}
-		value = line
+	case pipeCredential:
+		if r.env.Stdin != nil {
+			line, perr := bufio.NewReader(io.LimitReader(r.env.Stdin, maxSecret)).ReadString('\n')
+			if perr != nil && !errors.Is(perr, io.EOF) {
+				return "", &model.Error{Code: model.CodeUsage, Message: "cannot read the value", Hint: "", Entries: nil, Err: perr}
+			}
+			value = line
+		}
 	}
 	// Removing takes an explicit "", so a failed pipe does not erase a key.
 	if value = strings.TrimSpace(value); value == "" {
 		return "", missing
 	}
 	return value, nil
+}
+
+// envName is the variable that also gives a credential.
+func envName(key string) string {
+	return strings.ToUpper(strings.TrimPrefix(key, "credentials."))
 }
 
 func (r *runner) configGet() *cobra.Command {

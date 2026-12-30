@@ -60,7 +60,7 @@ func TestSiteCommandWithSeveralPacks(t *testing.T) {
 	if code, _, stderr := p.run("site", ".", other.dir); code != 2 || !strings.Contains(stderr, "--output") {
 		t.Fatalf("no folder: exit %d, %q", code, stderr)
 	}
-	p.env.Interactive = true
+	p.env.Interactive, p.env.StdinTerminal = true, true
 	if code, _, stderr := p.run("site", ".", other.dir, "--yes"); code != 2 {
 		t.Fatalf("--yes: exit %d, %q", code, stderr)
 	}

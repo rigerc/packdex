@@ -19,6 +19,10 @@ same file is there, the entry comes from that platform, at the version you gave,
 and can be updated. Otherwise the jar is copied into `jars/`. Required dependencies are added to the lock.
 If a name matches several projects, a terminal asks which one.
 
+Without references and with prompts allowed, packdex asks what to look for,
+then which of the hits to add. Use `packdex search` or give a reference to skip
+the questions.
+
 The output says which entry needs each new dependency, and lists optional
 dependencies that the pack does not have; those are never added by themselves.
 packdex also reads what the jars require of each other and warns when a mod is
