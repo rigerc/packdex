@@ -58,6 +58,33 @@ func TestBuildWanted(t *testing.T) {
 	}
 }
 
+func TestBuildWantedServerModsOnClient(t *testing.T) {
+	l, m := testPack(map[string]lock.Entry{
+		"client": lockEntry("client.jar", model.SideClient),
+		"kept":   lockEntry("kept.jar", model.SideServer),
+		"world":  lockEntry("world.jar", model.SideServer),
+	})
+	m.Mods = map[string]manifest.Entry{"kept": {Side: model.SideServer}}
+	for _, tc := range []struct {
+		on   bool
+		side model.Side
+		want []string
+	}{
+		{false, model.SideClient, []string{"mods/client.jar"}},
+		{true, model.SideClient, []string{"mods/client.jar", "mods/world.jar"}},
+		{true, model.SideServer, []string{"mods/kept.jar", "mods/world.jar"}},
+	} {
+		m.ServerModsOnClient = tc.on
+		w, err := BuildWanted(t.TempDir(), l, m, tc.side)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := slices.Sorted(maps.Keys(w.Files)); !slices.Equal(got, tc.want) {
+			t.Errorf("on=%v %s: files = %v", tc.on, tc.side, got)
+		}
+	}
+}
+
 func TestBuildWantedErrors(t *testing.T) {
 	tests := map[string]struct {
 		files map[string]string

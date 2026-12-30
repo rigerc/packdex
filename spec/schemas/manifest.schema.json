@@ -50,6 +50,11 @@
       "uniqueItems": true,
       "description": "Other Minecraft versions whose files will do when there is none for the pack's, most preferred first."
     },
+    "server_mods_on_client": {
+      "type": "boolean",
+      "default": false,
+      "description": "Entries detected as server-only are installed on the client too, for singleplayer worlds."
+    },
     "targets": {
       "type": "array",
       "items": {

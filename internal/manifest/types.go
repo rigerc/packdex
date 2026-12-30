@@ -20,11 +20,14 @@ type Manifest struct {
 	// there is none for Minecraft, most preferred first.
 	AcceptMinecraft []string
 	Loader          model.Loader
-	Targets         []model.Source
-	Prefer          []model.Source
-	Mods            map[string]Entry
-	ResourcePacks   map[string]Entry
-	Shaders         map[string]Entry
+	// ServerModsOnClient installs entries detected as server on the client too,
+	// since a singleplayer world runs the server inside the client.
+	ServerModsOnClient bool
+	Targets            []model.Source
+	Prefer             []model.Source
+	Mods               map[string]Entry
+	ResourcePacks      map[string]Entry
+	Shaders            map[string]Entry
 }
 
 // Request holds the resolution fields of an entry. Changing one makes the lock

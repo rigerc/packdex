@@ -90,7 +90,7 @@ var (
 	}
 	topFields = []string{
 		"format", "name", "version", "summary", "authors", "license", "minecraft", "accept_minecraft",
-		"targets", "loader", "sources", "mods", "resourcepacks", "shaders",
+		"server_mods_on_client", "targets", "loader", "sources", "mods", "resourcepacks", "shaders",
 	}
 )
 

@@ -62,7 +62,7 @@ func (d *Deps) List(q ListRequest) (ListResult, []model.Warning, error) {
 	for key, e := range p.Lock.Entries {
 		rule, _, _ := p.Manifest.Find(key)
 		rows[key] = ListEntry{
-			Key: key, Type: e.Type, Name: e.Name, Version: e.Version, Side: e.EffectiveSide(rule),
+			Key: key, Type: e.Type, Name: e.Name, Version: e.Version, Side: e.EffectiveSide(p.Manifest, key),
 			Source: e.Source, Pairing: e.Pairing, Dependency: e.Request == nil, Minecraft: e.Minecraft, Optional: rule.Optional, Locked: true,
 		}
 	}

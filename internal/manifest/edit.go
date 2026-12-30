@@ -124,7 +124,7 @@ func SetEntry(src []byte, t model.Type, key string, e Entry) ([]byte, error) {
 	// Reject a bad entry with its own message before touching the document.
 	sample := &Manifest{
 		Format: Format, Name: "x", Version: "1", Summary: "", Authors: nil, License: "",
-		Minecraft: m.Minecraft, AcceptMinecraft: nil, Loader: m.Loader, Targets: nil, Prefer: nil,
+		Minecraft: m.Minecraft, AcceptMinecraft: nil, Loader: m.Loader, ServerModsOnClient: false, Targets: nil, Prefer: nil,
 		Mods: map[string]Entry{key: e}, ResourcePacks: nil, Shaders: nil,
 	}
 	if _, err := Render(sample); err != nil {

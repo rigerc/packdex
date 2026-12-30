@@ -50,7 +50,7 @@ func BuildWanted(packDir string, l *lock.Lock, m *manifest.Manifest, side model.
 	for _, key := range slices.Sorted(maps.Keys(l.Entries)) {
 		e := l.Entries[key]
 		me, _, _ := m.Find(key)
-		if !e.EffectiveSide(me).On(side) || !me.StartsOn() {
+		if !e.EffectiveSide(m, key).On(side) || !me.StartsOn() {
 			continue
 		}
 		ref := e.File()
