@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"net/http"
 	"net/url"
 	"slices"
@@ -34,9 +35,13 @@ type Client struct {
 	http  *httpx.Client
 	base  string
 	token string
+	memo  *memo
 }
 
-var _ platform.Platform = (*Client)(nil)
+var (
+	_ platform.Platform = (*Client)(nil)
+	_ platform.Warmer   = (*Client)(nil)
+)
 
 // New builds a Client. baseURL includes the /v2 prefix; "" is the real API. An
 // empty token makes anonymous requests.
@@ -44,7 +49,7 @@ func New(c *httpx.Client, baseURL, token string) *Client {
 	if baseURL == "" {
 		baseURL = defaultBaseURL
 	}
-	return &Client{http: c, base: strings.TrimRight(baseURL, "/"), token: token}
+	return &Client{http: c, base: strings.TrimRight(baseURL, "/"), token: token, memo: newMemo()}
 }
 
 // Name implements platform.Platform.
@@ -60,6 +65,7 @@ type apiProject struct {
 	ServerSide  string   `json:"server_side"`
 	Downloads   int64    `json:"downloads"`
 	Status      string   `json:"status"`
+	Updated     string   `json:"updated"`
 	Loaders     []string `json:"loaders"`
 	License     struct {
 		ID string `json:"id"`
@@ -118,7 +124,10 @@ func (c *Client) Project(ctx context.Context, ref string) (platform.Project, err
 	if err != nil {
 		return platform.Project{}, err
 	}
-	p, err := get[apiProject](ctx, c, "/project/"+seg, nil, what)
+	if p, ok := c.memo.project(ref); ok {
+		return p, nil
+	}
+	p, err := get[apiProject](ctx, c, "/project/"+seg, nil, httpx.Reuse{For: 0, Tag: ""}, what)
 	if err != nil {
 		return platform.Project{}, err
 	}
@@ -132,7 +141,9 @@ func (c *Client) Project(ctx context.Context, ref string) (platform.Project, err
 			Err:     nil,
 		}
 	}
-	return p.convert(typ), nil
+	project := p.convert(typ)
+	c.memo.addProject(project, p.Updated)
+	return project, nil
 }
 
 // Projects implements platform.Platform. Projects of a type the tool does not
@@ -144,13 +155,15 @@ func (c *Client) Projects(ctx context.Context, ids []string) (map[string]platfor
 		if err != nil {
 			return nil, err
 		}
-		found, err := get[[]apiProject](ctx, c, "/projects", query, "Modrinth projects")
+		found, err := get[[]apiProject](ctx, c, "/projects", query, httpx.Reuse{For: 0, Tag: ""}, "Modrinth projects")
 		if err != nil {
 			return nil, err
 		}
 		for i := range found {
 			if typ, ok := entryType(found[i].Type, found[i].Loaders); ok {
-				out[found[i].ID] = found[i].convert(typ)
+				project := found[i].convert(typ)
+				out[project.ID] = project
+				c.memo.addProject(project, found[i].Updated)
 			}
 		}
 	}
@@ -186,7 +199,7 @@ func (c *Client) Search(ctx context.Context, q platform.Query) ([]platform.Proje
 	}
 	res, err := get[struct {
 		Hits []apiHit `json:"hits"`
-	}](ctx, c, "/search", query, "Modrinth search")
+	}](ctx, c, "/search", query, httpx.Reuse{For: 0, Tag: ""}, "Modrinth search")
 	if err != nil {
 		return nil, err
 	}
@@ -199,7 +212,7 @@ func (c *Client) Search(ctx context.Context, q platform.Query) ([]platform.Proje
 		}
 		p := apiProject{
 			ID: h.ProjectID, Slug: h.Slug, Type: h.Type, Title: h.Title, Description: h.Description,
-			ClientSide: h.ClientSide, ServerSide: h.ServerSide, Downloads: h.Downloads, Status: "",
+			ClientSide: h.ClientSide, ServerSide: h.ServerSide, Downloads: h.Downloads, Status: "", Updated: "",
 			Loaders: nil, License: struct {
 				ID string `json:"id"`
 			}{ID: h.License},
@@ -227,7 +240,12 @@ func (c *Client) Releases(ctx context.Context, projectID string, f platform.Filt
 			return nil, err
 		}
 	}
-	versions, err := get[[]apiVersion](ctx, c, "/project/"+seg+"/version", query, what)
+	// The unfiltered list of a big project is megabytes, and rarely asked for.
+	reuse := httpx.Reuse{For: 0, Tag: c.memo.updated(projectID)}
+	if reuse.Tag != "" && f.Minecraft != "" {
+		reuse.For = releasesReuse
+	}
+	versions, err := get[[]apiVersion](ctx, c, "/project/"+seg+"/version", query, reuse, what)
 	if err != nil {
 		return nil, err
 	}
@@ -239,10 +257,8 @@ func (c *Client) Releases(ctx context.Context, projectID string, f platform.Filt
 	if err := c.resolveDependencies(ctx, versions); err != nil {
 		return nil, err
 	}
-	out := make([]platform.Release, len(versions))
-	for i := range versions {
-		out[i] = versions[i].convert(primaryFile(versions[i].Files))
-	}
+	out := convertAll(versions)
+	c.memo.addReleases(out)
 	return out, nil
 }
 
@@ -262,7 +278,10 @@ func (c *Client) Release(ctx context.Context, projectID, fileID string) (platfor
 		what += fmt.Sprintf(" of project %q", projectID)
 		path = "/project/" + project + path
 	}
-	v, err := get[apiVersion](ctx, c, path, nil, what)
+	if r, ok := c.memo.release(projectID, fileID); ok {
+		return r, nil
+	}
+	v, err := get[apiVersion](ctx, c, path, nil, httpx.Reuse{For: 0, Tag: ""}, what)
 	if err != nil {
 		return platform.Release{}, err
 	}
@@ -280,12 +299,36 @@ func (c *Client) Release(ctx context.Context, projectID, fileID string) (platfor
 	if err := c.resolveDependencies(ctx, one); err != nil {
 		return platform.Release{}, err
 	}
-	return one[0].convert(primaryFile(one[0].Files)), nil
+	out := convertAll(one)
+	c.memo.addReleases(out)
+	return out[0], nil
 }
 
 // ByHash implements platform.Platform. The release's file is the one that
 // matched, which need not be the primary one.
 func (c *Client) ByHash(ctx context.Context, h []model.Hashes) (map[model.Hashes]platform.Release, error) {
+	out := make(map[model.Hashes]platform.Release, len(h))
+	var unknown []model.Hashes
+	for _, in := range h {
+		if got, ok := c.memo.hash(in); !ok {
+			unknown = append(unknown, in)
+		} else if got.found {
+			out[in] = got.release
+		}
+	}
+	if len(unknown) == 0 {
+		return out, nil
+	}
+	found, err := c.byHash(ctx, unknown)
+	if err != nil {
+		return nil, err
+	}
+	c.memo.addHashes(unknown, found)
+	maps.Copy(out, found)
+	return out, nil
+}
+
+func (c *Client) byHash(ctx context.Context, h []model.Hashes) (map[model.Hashes]platform.Release, error) {
 	type match struct {
 		version int
 		file    apiFile
@@ -370,34 +413,28 @@ func (c *Client) versionFiles(ctx context.Context, digests []string, algorithm s
 // resolveDependencies fills in the project of dependencies that only name a
 // version. One whose version is gone keeps just the version ID.
 func (c *Client) resolveDependencies(ctx context.Context, versions []apiVersion) error {
+	c.memo.addOwners(versions)
 	var unknown []string
 	for i := range versions {
 		for _, d := range versions[i].Dependencies {
-			if d.ProjectID == "" && d.VersionID != "" && d.Type != "embedded" {
+			if d.ProjectID == "" && d.VersionID != "" && d.Type != "embedded" && c.memo.owner(d.VersionID) == "" {
 				unknown = append(unknown, d.VersionID)
 			}
 		}
 	}
 	slices.Sort(unknown)
-	projects := make(map[string]string)
 	for chunk := range slices.Chunk(slices.Compact(unknown), idChunk) {
-		query, err := idQuery(chunk)
+		found, err := c.versions(ctx, chunk, httpx.Reuse{For: ownersReuse, Tag: ""})
 		if err != nil {
 			return err
 		}
-		found, err := get[[]apiVersion](ctx, c, "/versions", query, "Modrinth dependency versions")
-		if err != nil {
-			return err
-		}
-		for i := range found {
-			projects[found[i].ID] = found[i].ProjectID
-		}
+		c.memo.addOwners(found)
 	}
 	for i := range versions {
 		deps := versions[i].Dependencies
 		for j := range deps {
 			if deps[j].ProjectID == "" {
-				deps[j].ProjectID = projects[deps[j].VersionID]
+				deps[j].ProjectID = c.memo.owner(deps[j].VersionID)
 			}
 		}
 	}
@@ -559,15 +596,17 @@ func (c *Client) request(method, target string, body []byte) httpx.Request {
 		// Modrinth takes the bare token, without "Bearer".
 		credential = &httpx.Credential{Header: "Authorization", Value: c.token}
 	}
-	return httpx.Request{Method: method, URL: target, Header: nil, Body: body, Credential: credential, MaxBytes: 0}
+	return httpx.Request{Method: method, URL: target, Header: nil, Body: body, Credential: credential, MaxBytes: 0, Reuse: httpx.Reuse{For: 0, Tag: ""}}
 }
 
-func get[T any](ctx context.Context, c *Client, path string, query url.Values, what string) (T, error) {
+func get[T any](ctx context.Context, c *Client, path string, query url.Values, reuse httpx.Reuse, what string) (T, error) {
 	target := c.base + path
 	if len(query) > 0 {
 		target += "?" + query.Encode()
 	}
-	out, err := httpx.DoJSON[T](ctx, c.http, c.request(http.MethodGet, target, nil))
+	req := c.request(http.MethodGet, target, nil)
+	req.Reuse = reuse
+	out, err := httpx.DoJSON[T](ctx, c.http, req)
 	if err != nil {
 		return out, apiError(err, what)
 	}

@@ -240,6 +240,13 @@ func (b *builder) metafile(file, dest string) (*pwEntry, error) {
 // packwizMods resolves the metafiles and adds them as entries.
 func (b *builder) packwizMods(ctx context.Context, entries []*pwEntry) error {
 	downloads := map[string]model.FileRef{}
+	var releases []string
+	for _, e := range entries {
+		if mr := e.mod.Update.Modrinth; mr != nil && e.typ != "" {
+			releases = append(releases, mr.Version)
+		}
+	}
+	platform.Warm(ctx, b.opts.Modrinth, platform.Needs{Projects: nil, Releases: releases, Hashes: nil})
 	for _, e := range entries {
 		if err := b.resolveMeta(ctx, e); err != nil {
 			return err

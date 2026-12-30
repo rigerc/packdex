@@ -170,6 +170,13 @@ func (s *session) existingConstraints(ctx context.Context) error {
 			keys = append(keys, k)
 		}
 	}
+	var locked []string
+	for _, k := range keys {
+		if e := s.entries[k]; e.Source == model.Modrinth {
+			locked = append(locked, e.File().FileID)
+		}
+	}
+	s.warm(ctx, platform.Needs{Projects: nil, Releases: locked, Hashes: nil})
 	deps := make([][]platform.Dependency, len(keys))
 	err := s.parallel(len(keys), func(i int) error {
 		e := s.entries[keys[i]]
@@ -244,6 +251,17 @@ func (s *session) gather(ctx context.Context, frontier []string) ([]wanted, erro
 			}
 		}
 	}
+	needs := platform.Needs{Projects: nil, Releases: nil, Hashes: nil}
+	for _, w := range wants {
+		if w.source != model.Modrinth {
+			continue
+		}
+		needs.Projects = append(needs.Projects, w.project)
+		if w.project == "" {
+			needs.Releases = append(needs.Releases, w.version)
+		}
+	}
+	s.warm(ctx, needs)
 	err := s.parallel(len(wants), func(i int) error {
 		return s.identify(ctx, &wants[i])
 	})

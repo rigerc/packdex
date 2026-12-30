@@ -63,6 +63,18 @@ func (d *Deps) Audit(ctx context.Context, dir string, strict bool) (AuditResult,
 	}
 	keys := slices.Sorted(maps.Keys(pack.Lock.Entries))
 	out.Entries = len(keys)
+	needs := platform.Needs{Projects: nil, Releases: nil, Hashes: nil}
+	for _, key := range keys {
+		e := pack.Lock.Entries[key]
+		if e.Source.Counterpart() == "" {
+			continue
+		}
+		needs.Projects = append(needs.Projects, e.Files[model.Modrinth].ProjectID)
+		if e.Source == model.Modrinth {
+			needs.Releases = append(needs.Releases, e.File().FileID)
+		}
+	}
+	platform.Warm(ctx, d.Platforms[model.Modrinth], needs)
 	results := make([]audited, len(keys))
 	var group errgroup.Group
 	group.SetLimit(max(1, d.Config.Concurrency))

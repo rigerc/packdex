@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -565,4 +566,91 @@ func TestDoJSON(t *testing.T) {
 	if model.CodeOf(err) != model.CodePlatform || strings.Contains(err.Error(), "hidden") {
 		t.Fatalf("err = %v", err)
 	}
+}
+
+func TestDownloadsAreNotRateLimited(t *testing.T) {
+	srv := serve(t, func(http.ResponseWriter, *http.Request) {})
+	c, clock := newClient(t, func(o *Options) { o.PerMinute = 1 })
+	for range 3 {
+		body, err := c.Stream(t.Context(), get(srv.URL))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := body.Close(); err != nil {
+			t.Error(err)
+		}
+	}
+	if len(clock.sleeps) != 0 {
+		t.Errorf("sleeps = %v", clock.sleeps)
+	}
+}
+
+func TestResetHeader(t *testing.T) {
+	const reset = "X-Ratelimit-Reset"
+	for name, tt := range map[string]struct {
+		option string
+		header map[string]string
+		status int
+		want   time.Duration
+	}{
+		"used":             {reset, map[string]string{reset: "42"}, http.StatusTooManyRequests, 42 * time.Second},
+		"not asked for":    {"", map[string]string{reset: "42"}, http.StatusTooManyRequests, baseBackoff},
+		"Retry-After wins": {reset, map[string]string{reset: "42", "Retry-After": "7"}, http.StatusTooManyRequests, 7 * time.Second},
+		"zero":             {reset, map[string]string{reset: "0"}, http.StatusTooManyRequests, baseBackoff},
+		"missing":          {reset, nil, http.StatusTooManyRequests, baseBackoff},
+		"another failure":  {reset, map[string]string{reset: "42"}, http.StatusBadGateway, baseBackoff},
+	} {
+		t.Run(name, func(t *testing.T) {
+			var calls atomic.Int32
+			srv := serve(t, func(w http.ResponseWriter, _ *http.Request) {
+				if calls.Add(1) > 1 {
+					return
+				}
+				for k, v := range tt.header {
+					w.Header().Set(k, v)
+				}
+				w.WriteHeader(tt.status)
+			})
+			c, clock := newClient(t, func(o *Options) { o.ResetHeader = tt.option })
+			if _, err := c.Do(t.Context(), get(srv.URL)); err != nil {
+				t.Fatal(err)
+			}
+			if len(clock.sleeps) != 1 || clock.sleeps[0] != tt.want {
+				t.Errorf("sleeps = %v, want %v", clock.sleeps, tt.want)
+			}
+		})
+	}
+}
+
+func TestReuse(t *testing.T) {
+	var calls atomic.Int32
+	control := ""
+	srv := serve(t, func(w http.ResponseWriter, _ *http.Request) {
+		if control != "" {
+			w.Header().Set("Cache-Control", control)
+		}
+		_, _ = w.Write([]byte(strconv.Itoa(int(calls.Add(1)))))
+	})
+	c, clock := newClient(t, func(o *Options) { o.CacheDir = t.TempDir() })
+	ask := func(tag string, reuse time.Duration, want string) {
+		t.Helper()
+		req := get(srv.URL)
+		req.Reuse = Reuse{For: reuse, Tag: tag}
+		if got := fetchBody(t, c, req); got != want {
+			t.Errorf("tag %q: got %s, want %s", tag, got, want)
+		}
+	}
+	ask("one", time.Minute, "1")
+	ask("one", time.Minute, "1")
+	ask("two", time.Minute, "2") // the resource changed
+	ask("two", time.Minute, "2")
+	ask("", 0, "3") // a caller that knows nothing gets no old answer
+	ask("two", time.Minute, "2")
+	if err := clock.Sleep(t.Context(), 2*time.Minute); err != nil {
+		t.Fatal(err)
+	}
+	ask("two", time.Minute, "4") // too old
+	control = "no-store"
+	ask("three", time.Minute, "5")
+	ask("three", time.Minute, "6") // the server's word counts
 }

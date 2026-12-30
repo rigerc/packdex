@@ -149,12 +149,24 @@ func (s *session) removed(key string) bool {
 
 func (s *session) resolveAll(ctx context.Context, jobs []job) ([]resolved, error) {
 	out := make([]resolved, len(jobs))
+	var projects []string
+	for _, j := range jobs {
+		if len(j.from) > 0 && j.from[0].source == model.Modrinth {
+			projects = append(projects, j.from[0].ref)
+		}
+	}
+	s.warm(ctx, platform.Needs{Projects: projects, Releases: nil, Hashes: nil})
 	err := s.parallel(len(jobs), func(i int) error {
 		var err error
 		out[i], err = s.resolver.resolveJob(ctx, s.pack, jobs[i])
 		return err
 	})
 	return out, err
+}
+
+// warm fetches from Modrinth in bulk what the next step asks for one by one.
+func (s *session) warm(ctx context.Context, n platform.Needs) {
+	platform.Warm(ctx, s.resolver.Platforms[model.Modrinth], n)
 }
 
 // parallel runs fn for 0..n-1 with bounded concurrency. The error of the lowest
@@ -330,6 +342,11 @@ func (s *session) pair(ctx context.Context, out *lock.Lock) error {
 		return !ok || e.Source.Counterpart() == ""
 	})
 	paired := make([]lock.Entry, len(keys))
+	entries := make([]lock.Entry, len(keys))
+	for i, k := range keys {
+		entries[i] = out.Entries[k]
+	}
+	WarmPairing(ctx, s.resolver.Platforms, entries)
 	err := s.parallel(len(keys), func(i int) error {
 		k := keys[i]
 		p := Pairer{Platforms: s.resolver.Platforms, Catalog: s.resolver.Catalog, Fingerprint: nil}
