@@ -31,7 +31,7 @@ type Pairer struct {
 
 // WarmPairing fetches from Modrinth in bulk what pairing entries asks for.
 func WarmPairing(ctx context.Context, platforms map[model.Source]platform.Platform, entries []lock.Entry) {
-	needs := platform.Needs{Projects: nil, Releases: nil, Hashes: nil}
+	needs := platform.Needs{Projects: nil, Releases: nil, Hashes: nil, Newest: nil}
 	for _, e := range entries {
 		switch {
 		case e.Pairing.Exact():

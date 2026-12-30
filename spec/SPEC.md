@@ -529,6 +529,10 @@ host but their own, including after a redirect.
 Modrinth allows 300 API requests a minute for each address, with or without a token. packdex:
 
 - asks for projects, locked versions and hashes in bulk, and for nothing twice in one run;
+- finds the newest file of locked entries in bulk by the hash of the locked file, for the pack's Minecraft
+  version, the entry's channel and one loader at a time, in order of preference (5.1). A project's list of
+  versions is only asked for when that gives no answer, and for pins and new entries. The choice MUST be the
+  same either way;
 - sends at most 280 API requests a minute and then waits. Downloads do not count;
 - waits as long as Modrinth says, up to a minute, when it is refused for asking too often;
 - reuses a project's list of versions for up to 5 minutes, only while the project's `updated` time is the same.

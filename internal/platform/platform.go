@@ -81,12 +81,24 @@ type Needs struct {
 	Projects []string // IDs or slugs
 	Releases []string // version IDs
 	Hashes   []model.Hashes
+	Newest   []NewestQuery
+}
+
+// NewestQuery asks for the newest release of a project that a pack can use.
+type NewestQuery struct {
+	ProjectID string
+	SHA512    string // of any file of the project, such as the locked one
+	Filter    Filter // Loaders are in order of preference
+	Channel   model.Channel
 }
 
 // Warmer is a Platform that can fetch many answers in a few requests and keep
 // them for the calls that follow.
 type Warmer interface {
 	Warm(ctx context.Context, n Needs)
+	// Newest returns the answer to a NewestQuery that Warm was given. It is false
+	// when that is not known, which does not mean that there is no release.
+	Newest(projectID string, f Filter, channel model.Channel) (Release, bool)
 }
 
 // Warm lets p fetch n in bulk if it can. It changes no result, only how many
@@ -95,6 +107,14 @@ func Warm(ctx context.Context, p Platform, n Needs) {
 	if w, ok := p.(Warmer); ok {
 		w.Warm(ctx, n)
 	}
+}
+
+// Newest returns the newest release that Warm found, if p can and did.
+func Newest(p Platform, projectID string, f Filter, channel model.Channel) (Release, bool) {
+	if w, ok := p.(Warmer); ok {
+		return w.Newest(projectID, f, channel)
+	}
+	return Release{}, false
 }
 
 // Platform can supply a file that can be verified. Errors are *model.Error

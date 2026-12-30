@@ -246,7 +246,7 @@ func (b *builder) packwizMods(ctx context.Context, entries []*pwEntry) error {
 			releases = append(releases, mr.Version)
 		}
 	}
-	platform.Warm(ctx, b.opts.Modrinth, platform.Needs{Projects: nil, Releases: releases, Hashes: nil})
+	platform.Warm(ctx, b.opts.Modrinth, platform.Needs{Projects: nil, Releases: releases, Hashes: nil, Newest: nil})
 	for _, e := range entries {
 		if err := b.resolveMeta(ctx, e); err != nil {
 			return err

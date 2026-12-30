@@ -63,7 +63,7 @@ func (d *Deps) Audit(ctx context.Context, dir string, strict bool) (AuditResult,
 	}
 	keys := slices.Sorted(maps.Keys(pack.Lock.Entries))
 	out.Entries = len(keys)
-	needs := platform.Needs{Projects: nil, Releases: nil, Hashes: nil}
+	needs := platform.Needs{Projects: nil, Releases: nil, Hashes: nil, Newest: nil}
 	for _, key := range keys {
 		e := pack.Lock.Entries[key]
 		if e.Source.Counterpart() == "" {

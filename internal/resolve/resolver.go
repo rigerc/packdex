@@ -149,13 +149,24 @@ func (s *session) removed(key string) bool {
 
 func (s *session) resolveAll(ctx context.Context, jobs []job) ([]resolved, error) {
 	out := make([]resolved, len(jobs))
-	var projects []string
+	needs := platform.Needs{Projects: nil, Releases: nil, Hashes: nil, Newest: nil}
 	for _, j := range jobs {
-		if len(j.from) > 0 && j.from[0].source == model.Modrinth {
-			projects = append(projects, j.from[0].ref)
+		if len(j.from) == 0 || j.from[0].source != model.Modrinth {
+			continue
+		}
+		needs.Projects = append(needs.Projects, j.from[0].ref)
+		// The locked file finds the project's newest one without its whole list.
+		if j.old == nil || j.exact != "" || j.req.Pin != "" {
+			continue
+		}
+		if file := j.old.Files[model.Modrinth]; file.Hashes.SHA512 != "" {
+			needs.Newest = append(needs.Newest, platform.NewestQuery{
+				ProjectID: file.ProjectID, SHA512: file.Hashes.SHA512,
+				Filter: FilterFor(j.typ, s.pack.minecraft, s.pack.loader), Channel: j.req.Channel,
+			})
 		}
 	}
-	s.warm(ctx, platform.Needs{Projects: projects, Releases: nil, Hashes: nil})
+	s.warm(ctx, needs)
 	err := s.parallel(len(jobs), func(i int) error {
 		var err error
 		out[i], err = s.resolver.resolveJob(ctx, s.pack, jobs[i])

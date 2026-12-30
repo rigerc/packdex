@@ -176,7 +176,7 @@ func (s *session) existingConstraints(ctx context.Context) error {
 			locked = append(locked, e.File().FileID)
 		}
 	}
-	s.warm(ctx, platform.Needs{Projects: nil, Releases: locked, Hashes: nil})
+	s.warm(ctx, platform.Needs{Projects: nil, Releases: locked, Hashes: nil, Newest: nil})
 	deps := make([][]platform.Dependency, len(keys))
 	err := s.parallel(len(keys), func(i int) error {
 		e := s.entries[keys[i]]
@@ -258,7 +258,7 @@ func (s *session) gather(ctx context.Context, frontier []string) ([]wanted, erro
 			}
 		}
 	}
-	needs := platform.Needs{Projects: nil, Releases: nil, Hashes: nil}
+	needs := platform.Needs{Projects: nil, Releases: nil, Hashes: nil, Newest: nil}
 	for _, w := range wants {
 		if w.source != model.Modrinth {
 			continue

@@ -199,6 +199,22 @@ func (r *Resolver) fromPlatforms(ctx context.Context, p pack, j job) (resolved, 
 	return resolved{}, &model.Error{Code: model.CodeOf(best), Message: strings.Join(messages, "; "), Hint: hint, Entries: nil, Err: nil}
 }
 
+// choose applies rule to a project's releases. The newest release is enough when
+// the platform told it in bulk and the rule accepts it; else the list decides.
+func choose(ctx context.Context, pl platform.Platform, projectID string, rule Rule) (platform.Release, error) {
+	filter := FilterFor(rule.Type, rule.Minecraft, rule.Loader)
+	if newest, ok := platform.Newest(pl, projectID, filter, rule.Channel); ok && rule.Pin == "" {
+		if rel, err := ChooseRelease([]platform.Release{newest}, rule); err == nil {
+			return rel, nil
+		}
+	}
+	releases, err := pl.Releases(ctx, projectID, filter)
+	if err != nil {
+		return platform.Release{}, err
+	}
+	return ChooseRelease(releases, rule)
+}
+
 func (r *Resolver) fromPlatform(ctx context.Context, p pack, j job, c candidate) (resolved, error) {
 	var none resolved
 	pl := r.Platforms[c.source]
@@ -217,11 +233,7 @@ func (r *Resolver) fromPlatform(ctx context.Context, p pack, j job, c candidate)
 		j.typ = proj.Type
 	}
 	rule := Rule{Minecraft: p.minecraft, Loader: p.loader, Type: j.typ, Channel: j.req.Channel, Pin: cmp.Or(j.exact, j.req.Pin)}
-	releases, err := pl.Releases(ctx, proj.ID, FilterFor(j.typ, p.minecraft, p.loader))
-	if err != nil {
-		return none, err
-	}
-	rel, err := ChooseRelease(releases, rule)
+	rel, err := choose(ctx, pl, proj.ID, rule)
 	if err != nil {
 		if model.CodeOf(err) == model.CodeNoVersion {
 			// The unfiltered list only improves the message.
