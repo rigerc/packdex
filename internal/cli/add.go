@@ -81,6 +81,18 @@ func addText(p *printer, res app.AddResult) {
 		}
 	}
 	changeLines(p, slices.DeleteFunc(slices.Clone(res.Changes), func(c app.Change) bool { return slices.Contains(named, c.Key) }))
+	for i, s := range res.Optional {
+		if i > 0 && res.Optional[i-1].For == s.For {
+			continue // listed with the first
+		}
+		var names []string
+		for _, o := range res.Optional[i:] {
+			if o.For == s.For {
+				names = append(names, clean(o.Slug))
+			}
+		}
+		p.line("optional for %s: %s", s.For, strings.Join(names, ", "))
+	}
 	if res.DryRun {
 		p.line("Dry run: nothing was written")
 	}

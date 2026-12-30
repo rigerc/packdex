@@ -16,6 +16,9 @@ CurseForge or GitHub URL, a direct `https` file URL, or the path of a local jar.
 A local jar is copied into `jars/`. Required dependencies are added to the lock.
 If a name matches several projects, a terminal asks which one.
 
+The output says which entry needs each new dependency, and lists optional
+dependencies that the pack does not have; those are never added by themselves.
+
 Give many references to one `add` rather than running it for each: packdex then
 asks Modrinth for them together. If some are wrong or have no file for the pack's
 Minecraft version, it names all of those and adds nothing.

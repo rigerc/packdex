@@ -38,6 +38,15 @@ type Result struct {
 	Lock     *lock.Lock
 	Warnings []model.Warning
 	Removed  []string // keys of the old lock that are gone, sorted
+	Optional []Optional
+}
+
+// Optional is a dependency that a newly resolved entry can use but the pack
+// does not have.
+type Optional struct {
+	Parent    string
+	Source    model.Source
+	ProjectID string
 }
 
 type pack struct {
@@ -246,7 +255,25 @@ func (s *session) finish(ctx context.Context) (Result, error) {
 		}
 		slices.Sort(removed)
 	}
-	return Result{Lock: out, Warnings: s.warnings, Removed: removed}, nil
+	return Result{Lock: out, Warnings: s.warnings, Removed: removed, Optional: s.optionals(out)}, nil
+}
+
+// optionals lists the optional dependencies of new files that out lacks.
+func (s *session) optionals(out *lock.Lock) []Optional {
+	var missing []Optional
+	for _, k := range slices.Sorted(maps.Keys(s.found)) {
+		e, ok := out.Entries[k]
+		if !ok || !s.changed(k) {
+			continue
+		}
+		for _, d := range s.found[k].deps {
+			o := Optional{Parent: k, Source: e.Source, ProjectID: d.ProjectID}
+			if d.Kind == platform.DependencyOptional && d.ProjectID != "" && s.match(out.Entries, o.Source, o.ProjectID) == "" && !slices.Contains(missing, o) {
+				missing = append(missing, o)
+			}
+		}
+	}
+	return missing
 }
 
 // warnUnstable names new dependency files that are betas or alphas because the

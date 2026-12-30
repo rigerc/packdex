@@ -22,6 +22,12 @@ import (
 // result and puts it in p.Lock. force accepts declared incompatibilities and unmet requirements. It
 // writes nothing; call Save afterwards. On an error p is unchanged.
 func (d *Deps) Sync(ctx context.Context, p *Pack, keys []string, force bool) ([]model.Warning, error) {
+	warnings, _, err := d.sync(ctx, p, keys, force)
+	return warnings, err
+}
+
+// sync is Sync that also tells the optional dependencies of new files.
+func (d *Deps) sync(ctx context.Context, p *Pack, keys []string, force bool) ([]model.Warning, []resolve.Optional, error) {
 	stale := lock.Compare(p.Lock, p.Manifest)
 	all := slices.Concat(keys, stale.Added, stale.Changed)
 	slices.Sort(all)
@@ -61,17 +67,17 @@ func (d *Deps) Sync(ctx context.Context, p *Pack, keys []string, force bool) ([]
 
 	result, err := resolver.Resolve(ctx, p.Manifest, p.Lock, slices.Compact(all))
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	if err := lock.Validate(result.Lock, p.Manifest); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	p.Lock = result.Lock
 	warnings := result.Warnings
 	for _, key := range slices.Sorted(maps.Keys(broken)) {
 		warnings = append(warnings, broken[key])
 	}
-	return warnings, nil
+	return warnings, result.Optional, nil
 }
 
 // onDisk is the content of both files when the pack was read; nil means the
