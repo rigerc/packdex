@@ -526,10 +526,21 @@ each CurseForge file is looked up on Modrinth by its `sha1` or `sha512`:
 `rm` leaves CurseForge entries that are not locked as they are while there is no key, with the same warning. Other
 commands that resolve fail with `key_missing`.
 
-### 6.6 Web page
+### 6.6 Web pages
 
-`packdex site` writes `index.html`, `cabin.woff2` and `cabin-OFL.txt` (the font and its license) to `dist/site`
+`packdex site [pack folder...]` writes `index.html`, `cabin.woff2` and `cabin-OFL.txt` (the font and its license) to `dist/site`
 or `--output`. It needs a current lock and does not change the pack.
+
+For several packs, `index.html` is a front page, and each pack gets the same files in a folder named with the
+slug of its name. A later pack with a slug that is taken adds its version; if that is taken too, it is an error.
+`dist/site` is then in the current folder. A run replaces the site that packdex wrote there before, including
+pages of packs that are not named any more. Pages that do not belong to a front page stay.
+
+The front page lists each project once. Projects of two packs are the same if they share a project ID on Modrinth
+or CurseForge, or a file, or else a mod ID, but a mod ID MUST NOT join projects that a platform keeps apart. Two
+copies have the same version if they share a file or have the same version on one platform. Copies from different
+sources are compared by the version in their jars. If either is unknown, the page MUST say that the version may
+differ.
 
 | On the page | From |
 |---|---|
@@ -547,7 +558,8 @@ or `--output`. It needs a current lock and does not change the pack.
 - Modrinth MUST be asked without the user's token, and the keyring is not opened.
 - If Modrinth cannot be reached, nothing is written. Projects that no platform describes give the warning
   `details_missing`.
-- An `index.html` without packdex's `generator` mark MUST NOT be replaced. Other files stay.
+- An `index.html` without packdex's `generator` mark MUST NOT be replaced, and then nothing is written. A page
+  folder that is a link is refused. Other files stay.
 - The same pack and the same answers give the same bytes. The page itself makes no API requests; it loads icons
   from the platforms' image hosts.
 

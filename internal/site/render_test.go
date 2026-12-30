@@ -5,8 +5,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"math"
-	"os"
-	"path/filepath"
 	"regexp"
 	"strconv"
 	"strings"
@@ -17,14 +15,14 @@ import (
 
 func pageWith(projects ...Project) Page {
 	return Page{
-		Name: "Demo", Version: "1.0", Summary: "", Minecraft: "1.21.1", Loader: model.Loader{Name: "neoforge", Version: "21.1.269"},
+		Slug: "demo", Name: "Demo", Version: "1.0", Summary: "", Minecraft: "1.21.1", Loader: model.Loader{Name: "neoforge", Version: "21.1.269"},
 		Projects: projects, Configs: nil, Unnamed: 0,
 	}
 }
 
 func render(t *testing.T, p Page) string {
 	t.Helper()
-	out, err := Render(p)
+	out, err := Render(p, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -134,7 +132,7 @@ func TestRenderNeeds(t *testing.T) {
 		`<p class="needs"><span>Needs <a>a</a>, <a>b</a></span></p>`, `<a class="by">Needed by 3 mods</a>`, `data-view="needs"`,
 		"Dependencies are those",
 	)
-	if got := linesOf(t, out)["needs"]; len(got) != 1 || got[0] != (lineView{ID: "base", Label: "base", CSS: "k-technology"}) {
+	if got := linesOf(t, out)["needs"]; len(got) != 1 || got[0].ID != "base" || got[0].Label != "base" || got[0].CSS != "k-technology" {
 		t.Fatalf("lines = %+v", got)
 	}
 	// Without a mod that enough others need, there is nothing to group by.
@@ -232,7 +230,7 @@ func contrast(t *testing.T, a, b string) float64 {
 }
 
 func TestLineColorsAreReadable(t *testing.T) {
-	for _, c := range categoryColors() {
+	for _, c := range append(categoryColors(), packColors()...) {
 		// The deep colour is on white and under white text, the bright one on
 		// midnight and under dark text.
 		for _, pair := range [][2]string{{c.light, "#ffffff"}, {c.dark, "#0a1a4a"}, {c.dark, "#0a0f24"}} {
@@ -250,64 +248,5 @@ func TestLineColorsAreReadable(t *testing.T) {
 	}
 	if len(seen) != maxNeedLines {
 		t.Errorf("%d colours for %d lines", len(seen), maxNeedLines)
-	}
-}
-
-func TestWrite(t *testing.T) {
-	dir := filepath.Join(t.TempDir(), "a", "site")
-	path, err := Write(dir, pageWith(mod("One")))
-	if err != nil || path != filepath.Join(dir, "index.html") {
-		t.Fatalf("%s, %v", path, err)
-	}
-	if err := os.WriteFile(filepath.Join(dir, "CNAME"), []byte("x"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := Write(dir, pageWith(mod("Two"))); err != nil {
-		t.Fatal(err)
-	}
-	entries, err := os.ReadDir(dir)
-	if err != nil {
-		t.Fatal(err)
-	}
-	var names []string
-	for _, e := range entries {
-		names = append(names, e.Name())
-	}
-	if got := strings.Join(names, " "); got != "CNAME cabin-OFL.txt cabin.woff2 index.html" {
-		t.Fatalf("files = %s", got)
-	}
-	data, err := os.ReadFile(path) // #nosec G304 -- a file of the test
-	if err != nil || !strings.Contains(string(data), "Two") {
-		t.Fatalf("not replaced: %v", err)
-	}
-}
-
-func TestWriteRefusals(t *testing.T) {
-	dir := t.TempDir()
-	path := filepath.Join(dir, "index.html")
-	if err := os.WriteFile(path, []byte("my own page"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := Write(dir, pageWith()); model.CodeOf(err) != model.CodeUsage {
-		t.Fatalf("foreign page: %v", err)
-	}
-	if data, err := os.ReadFile(path); err != nil || string(data) != "my own page" { // #nosec G304 -- a file of the test
-		t.Fatalf("changed to %q, %v", data, err)
-	}
-	if _, err := os.Stat(filepath.Join(dir, "cabin.woff2")); err == nil {
-		t.Fatal("wrote beside a foreign page")
-	}
-	if _, err := Write(path, pageWith()); model.CodeOf(err) != model.CodeInternal {
-		t.Fatalf("a file as folder: %v", err)
-	}
-	folder := t.TempDir()
-	if err := os.MkdirAll(filepath.Join(folder, "cabin.woff2", "x"), 0o750); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := Write(folder, pageWith()); model.CodeOf(err) != model.CodeInternal {
-		t.Fatalf("a folder in the way: %v", err)
-	}
-	if left, _ := filepath.Glob(filepath.Join(folder, ".packdex-*")); left != nil {
-		t.Fatalf("left %v", left)
 	}
 }

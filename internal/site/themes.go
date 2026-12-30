@@ -42,6 +42,29 @@ type Theme struct {
 
 // MapThemes picks the biggest themes of a pack and the mods that define each.
 func MapThemes(projects []Project, needs Needs) []Theme {
+	defining := definingMods(projects, needs)
+	var out []Theme
+	for _, c := range countThemes(projects) {
+		mods := slices.DeleteFunc(slices.Clone(defining), func(mod int) bool {
+			return !slices.Contains(projects[mod].Categories, c.category)
+		})
+		if c.count < minTheme || len(mods) < minStops {
+			continue
+		}
+		mods = spreadSeries(projects, mods)
+		out = append(out, Theme{Category: c.category, Count: c.count, Mods: mods[:min(len(mods), maxStops)]})
+	}
+	return out[:min(len(out), maxThemes)]
+}
+
+type themeCount struct {
+	category string
+	count    int
+}
+
+// countThemes counts the mods of the categories that say something about a pack,
+// the most common first.
+func countThemes(projects []Project) []themeCount {
 	counts := map[string]int{}
 	for _, p := range projects {
 		if p.Type != model.TypeMod {
@@ -53,22 +76,29 @@ func MapThemes(projects []Project, needs Needs) []Theme {
 			}
 		}
 	}
-	categories := slices.SortedFunc(maps.Keys(counts), func(a, b string) int {
-		return cmp.Or(cmp.Compare(counts[b], counts[a]), cmp.Compare(a, b))
-	})
-	defining := definingMods(projects, needs)
-	var out []Theme
-	for _, category := range categories {
-		mods := slices.DeleteFunc(slices.Clone(defining), func(mod int) bool {
-			return !slices.Contains(projects[mod].Categories, category)
-		})
-		if counts[category] < minTheme || len(mods) < minStops {
-			continue
-		}
-		mods = spreadSeries(projects, mods)
-		out = append(out, Theme{Category: category, Count: counts[category], Mods: mods[:min(len(mods), maxStops)]})
+	out := make([]themeCount, 0, len(counts))
+	for category, n := range counts {
+		out = append(out, themeCount{category: category, count: n})
 	}
-	return out[:min(len(out), maxThemes)]
+	slices.SortFunc(out, func(a, b themeCount) int {
+		return cmp.Or(cmp.Compare(b.count, a.count), cmp.Compare(a.category, b.category))
+	})
+	return out
+}
+
+// mainMods picks the mods that define the whole pack: the first of each theme, the
+// second of each, and so on until there are enough.
+func mainMods(projects []Project, needs Needs) []int {
+	themes := MapThemes(projects, needs)
+	var chosen []int
+	for rank := range maxStops {
+		for _, theme := range themes {
+			if rank < len(theme.Mods) && len(chosen) < maxStops && !slices.Contains(chosen, theme.Mods[rank]) {
+				chosen = append(chosen, theme.Mods[rank])
+			}
+		}
+	}
+	return slices.DeleteFunc(definingMods(projects, needs), func(mod int) bool { return !slices.Contains(chosen, mod) })
 }
 
 // definingMods lists the mods that change the game: first those that others are

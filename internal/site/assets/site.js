@@ -118,9 +118,9 @@
     const [first, second] = [state.line, state.with].map((pack) => lines[''].includes(pack));
     if (!first || !second) return first ? 'first' : second ? 'second' : '';
     if (!copies) return 'same';
-    const [[one, ...files], [other, ...others]] = [copies[state.line], copies[state.with]];
-    if (files.some((file) => others.includes(file)) || (one && one === other)) return 'same';
-    return one && other ? 'different' : 'unclear';
+    const [one, other] = [copies[state.line], copies[state.with]];
+    if (one.same?.includes(other.at)) return 'same';
+    return one.unclear?.includes(other.at) ? 'unclear' : 'different';
   }
   let compared = '';
   // What depends on the two packs alone, and not on the search.
@@ -134,7 +134,7 @@
     for (const item of mapped.items) {
       item.part = pair ? partOf(item) : '';
       if (item.part) counts[item.part] += 1;
-      if (item.element.dataset.only && only[item.part]) only[item.part][item.element.dataset.only] += 1;
+      if (item.element.dataset.from && only[item.part]) only[item.part][item.element.dataset.from] += 1;
       const differs = item.part === 'different' || item.part === 'unclear';
       // In the order of the row's packs, wherever a comparison has put them.
       item.links ||= all('.links a', item.element).map((link, index) => ({ link, pack: item.lines[''][index] }));
@@ -147,7 +147,7 @@
         if (!differs || link.hidden) return;
         const version = document.createElement('span');
         version.className = 'version';
-        version.textContent = `: ${item.copies[pack][0] || 'version unknown'}`;
+        version.textContent = `: ${item.copies[pack].version || 'version unknown'}`;
         link.append(version);
       });
     }

@@ -59,6 +59,7 @@ type Project struct {
 	Categories  []string // sorted
 	IconURL     string
 	Links       []Link
+	Identity    Identity
 	// Needs are the projects this one cannot run without, as positions in
 	// Page.Projects, sorted.
 	Needs []int
@@ -75,6 +76,7 @@ type ConfigGroup struct {
 
 // Page is everything the page of one pack shows.
 type Page struct {
+	Slug      string // folder on a site with several packs; set by the caller
 	Name      string
 	Version   string
 	Summary   string
@@ -89,7 +91,7 @@ type Page struct {
 // NewPage puts the page of a pack together.
 func NewPage(in Input) Page {
 	page := Page{
-		Name: in.Manifest.Name, Version: in.Manifest.Version, Summary: strings.TrimSpace(in.Manifest.Summary),
+		Slug: "", Name: in.Manifest.Name, Version: in.Manifest.Version, Summary: strings.TrimSpace(in.Manifest.Summary),
 		Minecraft: in.Manifest.Minecraft, Loader: in.Manifest.Loader, Projects: nil, Configs: nil, Unnamed: 0,
 	}
 	for _, key := range slices.Sorted(maps.Keys(in.Lock.Entries)) {
@@ -127,7 +129,7 @@ func newProject(in Input, key string) Project {
 	return Project{
 		Key: key, Name: nameOf(e, d), Description: strings.TrimSpace(d.Description), Type: e.Type, Side: side,
 		Optional: rule.Optional, Categories: slices.Compact(categories), IconURL: httpsURL(d.IconURL),
-		Links: links(e, d), Needs: nil, Downloads: d.Downloads,
+		Links: links(e, d), Identity: identify(e), Needs: nil, Downloads: d.Downloads,
 	}
 }
 

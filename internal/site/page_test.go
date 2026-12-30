@@ -90,6 +90,10 @@ func TestProjectDetails(t *testing.T) {
 			{Label: "Modrinth", URL: "https://modrinth.com/mod/new"},
 			{Label: "CurseForge", URL: "https://www.curseforge.com/projects/id-curseforge"},
 		},
+		Identity: Identity{
+			Projects: []string{"curseforge id-curseforge", "modrinth id-modrinth"}, Files: nil, Mods: nil,
+			Version: "", Source: model.Modrinth, Release: "", Jar: "",
+		},
 		Needs: nil, Downloads: 5,
 	}
 	if got := find(t, p, "client"); !reflect.DeepEqual(got, want) {

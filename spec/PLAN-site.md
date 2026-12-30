@@ -1,6 +1,6 @@
 # Web pages for packs: plan
 
-Status: agreed on 2026-12-30. Steps 1 to 3 are done. Once built, [SPEC.md](SPEC.md) wins where it differs.
+Status: agreed on 2026-12-30. Steps 1 to 4 are done. Once built, [SPEC.md](SPEC.md) wins where it differs.
 
 `packdex site` writes a static web page for a pack: what it is about, its mods, what they need and its
 config files. With several packs it also writes a front page that compares them. It is based on
@@ -32,7 +32,8 @@ highlights and `listed`, is not ported. A pack that should not be on the site is
 
 D5. **One output folder holds one site.** Each build replaces what an earlier build wrote there,
 including pages of packs that are no longer named. It only touches pages with
-`<meta name="generator" content="packdex">` and the two font files beside them; other files, such as
+`<meta name="generator" content="packdex">` and the two font files beside them, and removes only those that link
+up to a front page; other files, such as
 `CNAME`, stay. An `index.html` without that mark is an error. The default `dist/site` goes through
 `install.RefuseLinks`. This replaces `packsite`'s `--prune`.
 
@@ -98,7 +99,8 @@ results have no categories, since Modrinth mixes the loaders into them.
 ## 5. Steps
 
 Step 3 was checked on 2026-12-30 with two public packs of 158 and 80 mods: names, sides, categories,
-descriptions, icons, links, needs, themes and config files are the same as `packsite` gives.
+descriptions, icons, links, needs, themes and config files are the same as `packsite` gives. Step 4 was checked with the same two: all 217 rows of
+the front page have the same packs and the same verdict on their versions.
 
 Each step ends with `make check` and can be merged alone.
 
@@ -136,5 +138,4 @@ No new exit code. SPEC gets a section for pages; also update `README.md`,
   take over its pack records, word lists or names of private packs, also not in tests.
 - **CurseForge-only projects** have no categories, so they are on no theme line. A pack made mostly of
   them gets a page with a plain list. Mapping CurseForge's categories can come later.
-- **The script still has the code of the comparison**, which nothing uses before step 4.
 - **ModDex terms** are unread (IMPLEMENTATION 5.5). Showing its descriptions on public pages is a new use.

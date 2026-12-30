@@ -32,6 +32,7 @@ packdex add --missing          # find mods that jars in the pack need and it lac
 packdex install                # into run/client
 packdex export modrinth        # into dist/
 packdex site                   # a web page for the pack, into dist/site/
+packdex site one two           # a site that compares two packs
 ```
 
 Or start from a pack you already have:

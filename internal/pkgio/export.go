@@ -129,7 +129,7 @@ func Export(ctx context.Context, o ExportOptions) (Report, error) {
 	if out == "" {
 		out = filepath.Join(o.PackDir, "dist")
 	}
-	name := fmt.Sprintf("%s-%s-%s%s", slug(o.Manifest.Name), safeName(o.Manifest.Version), o.Target, ext)
+	name := fmt.Sprintf("%s-%s-%s%s", Slug(o.Manifest.Name), safeName(o.Manifest.Version), o.Target, ext)
 
 	var entries []zipEntry
 	switch o.Target {

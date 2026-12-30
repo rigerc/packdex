@@ -29,7 +29,4 @@ func TestSiteCommand(t *testing.T) {
 	if code, _, _ := p.run("site", "nowhere"); code != 3 {
 		t.Errorf("no pack: exit %d", code)
 	}
-	if code, _, _ := p.run("site", "a", "b"); code != 2 {
-		t.Errorf("two packs: exit %d", code)
-	}
 }

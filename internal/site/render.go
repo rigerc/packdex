@@ -29,6 +29,7 @@ const (
 
 type pageView struct {
 	Page      Page
+	InSite    bool // has a front page
 	Contents  string
 	Facts     string
 	Platforms string
@@ -49,6 +50,8 @@ type lineView struct {
 	ID    string `json:"id"`
 	Label string `json:"label"`
 	CSS   string `json:"css"`
+	// Facts of a pack: its version, Minecraft's, and the loader.
+	Facts []string `json:"facts,omitempty"`
 }
 
 type iconView struct{ Initials, URL string }
@@ -110,25 +113,38 @@ type configView struct {
 	Folders []ConfigGroup
 }
 
-// Render returns the page as HTML. The same page always gives the same bytes.
-func Render(p Page) ([]byte, error) {
-	tmpl, err := template.ParseFS(assets, "assets/page.html")
-	if err != nil {
+// Render returns the page of a pack as HTML. inSite is whether it belongs to a
+// front page. The same page always gives the same bytes.
+func Render(p Page, inSite bool) ([]byte, error) {
+	view := newPageView(p)
+	view.InSite = inSite
+	var err error
+	if view.CSS, view.Script, err = embedded(); err != nil {
 		return nil, err
 	}
+	return execute("page.html", view)
+}
+
+// embedded returns the styles and the script, which every page has.
+func embedded() (template.CSS, template.JS, error) {
 	css, err := assets.ReadFile("assets/site.css")
 	if err != nil {
-		return nil, err
+		return "", "", err
 	}
 	script, err := assets.ReadFile("assets/site.js")
 	if err != nil {
+		return "", "", err
+	}
+	return template.CSS(string(css) + colorCSS()), template.JS(script), nil // #nosec G203 -- embedded
+}
+
+func execute[T any](name string, view T) ([]byte, error) {
+	tmpl, err := template.ParseFS(assets, "assets/parts.html", "assets/"+name)
+	if err != nil {
 		return nil, err
 	}
-	view := newPageView(p)
-	view.CSS = template.CSS(string(css) + colorCSS()) // #nosec G203 -- embedded
-	view.Script = template.JS(script)                 // #nosec G203 -- embedded
 	var out bytes.Buffer
-	if err := tmpl.Execute(&out, view); err != nil {
+	if err := tmpl.ExecuteTemplate(&out, name, view); err != nil {
 		return nil, err
 	}
 	return out.Bytes(), nil
@@ -139,9 +155,9 @@ func newPageView(p Page) pageView {
 	themes := MapThemes(p.Projects, needs)
 	categories := categoryOrder(p.Projects)
 	v := pageView{
-		Page: p, Contents: contents(p, themes), Facts: facts(p), Platforms: inARow(platformsOf(p)),
+		Page: p, InSite: false, Contents: contents(p, themes), Facts: facts(p), Platforms: inARow(platformsOf(p)),
 		Search: "Search " + count(len(p.Projects), "project"), Source: source(len(needs.Lines) > 0), Unknown: "",
-		Mesh: meshStyles(themes), Themes: nil, Sections: nil, Lines: map[string][]lineView{}, CSS: "", Script: "",
+		Mesh: nil, Themes: nil, Sections: nil, Lines: map[string][]lineView{}, CSS: "", Script: "",
 	}
 	if p.Unnamed > 0 {
 		files := "1 file has"
@@ -150,15 +166,18 @@ func newPageView(p Page) pageView {
 		}
 		v.Unknown = files + " no name that this page could find, so this pack may still include it."
 	}
+	var classes []string
 	for _, theme := range themes {
 		v.Themes = append(v.Themes, newThemeView(p.Projects, theme))
+		classes = append(classes, classOf(theme.Category))
 	}
+	v.Mesh = meshStyles(classes)
 	for _, category := range categories {
-		v.Lines[""] = append(v.Lines[""], lineView{ID: token(category), Label: categoryLabel(category), CSS: classOf(category)})
+		v.Lines[""] = append(v.Lines[""], lineView{ID: token(category), Label: categoryLabel(category), CSS: classOf(category), Facts: nil})
 	}
 	colors := needColors()
 	for i, mod := range needs.Lines {
-		line := lineView{ID: p.Projects[mod].Key, Label: p.Projects[mod].Name, CSS: classOf(colors[i%len(colors)])}
+		line := lineView{ID: p.Projects[mod].Key, Label: p.Projects[mod].Name, CSS: classOf(colors[i%len(colors)]), Facts: nil}
 		v.Lines["needs"] = append(v.Lines["needs"], line)
 	}
 	for _, t := range model.Types() {
@@ -205,11 +224,15 @@ func contents(p Page, themes []Theme) string {
 }
 
 func facts(p Page) string {
+	return fmt.Sprintf("Version %s, Minecraft %s, %s", p.Version, p.Minecraft, loaderOf(p))
+}
+
+func loaderOf(p Page) string {
 	name := p.Loader.Name
 	if name == model.LoaderNeoForge {
 		name = "NeoForge"
 	}
-	return fmt.Sprintf("Version %s, Minecraft %s, %s %s", p.Version, p.Minecraft, name, p.Loader.Version)
+	return name + " " + p.Loader.Version
 }
 
 // platformsOf lists where the projects have pages.
@@ -240,7 +263,11 @@ func newThemeView(projects []Project, theme Theme) themeView {
 	for _, mod := range theme.Mods {
 		p := projects[mod]
 		on := slices.DeleteFunc(slices.Clone(p.Categories), plain)
-		stop := stopView{Name: shortName(p.Name), URL: "", Icon: iconOf(p), Ring: ringStyle(on), Twin: ""}
+		stop := stopView{Name: shortName(p.Name), URL: "", Icon: iconOf(p), Ring: "", Twin: ""}
+		for i := range on {
+			on[i] = classOf(on[i])
+		}
+		stop.Ring = ringStyle(on)
 		if len(on) > 1 {
 			stop.Twin = p.Key
 		}

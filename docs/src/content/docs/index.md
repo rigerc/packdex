@@ -34,6 +34,7 @@ packdex add jade               # by slug, ID or URL
 packdex install                # into run/client
 packdex export modrinth        # into dist/
 packdex site                   # a web page for the pack, into dist/site/
+packdex site one two           # a site that compares two packs
 ```
 
 Or start from a pack you already have:

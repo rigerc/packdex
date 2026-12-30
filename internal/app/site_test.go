@@ -82,7 +82,7 @@ func snapshot(t *testing.T, dir string) string {
 func TestSite(t *testing.T) {
 	w := siteWorld(t)
 	before := snapshot(t, w.dir)
-	request := SiteRequest{WorkDir: filepath.Join(w.dir, "files"), Pack: "", Output: "", Progress: nil}
+	request := SiteRequest{WorkDir: filepath.Join(w.dir, "files"), Packs: nil, Output: "", Progress: nil}
 	got, warnings, err := w.d.Site(context.Background(), request)
 	if err != nil {
 		t.Fatal(err)
@@ -123,28 +123,28 @@ func TestSite(t *testing.T) {
 func TestSiteOutput(t *testing.T) {
 	w := siteWorld(t)
 	elsewhere := t.TempDir()
-	run := func(pack, output string) error {
-		_, _, err := w.d.Site(context.Background(), SiteRequest{WorkDir: elsewhere, Pack: pack, Output: output, Progress: nil})
+	run := func(output string, packs ...string) error {
+		_, _, err := w.d.Site(context.Background(), SiteRequest{WorkDir: elsewhere, Packs: packs, Output: output, Progress: nil})
 		return err
 	}
-	if err := run(w.dir, "public"); err != nil {
+	if err := run("public", w.dir); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(filepath.Join(elsewhere, "public", "index.html")); err != nil {
 		t.Fatal(err)
 	}
 	for _, output := range []string{w.dir, filepath.Join(w.dir, "files", "common"), filepath.Dir(w.dir)} {
-		if err := run(w.dir, output); model.CodeOf(err) != model.CodeUsage {
+		if err := run(output, w.dir); model.CodeOf(err) != model.CodeUsage {
 			t.Errorf("--output %s: %v", output, err)
 		}
 	}
-	if err := run("", ""); model.CodeOf(err) != model.CodePackNotFound {
+	if err := run(""); model.CodeOf(err) != model.CodePackNotFound {
 		t.Errorf("no pack: %v", err)
 	}
 	if err := os.Symlink(elsewhere, filepath.Join(w.dir, "dist")); err != nil {
 		t.Skip("no symlinks here")
 	}
-	if err := run(w.dir, ""); model.CodeOf(err) != model.CodeUnsafePath {
+	if err := run("", w.dir); model.CodeOf(err) != model.CodeUnsafePath {
 		t.Errorf("dist is a link: %v", err)
 	}
 }
@@ -152,7 +152,7 @@ func TestSiteOutput(t *testing.T) {
 func TestSiteFailures(t *testing.T) {
 	w := siteWorld(t)
 	run := func() ([]model.Warning, error) {
-		_, warnings, err := w.d.Site(context.Background(), SiteRequest{WorkDir: w.dir, Pack: "", Output: "", Progress: nil})
+		_, warnings, err := w.d.Site(context.Background(), SiteRequest{WorkDir: w.dir, Packs: nil, Output: "", Progress: nil})
 		return warnings, err
 	}
 	// Without ModDex and CurseForge the page is still written.
@@ -228,4 +228,52 @@ type failingNone struct{ platform.Platform }
 
 func (failingNone) Projects(context.Context, []string) (map[string]platform.Project, error) {
 	return map[string]platform.Project{}, nil
+}
+
+func TestSiteOfSeveralPacks(t *testing.T) {
+	w := siteWorld(t)
+	second, work := t.TempDir(), t.TempDir()
+	copyPack := func(version string) {
+		t.Helper()
+		for _, name := range []string{"packdex.toml", "packdex.lock"} {
+			data, err := os.ReadFile(filepath.Join(w.dir, name)) // #nosec G304 -- a file of the test
+			if err != nil {
+				t.Fatal(err)
+			}
+			data = []byte(strings.Replace(string(data), `version = "0.1.0"`, `version = "`+version+`"`, 1))
+			if err := os.WriteFile(filepath.Join(second, name), data, 0o600); err != nil { // #nosec G703 -- a file of the test
+				t.Fatal(err)
+			}
+		}
+	}
+	copyPack("0.2.0")
+	request := SiteRequest{WorkDir: work, Packs: []string{w.dir, second}, Output: "", Progress: nil}
+	got, warnings, err := w.d.Site(context.Background(), request)
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := filepath.Join(work, "dist", "site")
+	if got.Front != filepath.Join(dir, "index.html") || len(got.Pages) != 2 || got.Pages[0].Path != filepath.Join(dir, "test", "index.html") ||
+		got.Pages[1].Path != filepath.Join(dir, "test-0-2-0", "index.html") {
+		t.Fatalf("result = %+v", got)
+	}
+	if len(warnings) != 2 || !strings.HasPrefix(warnings[1].Message, "Test: ") {
+		t.Fatalf("warnings = %+v", warnings)
+	}
+	copyPack("0.1.0")
+	request.Packs = append(request.Packs, second)
+	if _, _, err := w.d.Site(context.Background(), request); model.CodeOf(err) != model.CodeConflict {
+		t.Fatalf("one pack three times: %v", err)
+	}
+	request.Packs = []string{w.dir, filepath.Join(work, "none")}
+	if _, _, err := w.d.Site(context.Background(), request); model.CodeOf(err) != model.CodePackNotFound || !strings.Contains(err.Error(), "none") {
+		t.Fatalf("missing pack: %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(second, "packdex.toml"), []byte(header+"new = {}\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	request.Packs = []string{w.dir, second}
+	if _, _, err := w.d.Site(context.Background(), request); model.CodeOf(err) != model.CodeLockStale || !strings.Contains(err.Error(), second) {
+		t.Fatalf("stale pack: %v", err)
+	}
 }

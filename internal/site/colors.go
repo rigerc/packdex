@@ -64,23 +64,29 @@ func classOf(category string) string {
 
 func colorCSS() string {
 	var values, classes strings.Builder
+	colors := packColors()
 	for _, c := range categoryColors() {
-		fmt.Fprintf(&values, "--k-%s:light-dark(%s,%s);", c.name, c.light, c.dark)
-		fmt.Fprintf(&classes, ".k-%s{--c:var(--k-%s)}\n", c.name, c.name)
+		c.name = classOf(c.name)
+		colors = append(colors, c)
+	}
+	for _, c := range colors {
+		fmt.Fprintf(&values, "--%s:light-dark(%s,%s);", c.name, c.light, c.dark)
+		fmt.Fprintf(&classes, ".%s{--c:var(--%s)}\n", c.name, c.name)
 	}
 	return ":root{" + values.String() + "}\n" + classes.String()
 }
 
 // ringStyle gives the ring of a stop an equal part for each line that the mod is
-// on. A single line needs no style.
-func ringStyle(categories []string) template.CSS {
-	if len(categories) < 2 {
+// on. A single line needs no style. The classes must come from classOf or
+// packClass.
+func ringStyle(classes []string) template.CSS {
+	if len(classes) < 2 {
 		return ""
 	}
-	parts := make([]string, len(categories))
-	for i, category := range categories {
-		share := 100 / float64(len(categories))
-		parts[i] = fmt.Sprintf("var(--%s) %.4g%% %.4g%%", classOf(category), float64(i)*share, float64(i+1)*share)
+	parts := make([]string, len(classes))
+	for i, class := range classes {
+		share := 100 / float64(len(classes))
+		parts[i] = fmt.Sprintf("var(--%s) %.4g%% %.4g%%", class, float64(i)*share, float64(i+1)*share)
 	}
 	return template.CSS("--ring:conic-gradient(" + strings.Join(parts, ",") + ")") // #nosec G203 -- fixed names and numbers
 }
@@ -89,15 +95,15 @@ func ringStyle(categories []string) template.CSS {
 const meshBlobs = 5
 
 // meshStyles gives the background the colours of the page's first lines, so that
-// every pack looks different.
-func meshStyles(themes []Theme) []template.CSS {
-	if len(themes) == 0 {
+// every pack looks different. The classes must be as for ringStyle.
+func meshStyles(classes []string) []template.CSS {
+	if len(classes) == 0 {
 		return nil
 	}
-	themes = themes[:min(len(themes), meshBlobs)]
+	classes = classes[:min(len(classes), meshBlobs)]
 	out := make([]template.CSS, meshBlobs)
 	for i := range out {
-		out[i] = template.CSS("--m:var(--" + classOf(themes[i%len(themes)].Category) + ")") // #nosec G203 -- fixed names
+		out[i] = template.CSS("--m:var(--" + classes[i%len(classes)] + ")") // #nosec G203 -- fixed names
 	}
 	return out
 }

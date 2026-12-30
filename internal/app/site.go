@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"errors"
 	"maps"
 	"path/filepath"
 	"slices"
@@ -10,6 +11,7 @@ import (
 	"github.com/rigerc/packdex/internal/jar"
 	"github.com/rigerc/packdex/internal/lock"
 	"github.com/rigerc/packdex/internal/model"
+	"github.com/rigerc/packdex/internal/pkgio"
 	"github.com/rigerc/packdex/internal/platform"
 	"github.com/rigerc/packdex/internal/site"
 )
@@ -17,15 +19,16 @@ import (
 // WarnDetailsMissing names projects that the page shows without a description.
 const WarnDetailsMissing model.Code = "details_missing"
 
-// SiteRequest says which pack gets a page and where the page goes.
+// SiteRequest says which packs get a page and where the pages go.
 type SiteRequest struct {
-	WorkDir  string
-	Pack     string // pack folder; "" is the pack the user is working in
-	Output   string // "" is dist/site of the pack
+	WorkDir string
+	Packs   []string // pack folders; none is the pack the user is working in
+	// Output is "" for dist/site: of the pack, or of WorkDir for several.
+	Output   string
 	Progress Progress
 }
 
-// SitePage is one written page.
+// SitePage is the page of one pack.
 type SitePage struct {
 	Name     string `json:"name"`
 	Path     string `json:"path"`
@@ -35,42 +38,98 @@ type SitePage struct {
 // SiteResult is the data of packdex site.
 type SiteResult struct {
 	Output string     `json:"output"`
+	Front  string     `json:"front,omitempty"` // the front page of several packs
 	Pages  []SitePage `json:"pages"`
 }
 
-// Site writes the web page of a pack. It changes nothing in the pack itself.
+// Site writes the web page of a pack, or a front page and the pages of several.
+// It changes nothing in the packs themselves.
 func (d *Deps) Site(ctx context.Context, q SiteRequest) (SiteResult, []model.Warning, error) {
-	out := SiteResult{Output: "", Pages: []SitePage{}}
-	p, err := openSitePack(q)
+	out := SiteResult{Output: "", Front: "", Pages: []SitePage{}}
+	packs, err := openSitePacks(q)
 	if err != nil {
 		return out, nil, err
 	}
+	dir, err := siteOutput(q, packs)
+	if err != nil {
+		return out, nil, err
+	}
+	var warnings []model.Warning
+	pages := make([]site.Page, len(packs))
+	for i, p := range packs {
+		page, found, err := d.sitePage(ctx, p, q.Progress)
+		if err != nil {
+			return out, warnings, namingPack(err, p, len(packs))
+		}
+		if len(packs) > 1 {
+			for w := range found {
+				found[w].Message = page.Name + ": " + found[w].Message
+			}
+		}
+		pages[i], warnings = page, append(warnings, found...)
+	}
+	if err := nameSlugs(pages); err != nil {
+		return out, warnings, err
+	}
+	written, err := site.Write(dir, pages)
+	if err != nil {
+		return out, warnings, err
+	}
+	out.Output, out.Front = dir, written.Front
+	for i, page := range pages {
+		out.Pages = append(out.Pages, SitePage{Name: page.Name, Path: written.Pages[i], Projects: len(page.Projects)})
+	}
+	return out, warnings, nil
+}
+
+// namingPack adds the pack to an error when there are several.
+func namingPack(err error, p *Pack, packs int) error {
+	var known *model.Error
+	if packs < 2 || !errors.As(err, &known) {
+		return err
+	}
+	named := *known
+	named.Message = p.Dir + ": " + known.Message
+	return &named
+}
+
+func (d *Deps) sitePage(ctx context.Context, p *Pack, progress Progress) (site.Page, []model.Warning, error) {
+	var none site.Page
 	if err := p.CheckLock(); err != nil {
-		return out, nil, err
-	}
-	dir, err := siteOutput(q, p.Dir)
-	if err != nil {
-		return out, nil, err
+		return none, nil, err
 	}
 	files, err := install.PackFiles(p.Dir)
 	if err != nil {
-		return out, nil, err
+		return none, nil, err
 	}
-	details, warnings, err := d.siteDetails(ctx, p.Lock, q.Progress)
+	details, warnings, err := d.siteDetails(ctx, p.Lock, progress)
 	if err != nil {
-		return out, warnings, err
+		return none, warnings, err
 	}
-	if err := d.jarNames(ctx, p, details, q.Progress); err != nil {
-		return out, warnings, err
+	if err := d.jarNames(ctx, p, details, progress); err != nil {
+		return none, warnings, err
 	}
-	page := site.NewPage(site.Input{Manifest: p.Manifest, Lock: p.Lock, Details: details, Files: files})
-	path, err := site.Write(dir, page)
-	if err != nil {
-		return out, warnings, err
+	return site.NewPage(site.Input{Manifest: p.Manifest, Lock: p.Lock, Details: details, Files: files}), warnings, nil
+}
+
+// nameSlugs gives each page its folder, from the name of the pack. When two have
+// the same, the later one adds its version.
+func nameSlugs(pages []site.Page) error {
+	taken := map[string]bool{}
+	for i := range pages {
+		slug := pkgio.Slug(pages[i].Name)
+		if taken[slug] {
+			slug = pkgio.Slug(pages[i].Name + "-" + pages[i].Version)
+		}
+		if taken[slug] {
+			return &model.Error{
+				Code: model.CodeConflict, Message: "two packs would both get the page " + slug,
+				Hint: "Give one of them another name or version in packdex.toml, or name each pack once", Entries: nil, Err: nil,
+			}
+		}
+		taken[slug], pages[i].Slug = true, slug
 	}
-	out.Output = dir
-	out.Pages = append(out.Pages, SitePage{Name: page.Name, Path: path, Projects: len(page.Projects)})
-	return out, warnings, nil
+	return nil
 }
 
 // jarNames adds the names that jars give themselves, for mods that the lock names
@@ -100,25 +159,47 @@ func (d *Deps) jarNames(ctx context.Context, p *Pack, details map[string]site.De
 	return nil
 }
 
-func openSitePack(q SiteRequest) (*Pack, error) {
-	if q.Pack == "" {
-		return openFrom(q.WorkDir)
+func openSitePacks(q SiteRequest) ([]*Pack, error) {
+	if len(q.Packs) == 0 {
+		p, err := openFrom(q.WorkDir)
+		return []*Pack{p}, err
 	}
-	return OpenPack(absFrom(q.WorkDir, q.Pack))
+	out := make([]*Pack, len(q.Packs))
+	for i, dir := range q.Packs {
+		dir = absFrom(q.WorkDir, dir)
+		p, err := OpenPack(dir)
+		if err != nil {
+			var known *model.Error
+			if errors.As(err, &known) {
+				named := *known
+				named.Message = dir + ": " + known.Message
+				err = &named
+			}
+			return nil, err
+		}
+		out[i] = p
+	}
+	return out, nil
 }
 
 // siteOutput is the folder for the pages. A cloned pack must not choose it with a
-// link, and the pages must not become part of the pack.
-func siteOutput(q SiteRequest, packDir string) (string, error) {
+// link, and the pages must not become part of a pack.
+func siteOutput(q SiteRequest, packs []*Pack) (string, error) {
 	if q.Output == "" {
-		return filepath.Join(packDir, "dist", "site"), install.RefuseLinks(packDir, "dist", "site")
+		root := packs[0].Dir
+		if len(packs) > 1 {
+			root = q.WorkDir
+		}
+		return filepath.Join(root, "dist", "site"), install.RefuseLinks(root, "dist", "site")
 	}
 	dir := absFrom(q.WorkDir, q.Output)
-	if err := install.CheckTarget(dir, packDir, nil); err != nil {
-		if model.CodeOf(err) != model.CodeUsage {
-			return "", err
+	for _, p := range packs {
+		if err := install.CheckTarget(dir, p.Dir, nil); err != nil {
+			if model.CodeOf(err) != model.CodeUsage {
+				return "", err
+			}
+			return "", usage("the pages cannot go into "+dir, "Choose a folder that is not a pack itself, above it, or in its files/ or jars/")
 		}
-		return "", usage("the pages cannot go into "+dir, "Choose a folder that is not the pack itself, above it, or in its files/ or jars/")
 	}
 	return dir, nil
 }

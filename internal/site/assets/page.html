@@ -1,11 +1,3 @@
-{{define "icon"}}<span class="icon" aria-hidden="true">{{.Initials}}{{if .URL}}<img src="{{.URL}}" alt="" loading="lazy">{{end}}</span>{{end -}}
-
-{{define "disc"}}<span class="disc"{{if .Ring}} style="{{.Ring}}"{{end}}>{{template "icon" .Icon}}</span><span class="stop-name">{{.Name}}</span>{{end -}}
-
-{{define "stop"}}<li>
-{{- if .URL}}<a class="stop" href="{{.URL}}"{{if .Twin}} data-mod="{{.Twin}}"{{end}}>{{template "disc" .}}</a>
-{{- else}}<span class="stop"{{if .Twin}} data-mod="{{.Twin}}"{{end}}>{{template "disc" .}}</span>{{end}}</li>{{end -}}
-
 {{define "theme"}}<section class="theme {{.Class}}"><h2><button type="button" class="pill" data-choose="{{.ID}}" disabled>{{.Label}} <span class="n">{{.Count}}</span></button></h2>
 <ul class="stops">{{range .Stops}}{{template "stop" .}}{{end}}
 {{- /* Only a script can filter the list. */ -}}
@@ -39,6 +31,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="generator" content="packdex">
+{{- if .InSite}}
+<link rel="up" href="../index.html">{{end}}
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <base target="_blank">
 <meta name="referrer" content="no-referrer">
@@ -46,18 +40,14 @@
 {{- with .Page.Summary}}
 <meta name="description" content="{{.}}">{{end}}
 <title>{{.Page.Name}}, a Minecraft {{.Page.Minecraft}} modpack</title>
-<script>
-document.documentElement.classList.add('js');
-// Before the first paint, so that a remembered compact list does not jump. Storage can be blocked.
-try { document.documentElement.classList.toggle('compact', localStorage.getItem('packdex-rows') === 'compact'); } catch {}
-</script>
-<style>
-{{.CSS}}</style>
+{{template "head" .}}
 </head>
 <body>
 <a class="skip" href="#main" target="_self">Skip to the list</a>
-<div class="mesh" aria-hidden="true">{{range .Mesh}}<i style="{{.}}"></i>{{end}}</div>
+{{template "mesh" .Mesh}}
 <div class="intro">
+{{- if .InSite}}
+<nav class="home" aria-label="Site"><a href="../index.html#line={{.Page.Slug}}" target="_self">Compare</a><a href="../index.html" target="_self">All packs</a></nav>{{end}}
 <h1>{{.Page.Name}}</h1>
 {{- with .Contents}}
 <p class="summary">{{.}}</p>{{end}}
