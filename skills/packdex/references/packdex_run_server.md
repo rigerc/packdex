@@ -1,0 +1,31 @@
+# packdex run server
+
+Install and start a local test server
+
+Install the server side of this pack with NeoForge and start it, in run/server
+or the server folder last given to install --to. With --check it starts a new
+server in run/check, waits until it is ready, stops it and exits.
+
+```
+packdex run server [flags]
+```
+
+### Options
+
+```
+      --accept-eula[=true|false]   accept Minecraft's EULA
+      --check[=true|false]         start a new server, stop it when it is ready, and exit
+      --frozen[=true|false]        fail instead of updating a stale lock
+  -h, --help[=true|false]          help for server
+      --port int                   server port (with --check: default a free one)
+      --timeout duration           with --check: how long the server may take to be ready (default 5m0s)
+```
+
+### Options inherited from parent commands
+
+```
+      --catalog string      where to look projects up: auto, moddex or direct
+      --json[=true|false]   print one JSON object on stdout
+  -y, --yes[=true|false]    accept every prompt
+```
+

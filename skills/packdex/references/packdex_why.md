@@ -1,0 +1,22 @@
+# packdex why
+
+Show why an entry is in the pack
+
+```
+packdex why <key> [flags]
+```
+
+### Options
+
+```
+  -h, --help[=true|false]   help for why
+```
+
+### Options inherited from parent commands
+
+```
+      --catalog string      where to look projects up: auto, moddex or direct
+      --json[=true|false]   print one JSON object on stdout
+  -y, --yes[=true|false]    accept every prompt
+```
+

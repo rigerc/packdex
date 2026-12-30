@@ -20,9 +20,10 @@ Read [AGENTS.md](https://github.com/rigerc/packdex/blob/main/AGENTS.md) for the 
 ## Commands
 
 ```sh
-just build          # bin/packdex
+just build          # bin/packdex, and updates the agent skill
 just test           # fast tests
-make check          # format, vet, lint, race tests, coverage, build
+make check          # format, vet, lint, race tests, coverage, build, secrets, agent skill
+make skill          # update the agent skill
 make fuzz           # every fuzz target, briefly
 go test -tags live ./tests/live   # read-only calls to the real services
 ```
@@ -32,11 +33,21 @@ Tests must not use the network, except the live tests.
 ## Secrets
 
 Run `just hooks-install` once per clone. The pre-commit hook then refuses a
-commit that holds a credential, and checks format and lint. `make check` and CI
-scan the history of the branch; the rules are in `.gitleaks.toml`.
+commit that holds a credential, and checks format, lint and the agent skill.
+`make check` and CI scan the history of the branch; the rules are in
+`.gitleaks.toml`.
 
 If a key does get committed, replace it at the service first. Taking it out of
 the history does not make it secret again.
+
+## Agent skill
+
+`skills/packdex` teaches coding agents to use packdex. It is generated from the
+`--help` text with
+[cobra-to-skills](https://github.com/yardenshoham/cobra-to-skills), so do not
+edit it. After changing a command or flag, run `make skill` (or `just build`)
+and commit the result; `go build` does not update it. `make check` and CI fail
+when it is outdated. The notes and description are in `scripts/skill.sh`.
 
 ## Size pairing check
 
@@ -57,8 +68,8 @@ go run ./scripts/paircheck -n 200
 
 The pages are in `docs/src/content/docs` and are written by hand.
 `just docs-dev` serves them and `just docs-build` builds them with Astro
-(needs [Bun](https://bun.sh/)). No pages are generated from the code, so update
-them when a command or flag changes.
+(needs [Bun](https://bun.sh/)). No documentation pages are
+generated from the code, so update them when a command or flag changes.
 
 ## Submitting changes
 

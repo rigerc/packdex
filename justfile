@@ -11,8 +11,10 @@ LDFLAGS := "-X main.version=" + VERSION
 # Build
 # ================================================================================
 
+# Also updates the agent skill in skills/packdex
 build:
 	go build -ldflags "{{LDFLAGS}}" -o {{PACKAGE_BIN}} {{PACKAGE_CMD}}
+	sh scripts/skill.sh {{PACKAGE_BIN}}
 	@size=$(stat -c %s {{PACKAGE_BIN}} 2>/dev/null || stat -f %z {{PACKAGE_BIN}} 2>/dev/null); \
 	echo "Build size: $(awk "BEGIN {printf \"%.2f MB\", $size/1048576}")"
 
@@ -88,6 +90,13 @@ audit:
 # Look for committed credentials
 secrets:
 	make secrets
+
+# Generate the agent skill in skills/packdex
+skill:
+	make skill
+
+skill-check:
+	make skill-check
 
 hooks-install:
 	make hooks-install

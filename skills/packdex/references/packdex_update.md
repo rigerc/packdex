@@ -1,0 +1,27 @@
+# packdex update
+
+Move entries to their newest versions
+
+```
+packdex update [key...] [flags]
+```
+
+### Options
+
+```
+      --check[=true|false]          only list updates; exit 7 when there are any
+      --drop-missing[=true|false]   with new versions: remove entries that have no file for them
+      --force[=true|false]          accept declared incompatibilities and unmet loader or Minecraft requirements
+  -h, --help[=true|false]           help for update
+      --loader-version string       move the pack to this NeoForge version, or latest
+      --minecraft string            move the pack to this Minecraft version, with the newest NeoForge for it
+```
+
+### Options inherited from parent commands
+
+```
+      --catalog string      where to look projects up: auto, moddex or direct
+      --json[=true|false]   print one JSON object on stdout
+  -y, --yes[=true|false]    accept every prompt
+```
+

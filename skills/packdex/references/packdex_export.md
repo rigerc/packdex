@@ -1,0 +1,24 @@
+# packdex export
+
+Build a pack file for Modrinth, CurseForge or a server
+
+```
+packdex export modrinth|curseforge|server [flags]
+```
+
+### Options
+
+```
+      --check[=true|false]    report only; write nothing
+  -h, --help[=true|false]     help for export
+      --strict[=true|false]   treat license and pairing warnings as errors
+```
+
+### Options inherited from parent commands
+
+```
+      --catalog string      where to look projects up: auto, moddex or direct
+      --json[=true|false]   print one JSON object on stdout
+  -y, --yes[=true|false]    accept every prompt
+```
+
