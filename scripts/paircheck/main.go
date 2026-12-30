@@ -69,7 +69,7 @@ func run(ctx context.Context, args []string, getenv func(string) string, out io.
 	dex := moddex.New(client(30), "", getenv("MODDEX_TOKEN"))
 	dex.Version = "paircheck"
 	s := services{
-		modrinth:   modrinth.New(client(120), ""),
+		modrinth:   modrinth.New(client(120), "", ""),
 		curseforge: curseforge.New(client(120), "", key),
 		lookup:     dex,
 		page: func(ctx context.Context, offset int) ([]string, error) {

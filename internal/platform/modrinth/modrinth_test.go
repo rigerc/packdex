@@ -19,12 +19,17 @@ import (
 
 func serve(t *testing.T, h http.HandlerFunc) *Client {
 	t.Helper()
+	return serveWithToken(t, "", h)
+}
+
+func serveWithToken(t *testing.T, token string, h http.HandlerFunc) *Client {
+	t.Helper()
 	srv := httptest.NewServer(h)
 	t.Cleanup(srv.Close)
 	return New(httpx.New(httpx.Options{
 		UserAgent: "test", Timeout: 0, Retries: -1, MaxRetryAfter: 0, PerMinute: 0, CacheDir: "",
 		Transport: nil, Sleep: nil, Now: nil,
-	}), srv.URL)
+	}), srv.URL, token)
 }
 
 func fixture(t *testing.T, name string) []byte {
@@ -44,7 +49,7 @@ func reply(t *testing.T, w http.ResponseWriter, body []byte) {
 }
 
 func TestNewDefaults(t *testing.T) {
-	c := New(nil, "")
+	c := New(nil, "", "")
 	if c.base != defaultBaseURL || c.Name() != model.Modrinth {
 		t.Fatalf("base %q, name %q", c.base, c.Name())
 	}
@@ -334,6 +339,42 @@ func TestStatusMapping(t *testing.T) {
 			if model.CodeOf(err) != tt.want {
 				t.Errorf("status %d: %v", tt.status, err)
 			}
+		}
+	}
+}
+
+func TestToken(t *testing.T) {
+	for _, token := range []string{"", "mrp_x"} {
+		var api, download []string
+		c := serveWithToken(t, token, func(w http.ResponseWriter, r *http.Request) {
+			switch sent := r.Header.Get("Authorization"); r.URL.Path {
+			case "/a.jar":
+				download = append(download, sent)
+				reply(t, w, []byte("jar"))
+			case "/version_files":
+				api = append(api, sent)
+				reply(t, w, []byte("{}"))
+			default:
+				api = append(api, sent)
+				reply(t, w, fixture(t, "project.json"))
+			}
+		})
+		ctx := context.Background()
+		if _, err := c.Project(ctx, "sodium"); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := c.ByHash(ctx, []model.Hashes{{SHA1: "a", SHA512: "", Fingerprint: 0}}); err != nil {
+			t.Fatal(err)
+		}
+		body, err := c.Open(ctx, model.FileRef{Source: model.Modrinth, Filename: "a.jar", Size: 3, URL: c.base + "/a.jar"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := body.Close(); err != nil {
+			t.Error(err)
+		}
+		if !slices.Equal(api, []string{token, token}) || !slices.Equal(download, []string{""}) {
+			t.Errorf("token %q: API got %q, download got %q", token, api, download)
 		}
 	}
 }

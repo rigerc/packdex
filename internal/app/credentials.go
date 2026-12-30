@@ -44,8 +44,8 @@ func LoadCredentials(ctx context.Context, cfg *userconfig.Config, store secrets.
 	return nil
 }
 
-// CredentialsInFile warns about credentials that an older packdex wrote to
-// config.toml.
+// CredentialsInFile warns about credentials in config.toml, where older versions
+// kept them.
 func (d *Deps) CredentialsInFile() []model.Warning {
 	keys := d.Config.KeysInFile()
 	if len(keys) == 0 {
@@ -53,7 +53,7 @@ func (d *Deps) CredentialsInFile() []model.Warning {
 	}
 	return []model.Warning{{
 		Code: WarnCredentialInConfig,
-		Message: "config.toml holds " + strings.Join(keys, ", ") + ", which packdex no longer reads from there. " +
+		Message: "config.toml holds " + strings.Join(keys, ", ") + ", which packdex does not read from there. " +
 			"Run packdex config set for each to move it to the system keyring. " +
 			"If the file was ever committed or shared, replace the credential at its service",
 		Entries: keys,

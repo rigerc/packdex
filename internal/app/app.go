@@ -82,7 +82,7 @@ func NewDeps(version string, cfg userconfig.Config, configPath string, ep Endpoi
 		return httpx.New(httpx.Options{UserAgent: agent, Timeout: 0, Retries: retries, MaxRetryAfter: 0, PerMinute: 0, CacheDir: dir, Transport: ep.Transport, Sleep: nil, Now: nil})
 	}
 
-	mr := modrinth.New(client("modrinth", 0), ep.Modrinth)
+	mr := modrinth.New(client("modrinth", 0), ep.Modrinth, cfg.Credentials.ModrinthToken)
 	cf := curseforge.New(client("curseforge", 0), ep.CurseForge, cfg.Credentials.CurseForgeAPIKey)
 	platforms := map[model.Source]platform.Platform{model.Modrinth: mr}
 	if cfg.Credentials.CurseForgeAPIKey != "" {

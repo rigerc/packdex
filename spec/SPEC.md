@@ -500,6 +500,7 @@ supported.
 | Setting | Environment variable |
 |---|---|
 | `credentials.curseforge_api_key` | `CURSEFORGE_API_KEY` |
+| `credentials.modrinth_token` | `MODRINTH_TOKEN` |
 | `credentials.moddex_token` | `MODDEX_TOKEN` |
 | `credentials.github_token` | `GITHUB_TOKEN` |
 
@@ -514,6 +515,8 @@ history. `config get` and `config list` show a credential only as `set`, and whe
 - Reading: no keyring is not an error and gives no warning. One that fails or does not answer in 30 seconds
   gives the warning `keyring_failed` and is not asked again in that run.
 - Commands that need no credential do not open the keyring.
+- The Modrinth token is a personal access token, sent as it is in `Authorization` to the API and never to the
+  download host. It is only needed for projects that are not public.
 - A `[credentials]` table in `config.toml`, which older versions wrote, is accepted but not used. Each run
   warns (`credential_in_config`) until `config set` has saved or deleted each credential, which also removes
   it from the file.

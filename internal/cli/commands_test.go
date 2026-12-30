@@ -194,7 +194,7 @@ func TestUnreachableServices(t *testing.T) {
 	}))
 	p.env.Getenv = func(name string) string {
 		switch name {
-		case "CURSEFORGE_API_KEY", "MODDEX_TOKEN", "GITHUB_TOKEN":
+		case "CURSEFORGE_API_KEY", "MODRINTH_TOKEN", "MODDEX_TOKEN", "GITHUB_TOKEN":
 			return secret
 		}
 		return ""

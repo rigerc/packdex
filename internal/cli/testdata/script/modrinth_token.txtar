@@ -1,0 +1,30 @@
+# A private Modrinth project needs the user's token.
+
+mkdir keyring
+env PACKDEX_TEST_KEYRING=$WORK/keyring
+exec packdex init p --minecraft 1.21.1 --loader-version 21.1.200
+cd p
+
+fails 4 packdex add mr:hidden
+stderr 'private Modrinth project needs a valid MODRINTH_TOKEN'
+
+# Modrinth treats a bad token like none.
+env MODRINTH_TOKEN=mrp_wrong
+fails 4 packdex add mr:hidden
+stderr 'valid MODRINTH_TOKEN'
+! stderr mrp_wrong
+env MODRINTH_TOKEN=
+
+stdin $WORK/token
+exec packdex config set modrinth_token
+! stdout s3cret
+exec packdex config list
+stdout 'credentials.modrinth_token = set \(from the system keyring\)'
+exec packdex add mr:hidden
+exec packdex install
+exists run/client/mods/hidden.jar
+! grep s3cret packdex.toml
+! grep s3cret packdex.lock
+
+-- token --
+mrp_s3cret

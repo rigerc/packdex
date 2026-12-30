@@ -25,6 +25,7 @@ const (
 // Credentials are secrets. They must never be printed.
 type Credentials struct {
 	CurseForgeAPIKey string `toml:"curseforge_api_key,omitempty"`
+	ModrinthToken    string `toml:"modrinth_token,omitempty"`
 	ModDexToken      string `toml:"moddex_token,omitempty"`
 	GitHubToken      string `toml:"github_token,omitempty"`
 }
@@ -49,8 +50,8 @@ type Config struct {
 	Credentials Credentials `toml:"-"`
 	// Keyring lists the keys of the Credentials that came from the keyring.
 	Keyring []string `toml:"-"`
-	// InFile holds credentials that an older packdex wrote to the file. They are
-	// not used, only reported and removed.
+	// InFile holds credentials found in the file, where older versions kept them.
+	// They are not used, only reported and removed.
 	InFile Credentials `toml:"credentials,omitempty"`
 	// JavaPaths are Java programs that `run server` tries first.
 	JavaPaths []string `toml:"java_paths,omitempty"`
@@ -83,6 +84,7 @@ func Load(path string, getenv func(string) string) (Config, error) {
 		}
 	}
 	override("CURSEFORGE_API_KEY", &cfg.Credentials.CurseForgeAPIKey)
+	override("MODRINTH_TOKEN", &cfg.Credentials.ModrinthToken)
 	override("MODDEX_TOKEN", &cfg.Credentials.ModDexToken)
 	override("GITHUB_TOKEN", &cfg.Credentials.GitHubToken)
 	if cfg.Catalog == "" {
@@ -103,7 +105,7 @@ type written struct {
 
 func read(path string) (Config, error) {
 	var cfg Config
-	noCredentials := Credentials{CurseForgeAPIKey: "", ModDexToken: "", GitHubToken: ""}
+	noCredentials := Credentials{CurseForgeAPIKey: "", ModrinthToken: "", ModDexToken: "", GitHubToken: ""}
 	data, err := os.ReadFile(path) // #nosec G304 -- the user's own config file
 	if errors.Is(err, fs.ErrNotExist) {
 		return Config{Format: 1, Catalog: "", CacheDir: "", Concurrency: 0,
