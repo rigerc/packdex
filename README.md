@@ -40,6 +40,14 @@ To work on a pack in another folder, name it with `-C` (`--dir`):
 packdex -C ~/packs/skyblock update --check
 ```
 
+For several independent packs, start a **workspace** instead of one pack. It
+keeps one Git repository with a pack per folder under `packs/`, with CI that
+validates them all:
+
+```sh
+packdex repo my-workspace     # then: packdex init my-workspace/packs/<name> --minecraft <version>
+```
+
 Or start from a pack you already have:
 
 ```sh

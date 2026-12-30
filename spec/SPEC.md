@@ -711,7 +711,7 @@ stdin. A cancelled prompt, for example with Ctrl+C, ends the command with `cance
 When prompts are allowed, a command also accepts a missing argument that a picker fills in: `export` asks for
 the target, `rm` asks for the entries and a confirmation, `launcher link` and `create` ask for the launcher and
 the instance (`create` asks for a new name), and `add` without references asks what to look for and which of
-the hits to add, as `mr:` or `cf:` references. `add --missing` keeps the projects that earlier rounds of the
+the hits to add, as `mr:` or `cf:` references. `repo` asks for the CI pin and the Pages workflow (§10). `add --missing` keeps the projects that earlier rounds of the
 same run added when the rest is cancelled.
 
 `pin` and `why` ask for an entry, `config get` and `set` for the
@@ -732,3 +732,42 @@ Manifest `format`, `lock_version` and `state_version` change separately.
 - `lock_version` 3 added `minecraft` to entries. A version 2 lock needs no other change.
 - Manifest `format` 2 added `accept_minecraft`. Format 1 stays valid and is not rewritten.
 - An older manifest: read it; `packdex migrate` rewrites it (**planned**, needed once there is a format that cannot be used as it is).
+
+## 10. Workspace template
+
+`packdex repo [dir]` writes a **workspace**: a Git repository that holds several independent packs under
+`packs/`, each a normal pack folder with its own `packdex.toml` and `packdex.lock`. The template is built
+into packdex. The workspace holds no pack, no sample mod list and no default Minecraft version; a pack is
+created with `packdex init packs/<name>`.
+
+| Written | In Git | Purpose |
+|---|---|---|
+| `README.md`, `docs/` | Yes | How the workspace works |
+| `packs/.gitkeep` | Yes | The pack folder |
+| `scripts/` (Bash, mode 0755) | Yes | Pack discovery, validation, site build, client install |
+| `.gitignore`, `.gitattributes` | Yes | Keep generated output and secrets out; `.sh` line endings |
+| `.github/actions/setup-packdex/`, `.github/workflows/` | Yes | CI, unless `--no-ci`; the Pages workflow only with `--pages` |
+
+- The command is refused (exit 2) when the target folder is a pack or below one, and when `--pages` is
+  combined with `--no-ci`.
+- **Never overwrites.** A file that exists is kept and reported as skipped. Only `.gitignore` and
+  `.gitattributes` gain the missing template lines, as `init` does for `.gitignore`, and the setup action
+  gets another ref when there is a new pin; the rest of that file stays as it is. Running
+  the command again reports everything as kept and changes nothing else. A symlink on any written path is
+  refused (exit 6) instead of being followed.
+- `git init` runs unless the folder or one above it already has `.git`, or `--no-git` was given. Without
+  Git installed the files are still written, with a warning.
+- **The CI pin.** The workflows build packdex from source at a ref: `go install
+  github.com/rigerc/packdex/cmd/packdex@<ref>`. The ref comes from `--pin`, else from the workspace
+  when it already has one, else from the version of the running packdex: a tag gains its `v`, a git describe ref loses its distance count, a pseudo-version and a
+  commit are used as they are. A dev or dirty build gives none; the command then warns, and the setup
+  action fails in CI with a message instead of installing an unpinned packdex. A pin may hold only
+  letters, digits, `.`, `_`, `-` and `+`, because it becomes part of a shell command.
+- **Prompts** (§8.1). When allowed, the command asks for the pin when none was found, and whether to add the
+  Pages workflow when it is not there. Without prompts, and with empty answers, there is no pin and no Pages
+  workflow. Nothing is asked with `--no-ci`, or for a folder that is refused.
+- `--dry-run` plans and reports what would be created, updated and skipped, and writes nothing.
+- `--json` reports `dir`, `created`, `updated`, `skipped`, `pin`, `git_initialized` and `dry_run`.
+- The generated workflows validate every pack with `packdex install --frozen` and `packdex export
+  modrinth --check`, so a stale lock fails CI instead of being refreshed. The Pages workflow
+  (`--pages`) publishes only for public repositories.
