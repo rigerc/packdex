@@ -59,7 +59,7 @@ func checkPlatform(t *testing.T, p platform.Platform, ref string) {
 }
 
 func TestModrinth(t *testing.T) {
-	checkPlatform(t, modrinth.New(client(), ""), "jei")
+	checkPlatform(t, modrinth.New(client(), "", os.Getenv("MODRINTH_TOKEN")), "jei")
 }
 
 func TestCurseForge(t *testing.T) {

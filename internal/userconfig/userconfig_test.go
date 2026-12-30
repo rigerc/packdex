@@ -32,13 +32,13 @@ func TestLoadMissingFile(t *testing.T) {
 func TestLoadFileAndEnvironment(t *testing.T) {
 	cache := t.TempDir()
 	path := write1(t, "format = 1\ncatalog = \"direct\"\ncache_dir = '"+cache+"'\nconcurrency = 32\n"+
-		"[credentials]\ncurseforge_api_key = \"file-cf\"\nmoddex_token = \"file-md\"\ngithub_token = \"file-gh\"\n")
-	env := map[string]string{"CURSEFORGE_API_KEY": "env-cf", "MODDEX_TOKEN": "  ", "GITHUB_TOKEN": "env-gh"}
+		"[credentials]\ncurseforge_api_key = \"file-cf\"\nmodrinth_token = \"file-mr\"\nmoddex_token = \"file-md\"\ngithub_token = \"file-gh\"\n")
+	env := map[string]string{"CURSEFORGE_API_KEY": "env-cf", "MODRINTH_TOKEN": "env-mr", "MODDEX_TOKEN": "  ", "GITHUB_TOKEN": "env-gh"}
 	cfg, err := Load(path, func(name string) string { return env[name] })
 	want := Config{
 		Format: 1, Catalog: "direct", CacheDir: cache, Concurrency: 32,
-		Credentials: Credentials{CurseForgeAPIKey: "env-cf", ModDexToken: "", GitHubToken: "env-gh"},
-		InFile:      Credentials{CurseForgeAPIKey: "file-cf", ModDexToken: "file-md", GitHubToken: "file-gh"},
+		Credentials: Credentials{CurseForgeAPIKey: "env-cf", ModrinthToken: "env-mr", ModDexToken: "", GitHubToken: "env-gh"},
+		InFile:      Credentials{CurseForgeAPIKey: "file-cf", ModrinthToken: "file-mr", ModDexToken: "file-md", GitHubToken: "file-gh"},
 		JavaPaths:   nil, AcceptEULA: false,
 	}
 	if err != nil || !reflect.DeepEqual(cfg, want) {
@@ -146,7 +146,7 @@ func TestAddFromKeyring(t *testing.T) {
 			t.Errorf("Value(%s) = %q", key, cfg.Value(key))
 		}
 	}
-	if !reflect.DeepEqual(cfg.Keyring, CredentialKeys()) || len(cfg.Keyring) != 3 || len(cfg.KeysInFile()) != 0 {
+	if !reflect.DeepEqual(cfg.Keyring, CredentialKeys()) || len(cfg.Keyring) != 4 || len(cfg.KeysInFile()) != 0 {
 		t.Errorf("got %+v", cfg)
 	}
 }

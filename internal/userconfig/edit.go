@@ -28,7 +28,8 @@ func Keys() []string {
 		keys = append(keys, "launchers."+string(name)+".command", "launchers."+string(name)+".dir")
 	}
 	return append(keys,
-		"credentials.curseforge_api_key", "credentials.moddex_token", "credentials.github_token")
+		"credentials.curseforge_api_key", "credentials.modrinth_token",
+		"credentials.moddex_token", "credentials.github_token")
 }
 
 // launcherKey splits launchers.<name>.<field>; ok is false for other keys.
@@ -54,6 +55,8 @@ func (c *Credentials) field(key string) *string {
 	switch key {
 	case "credentials.curseforge_api_key":
 		return &c.CurseForgeAPIKey
+	case "credentials.modrinth_token":
+		return &c.ModrinthToken
 	case "credentials.moddex_token":
 		return &c.ModDexToken
 	case "credentials.github_token":

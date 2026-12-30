@@ -60,6 +60,7 @@ All of them are optional.
 | Setting | Environment variable | Meaning |
 |---|---|---|
 | `curseforge_api_key` | `CURSEFORGE_API_KEY` | Your own CurseForge API key |
+| `modrinth_token` | `MODRINTH_TOKEN` | A Modrinth personal access token, to use your own private or draft projects |
 | `moddex_token` | `MODDEX_TOKEN` | A ModDex token |
 | `github_token` | `GITHUB_TOKEN` | A GitHub token, for a higher GitHub rate limit |
 
@@ -79,6 +80,14 @@ Older versions kept credentials in a `[credentials]` table of `config.toml`.
 packdex no longer uses them and warns until they are gone: `config set` saves the
 credential in the keyring and removes it from the file. If the file was ever
 committed or shared, get a new key from the service instead of moving the old one.
+
+Public Modrinth projects need no token, and one does not raise Modrinth's rate
+limit. Create it in your Modrinth account settings with only the scopes to read
+projects and versions: packdex never writes to Modrinth. Modrinth ignores a token
+that is wrong or has expired, so the private project is then "not found".
+
+A private project you add is named in `packdex.toml`, and `packdex.lock` holds the
+download URL of its file. Keep that in mind before you share the pack.
 
 ## Per pack, per computer
 

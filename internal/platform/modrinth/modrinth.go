@@ -28,20 +28,23 @@ const (
 	maxSearchLimit = 100
 )
 
-// Client talks to Modrinth. It needs no credential.
+// Client talks to Modrinth. A token is only needed to see projects that are not
+// public; it does not raise the rate limit.
 type Client struct {
-	http *httpx.Client
-	base string
+	http  *httpx.Client
+	base  string
+	token string
 }
 
 var _ platform.Platform = (*Client)(nil)
 
-// New builds a Client. baseURL includes the /v2 prefix; "" is the real API.
-func New(c *httpx.Client, baseURL string) *Client {
+// New builds a Client. baseURL includes the /v2 prefix; "" is the real API. An
+// empty token makes anonymous requests.
+func New(c *httpx.Client, baseURL, token string) *Client {
 	if baseURL == "" {
 		baseURL = defaultBaseURL
 	}
-	return &Client{http: c, base: strings.TrimRight(baseURL, "/")}
+	return &Client{http: c, base: strings.TrimRight(baseURL, "/"), token: token}
 }
 
 // Name implements platform.Platform.
@@ -335,10 +338,12 @@ func (c *Client) ByHash(ctx context.Context, h []model.Hashes) (map[model.Hashes
 	return out, nil
 }
 
-// Open implements platform.Platform.
+// Open implements platform.Platform. The token is not sent to the download host.
 func (c *Client) Open(ctx context.Context, f model.FileRef) (io.ReadCloser, error) {
 	what := fmt.Sprintf("Modrinth file %q", f.Filename)
-	body, err := c.http.Stream(ctx, request(http.MethodGet, f.URL, nil))
+	body, err := c.http.Stream(ctx, httpx.Request{
+		Method: http.MethodGet, URL: f.URL, Header: nil, Body: nil, Credential: nil, MaxBytes: 0,
+	})
 	if err != nil {
 		return nil, apiError(err, what)
 	}
@@ -353,7 +358,7 @@ func (c *Client) versionFiles(ctx context.Context, digests []string, algorithm s
 	if err != nil {
 		return nil, fmt.Errorf("encode hash lookup: %w", err)
 	}
-	req := request(http.MethodPost, c.base+"/version_files", body)
+	req := c.request(http.MethodPost, c.base+"/version_files", body)
 	req.Header = map[string]string{"Content-Type": "application/json"}
 	found, err := httpx.DoJSON[map[string]apiVersion](ctx, c.http, req)
 	if err != nil {
@@ -548,8 +553,13 @@ func idQuery(ids []string) (url.Values, error) {
 	return query, err
 }
 
-func request(method, target string, body []byte) httpx.Request {
-	return httpx.Request{Method: method, URL: target, Header: nil, Body: body, Credential: nil, MaxBytes: 0}
+func (c *Client) request(method, target string, body []byte) httpx.Request {
+	var credential *httpx.Credential
+	if c.token != "" {
+		// Modrinth takes the bare token, without "Bearer".
+		credential = &httpx.Credential{Header: "Authorization", Value: c.token}
+	}
+	return httpx.Request{Method: method, URL: target, Header: nil, Body: body, Credential: credential, MaxBytes: 0}
 }
 
 func get[T any](ctx context.Context, c *Client, path string, query url.Values, what string) (T, error) {
@@ -557,7 +567,7 @@ func get[T any](ctx context.Context, c *Client, path string, query url.Values, w
 	if len(query) > 0 {
 		target += "?" + query.Encode()
 	}
-	out, err := httpx.DoJSON[T](ctx, c.http, request(http.MethodGet, target, nil))
+	out, err := httpx.DoJSON[T](ctx, c.http, c.request(http.MethodGet, target, nil))
 	if err != nil {
 		return out, apiError(err, what)
 	}
@@ -588,7 +598,7 @@ func apiError(err error, what string) error {
 	case http.StatusNotFound:
 		return notFound(what, err)
 	case http.StatusUnauthorized:
-		out.Code, out.Hint = model.CodeUnauthorized, "Modrinth refused the request"
+		out.Code, out.Hint = model.CodeUnauthorized, "Check MODRINTH_TOKEN or the stored token, and that it may read projects and versions"
 	case http.StatusTooManyRequests:
 		out.Code, out.Hint = model.CodeRateLimited, "Wait a minute and run the command again"
 	}

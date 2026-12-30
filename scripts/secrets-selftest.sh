@@ -1,6 +1,6 @@
 #!/bin/sh
-# Checks that .gitleaks.toml catches a CurseForge key in the forms people use
-# and leaves references to one alone. Usage: secrets-selftest.sh <gitleaks...>
+# Checks that .gitleaks.toml catches a CurseForge key and a Modrinth token in the
+# forms people use, and leaves references to one alone. Usage: secrets-selftest.sh <gitleaks...>
 set -eu
 root=$(cd "$(dirname "$0")/.." && pwd)
 dir=$(mktemp -d)
@@ -16,6 +16,8 @@ printf '[credentials]\ncurseforge_api_key = "%s"\n' "$key" >"$dir/bad/config.tom
 printf 'const key = "%s"\n' "$key" >"$dir/bad/key.go"
 printf 'curl -H "x-api-key: %s" https://api.curseforge.com\n' "$key" >"$dir/bad/call.sh"
 printf 'CURSEFORGE_API_KEY=%s\n' "$body" >"$dir/bad/other-format.env"
+printf 'MODRINTH_TOKEN=mrp_%s\n' "$body" >"$dir/bad/modrinth.env"
+printf 'my token is mrp_%s, thanks\n' "$body" >"$dir/bad/modrinth.md"
 
 printf 'CURSEFORGE_API_KEY=\n' >"$dir/good/empty.env"
 printf 'CURSEFORGE_API_KEY: ${{ secrets.CURSEFORGE_API_KEY }}\n' >"$dir/good/workflow.yml"

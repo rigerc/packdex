@@ -46,6 +46,7 @@ func TestConfigSchemaAgreement(t *testing.T) {
 	valid := []string{
 		"format = 1\n",
 		"format = 1\n[credentials]\ngithub_token = 'x'\n",
+		"format = 1\n[credentials]\nmodrinth_token = 'x'\n",
 		"format = 1\n[launchers.prism]\ncommand = ['flatpak', 'run', 'org.prismlauncher.PrismLauncher']\n",
 		"format = 1\n[launchers.prism]\ndir = '/data/prism'\n",
 		"format = 1\n[launchers.pandora]\n",

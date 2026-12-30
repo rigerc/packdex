@@ -73,7 +73,7 @@ func decodeError(err error) error {
 // credentials, put in the wrong file.
 func holdsCredential(path []string) bool {
 	return slices.ContainsFunc(path, func(name string) bool {
-		return slices.Contains([]string{"credentials", "curseforge_api_key", "moddex_token", "github_token"}, strings.ToLower(name))
+		return slices.Contains([]string{"credentials", "curseforge_api_key", "modrinth_token", "moddex_token", "github_token"}, strings.ToLower(name))
 	})
 }
 

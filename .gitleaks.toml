@@ -19,6 +19,14 @@ regex = '''(?i)(?:curseforge|cf)_api_key["']?[ \t]*[:=][ \t]*["']?([^\s"'`$<{\\]
 secretGroup = 1
 keywords = ["curseforge_api_key", "cf_api_key"]
 
+# Personal access, OAuth and session tokens. The default rules only see them next
+# to a word such as "token".
+[[rules]]
+id = "modrinth-token"
+description = "Modrinth token"
+regex = '''\bmr[aop]_[A-Za-z0-9]{40,}'''
+keywords = ["mrp_", "mro_", "mra_"]
+
 # The dummy environment in the launcher tests.
 [[allowlists]]
 description = "dummy value in internal/launcher/launcher_test.go"

@@ -121,7 +121,7 @@ func runSetup(t *testing.T) (*Deps, RunServerRequest) {
 	}
 	cfg := userconfig.Config{
 		Format: 1, Catalog: "direct", CacheDir: t.TempDir(), Concurrency: 1,
-		Credentials: userconfig.Credentials{CurseForgeAPIKey: "", ModDexToken: "", GitHubToken: ""},
+		Credentials: userconfig.Credentials{CurseForgeAPIKey: "", ModrinthToken: "", ModDexToken: "", GitHubToken: ""},
 		JavaPaths:   []string{java}, AcceptEULA: false,
 	}
 	d, err := NewDeps("test", cfg, "", Endpoints{ModDex: "", Modrinth: "", CurseForge: "", GitHub: "", Transport: runServices()})

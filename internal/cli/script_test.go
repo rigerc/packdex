@@ -134,12 +134,30 @@ var mods = []mod{
 	newMod("BBBBBBB", "beta", "unsupported", "beta jar", "beta jar"),
 	// The download does not match what the index and the platform promise.
 	newMod("CCCCCCC", "broken", "required", "broken jar", "BROKEN JAR"),
+	// Only visible with a token; see private.
+	newMod("DDDDDDD", "hidden", "required", "hidden jar", "hidden jar"),
 }
 
 func hashes(content string) map[string]string {
 	a := sha1.Sum([]byte(content)) //nolint:gosec // see the import
 	b := sha512.Sum512([]byte(content))
 	return map[string]string{"sha1": hex.EncodeToString(a[:]), "sha512": hex.EncodeToString(b[:])}
+}
+
+// private hides the project "hidden" as Modrinth does: from the API without the
+// token it is not found. The download host must never be sent the token.
+func private(next http.Handler) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		token, api := r.Header.Get("Authorization"), strings.HasPrefix(r.URL.Path, "/v2/")
+		switch {
+		case !api && strings.HasPrefix(r.URL.Path, "/data/") && token != "":
+			http.Error(w, "the token was sent to the download host", http.StatusTeapot)
+		case api && token != "mrp_s3cret" && (strings.Contains(r.RequestURI, "hidden") || strings.Contains(r.RequestURI, "DDDDDDD")):
+			http.NotFound(w, r)
+		default:
+			next.ServeHTTP(w, r)
+		}
+	}
 }
 
 func fakeModrinth(t *testing.T) *httptest.Server {
@@ -227,7 +245,7 @@ func fakeModrinth(t *testing.T) *httptest.Server {
 			_, _ = w.Write([]byte(m.served))
 		})
 	}
-	server := httptest.NewServer(mux)
+	server := httptest.NewServer(private(mux))
 	t.Cleanup(server.Close)
 	return server
 }
@@ -291,7 +309,7 @@ func TestScripts(t *testing.T) {
 			if err != nil {
 				return err
 			}
-			return writeMrpack(filepath.Join(work, "corrupt.mrpack"), "Corrupt", mods[2:], map[string]string{})
+			return writeMrpack(filepath.Join(work, "corrupt.mrpack"), "Corrupt", mods[2:3], map[string]string{})
 		},
 		Cmds: map[string]func(*testscript.TestScript, bool, []string){
 			// fails <exit code> <command> [args...]

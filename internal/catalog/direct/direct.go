@@ -173,6 +173,10 @@ func (c *Catalog) Lookup(ctx context.Context, ref catalog.Ref) (catalog.Identity
 		return catalog.Identity{}, keyErr
 	}
 	hint := "check the spelling, or search for it"
+	// Modrinth reports a project it may not show, and a bad token, as not found.
+	if ref.Source == "" || ref.Source == model.Modrinth {
+		hint += ". A private Modrinth project needs a valid MODRINTH_TOKEN"
+	}
 	if keyErr != nil {
 		hint = "CurseForge was not searched: set CURSEFORGE_API_KEY"
 	}

@@ -42,6 +42,9 @@
         "curseforge_api_key": {
           "type": "string"
         },
+        "modrinth_token": {
+          "type": "string"
+        },
         "moddex_token": {
           "type": "string"
         },
