@@ -5,6 +5,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -98,6 +99,9 @@ func TestWithoutPinThePlaceholderSurvives(t *testing.T) {
 }
 
 func TestScriptsAreExecutable(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Windows has no executable bit")
+	}
 	dir := t.TempDir()
 	p := apply(t, dir, "")
 	for _, item := range p.Items {
@@ -325,6 +329,22 @@ func TestWorkflowsCallTheSetupAction(t *testing.T) {
 	site := read(t, filepath.Join(dir, ".github", "workflows", "site.yml"))
 	if !strings.Contains(site, "deploy-pages") || !strings.Contains(site, "github.event.repository.private == false") {
 		t.Error("site.yml does not publish through Pages for public repositories only")
+	}
+}
+
+// TestActionsArePinned: a tag can be moved, a commit cannot.
+func TestActionsArePinned(t *testing.T) {
+	uses := regexp.MustCompile(`uses: (\S+)`)
+	pinned := regexp.MustCompile(`^(\./.+|[^@]+@[0-9a-f]{40})$`)
+	for _, item := range plan(t, t.TempDir(), "v1.2.3").Items {
+		if !strings.HasPrefix(item.Path, ".github/") {
+			continue
+		}
+		for _, m := range uses.FindAllStringSubmatch(string(item.Data), -1) {
+			if !pinned.MatchString(m[1]) {
+				t.Errorf("%s uses %s, which is not pinned to a commit", item.Path, m[1])
+			}
+		}
 	}
 }
 

@@ -18,9 +18,10 @@ runs:
           exit 1
         fi
         echo "Installing packdex $ref"
-    - uses: actions/setup-go@v5
+    - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
       with:
         go-version: '1.27.5'
+        cache: false
     - name: Install packdex
       shell: bash
       run: go install github.com/rigerc/packdex/cmd/packdex@'__PACKDEX_REF__'

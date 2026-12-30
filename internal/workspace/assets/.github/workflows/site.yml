@@ -12,8 +12,6 @@ on:
 
 permissions:
   contents: read
-  pages: write
-  id-token: write
 
 concurrency:
   group: pages
@@ -23,21 +21,34 @@ jobs:
   build:
     if: github.event.repository.private == false
     runs-on: ubuntu-latest
+    outputs:
+      built: ${{ steps.site.outputs.built }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
       - uses: ./.github/actions/setup-packdex
       - name: Build site
-        run: bash scripts/build-site.sh website
-      - uses: actions/upload-pages-artifact@v3
+        id: site
+        # Without packs there is no site, and nothing to publish.
+        run: |
+          bash scripts/build-site.sh website
+          if [ -d website ]; then echo 'built=true' >> "$GITHUB_OUTPUT"; fi
+      - uses: actions/upload-pages-artifact@56afc609e74202658d3ffba0e8f6dda462b719fa # v3
+        if: steps.site.outputs.built == 'true'
         with:
           path: website
 
   deploy:
     needs: build
+    if: needs.build.outputs.built == 'true'
+    permissions:
+      pages: write
+      id-token: write
     runs-on: ubuntu-latest
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - id: deployment
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@d6db90164ac5ed86f2b6aed7e0febac5b3c0c03e # v4

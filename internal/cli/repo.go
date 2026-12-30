@@ -3,10 +3,12 @@ package cli
 import (
 	"context"
 	"path/filepath"
+	"slices"
 
 	"github.com/spf13/cobra"
 
 	"github.com/rigerc/packdex/internal/app"
+	"github.com/rigerc/packdex/internal/model"
 )
 
 func (r *runner) repoCommand() *cobra.Command {
@@ -38,6 +40,8 @@ func (r *runner) repoCommand() *cobra.Command {
 			if err != nil {
 				return Output{Data: nil, Text: nil, Warnings: nil}, err
 			}
+			// The warning says then that Git is missing.
+			noGit := slices.ContainsFunc(warnings, func(w model.Warning) bool { return w.Code == app.WarnRepoGit })
 			return Output{
 				Data: JSON[app.RepoResult]{res},
 				Text: text(func(p *printer) {
@@ -61,7 +65,7 @@ func (r *runner) repoCommand() *cobra.Command {
 						} else {
 							p.line("Initialized a Git repository")
 						}
-					} else if !q.NoGit {
+					} else if !q.NoGit && !noGit {
 						p.line("Kept the existing Git repository")
 					}
 					switch {
