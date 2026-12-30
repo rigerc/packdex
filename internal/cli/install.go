@@ -11,7 +11,7 @@ import (
 
 func (r *runner) installCommand() *cobra.Command {
 	q := app.InstallRequest{
-		WorkDir: "", Source: "", To: "", Ref: "", Side: "", Frozen: false, Overwrite: false, DryRun: false, Progress: nil,
+		WorkDir: "", Source: "", To: "", Ref: "", Side: "", Frozen: false, Overwrite: false, Force: false, DryRun: false, Progress: nil,
 	}
 	var side string
 	cmd := &cobra.Command{
@@ -41,6 +41,7 @@ func (r *runner) installCommand() *cobra.Command {
 	f.StringVar(&side, "side", "", "client or server (default: as installed, else client)")
 	f.BoolVar(&q.Frozen, "frozen", false, "fail instead of updating a stale lock")
 	f.BoolVar(&q.Overwrite, "overwrite", false, "replace files you edited")
+	f.BoolVar(&q.Force, "force", false, "accept declared incompatibilities and unmet loader or Minecraft requirements")
 	f.BoolVar(&q.DryRun, "dry-run", false, "show what would change")
 	return cmd
 }

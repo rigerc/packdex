@@ -138,6 +138,36 @@ func fakeModrinth(t *testing.T) *httptest.Server {
 		}
 		reply(w, found)
 	})
+	mux.HandleFunc("GET /v2/project/{id}/version", func(w http.ResponseWriter, r *http.Request) {
+		for _, m := range mods {
+			if r.PathValue("id") != m.projectID && r.PathValue("id") != m.slug {
+				continue
+			}
+			h := hashes(m.content)
+			reply(w, []any{map[string]any{
+				"id": m.id, "project_id": m.projectID, "name": m.slug, "version_number": m.version,
+				"version_type": "release", "date_published": "2026-01-01T00:00:00Z",
+				"game_versions": []string{"1.21.1"}, "loaders": []string{"neoforge"}, "dependencies": []any{},
+				"files": []any{map[string]any{"hashes": h, "url": m.fileURL, "filename": m.slug + ".jar", "primary": true, "size": len(m.content)}},
+			}})
+			return
+		}
+		http.NotFound(w, r)
+	})
+	mux.HandleFunc("GET /v2/project/{id}", func(w http.ResponseWriter, r *http.Request) {
+		for _, m := range mods {
+			if r.PathValue("id") != m.projectID && r.PathValue("id") != m.slug {
+				continue
+			}
+			reply(w, map[string]any{
+				"id": m.projectID, "slug": m.slug, "project_type": "mod", "title": strings.ToUpper(m.slug[:1]) + m.slug[1:],
+				"client_side": m.client, "server_side": m.server, "loaders": []string{"neoforge"},
+				"license": map[string]string{"id": "MIT"},
+			})
+			return
+		}
+		http.NotFound(w, r)
+	})
 	for _, m := range mods {
 		u, err := url.Parse(m.fileURL)
 		if err != nil {

@@ -159,6 +159,11 @@ func (b *builder) setVersions(name, version, minecraft, loader string) error {
 	if loader == "" {
 		return invalid("the pack does not name a NeoForge version")
 	}
+	if err := model.CheckLoaderVersion(minecraft, loader); err != nil {
+		e := invalid("the pack names NeoForge %q, which is not a version for Minecraft %q", loader, minecraft)
+		e.Err = err
+		return e
+	}
 	m, l := b.out.Manifest, b.out.Lock
 	m.Name = truncate(name, 100)
 	if m.Name == "" {

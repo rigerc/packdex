@@ -11,6 +11,8 @@ docs/.astro/
 .env
 *.local
 *.log
+# Server log fixtures are logs on purpose.
+!internal/server/testdata/run/*.log
 *.test
 *.out
 /coverage.out
@@ -19,3 +21,6 @@ docs/.astro/
 
 # Release build output
 completions/
+/run/
+dist/
+.packdex/

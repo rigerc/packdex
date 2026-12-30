@@ -28,7 +28,7 @@ make build                     # writes dist/packdex
 Put `dist/packdex` on your `PATH`. Then start a pack:
 
 ```sh
-packdex init my-pack --minecraft 1.21.1 --loader-version 21.1.200
+packdex init my-pack --minecraft 1.21.1   # the newest NeoForge is picked
 cd my-pack
 packdex add jade               # by slug, ID or URL
 packdex install                # into run/client

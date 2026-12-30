@@ -14,6 +14,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/rigerc/packdex/internal/loader"
 	"github.com/rigerc/packdex/internal/model"
 )
 
@@ -233,6 +234,7 @@ func validateState(s State) error {
 	o := s.Pack.Origin
 	git := o.Type == OriginGit && o.URL != "" && commitPattern.MatchString(o.Commit) && o.Path == ""
 	folder := o.Type == OriginFolder && o.Path != "" && o.URL == "" && o.Ref == "" && o.Commit == ""
+	okLoader := loader.Valid(s.Loader.Name)
 	switch {
 	case s.Side != model.SideClient && s.Side != model.SideServer:
 		return invalidState(nil, "state has no client or server side")
@@ -242,7 +244,7 @@ func validateState(s State) error {
 		return invalidState(nil, "state has an incomplete pack origin")
 	case o.Type == OriginGit && StripCredentials(o.URL) != o.URL:
 		return invalidState(nil, "state has a Git URL with credentials")
-	case !minecraftPattern.MatchString(s.Minecraft) || s.Loader.Name != model.LoaderNeoForge || s.Loader.Version == "":
+	case !minecraftPattern.MatchString(s.Minecraft) || !okLoader || s.Loader.Version == "":
 		return invalidState(nil, "state has no valid Minecraft and loader version")
 	}
 	seen := make(map[string]bool, len(s.Files))

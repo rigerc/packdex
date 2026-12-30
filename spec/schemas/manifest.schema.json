@@ -166,7 +166,7 @@
         },
         "version": {
           "type": "string",
-          "description": "Exact loader version. For Minecraft 1.20.1, without the '1.20.1-' prefix.",
+          "description": "Exact loader version of the Minecraft version's NeoForge line: 47.1.x for 1.20.1, <minor>.<patch>.x for the other 1.<minor>.<patch>, and the full Minecraft version plus a build from 26.1 on, such as 26.1.2.x for 26.1.2 and 26.1.0.x for 26.1. For Minecraft 1.20.1, without the '1.20.1-' prefix.",
           "minLength": 1
         }
       },

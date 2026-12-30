@@ -88,13 +88,19 @@ jei = { pin = "19.76.1.484" }
 | `format` | integer | yes | | `1` |
 | `name`, `version` | string | yes | | Version is free text; used in export names |
 | `minecraft` | string | yes | | Exact release, 1.20.1 or later **[code]** |
-| `loader.name`, `loader.version` | string | yes | | Name is `neoforge` in format 1 |
+| `loader.name`, `loader.version` | string | yes | | Name is `neoforge` in format 1 **[code]** |
 | `summary`, `authors`, `license` | | no | | Pack metadata |
 | `targets` | list | no | both platforms | What `export` and warnings consider |
 | `sources.prefer` | list | no | `["modrinth", "curseforge"]` | Order tried for new entries |
 | `mods`, `resourcepacks`, `shaders` | table | no | empty | Key to entry |
 
-For Minecraft 1.20.1, `loader.version` omits the prefix: `47.1.106`, not `1.20.1-47.1.106`.
+For Minecraft 1.20.1, `loader.version` omits the prefix: `47.1.106`, not `1.20.1-47.1.106`. The
+version must belong to the Minecraft version's NeoForge line: `47.1.x` for 1.20.1, `<minor>.<patch>.x`
+for 1.20.2 to 1.21.11 (`21.1.269` for 1.21.1), and the full Minecraft version plus a build from 26.1
+on (`26.1.2.x` for 26.1.2, `26.1.0.x` for 26.1). A lock that breaks this rule can still be read, so
+that correcting `packdex.toml` makes it stale and re-resolves it instead of losing its entries. A `-beta` or
+`+...` suffix is allowed. `init` picks the newest release of the line from the NeoForge maven, or
+from a table built into packdex when the maven cannot be reached.
 
 Unknown fields are errors, so a typo cannot be ignored.
 
@@ -151,6 +157,7 @@ and two branches adding different mods usually merge cleanly.
 | `dependencies` | yes | Sorted keys of required dependencies |
 | `request` | no | Resolution fields copied from the manifest. **Absent = only a dependency** |
 | `moddex_id`, `license`, `mod_ids` | no | Absent = unknown |
+| `requirements` | no | Version ranges the jar's required dependencies declare, keyed by mod ID (`minecraft`, `neoforge`, `forge` only), read from the loader metadata. Resolution checks them against the pack's loader and Minecraft versions and re-checks them whenever the pack versions change; a jar that needs more fails with `loader_unsatisfied` unless `--force`, which warns. A pack installed exactly as locked is not re-resolved, so `install` warns about it instead. Absent means unknown: nothing is checked |
 
 Dependents are derived from `dependencies`; they are not stored.
 
@@ -319,6 +326,18 @@ cannot set it.
 If nothing is left, try the next source in `sources.prefer`, unless `source` is set. An
 update stays on the entry's current source. If all fail,
 list what exists for nearby versions.
+
+The loader metadata of every downloaded mod jar names the versions its required dependencies
+accept. The `minecraft` ranges are checked against the pack's Minecraft version and the
+`neoforge` and `forge` ranges against its loader version, and the ranges are stored in the lock
+so that they are re-checked whenever the pack versions change. A jar whose requirement does not
+hold is an error (`loader_unsatisfied`) unless `--force` (on `add`, `install` and `update`); metadata or a range that cannot be read, or that
+carries an unexpanded `${...}` placeholder, is skipped, with a warning when it cannot be read. `mods.toml` is read only when the jar
+has no `neoforge.mods.toml`. A version without brackets is a recommendation that anything satisfies, as in
+Maven. Like NeoForge itself, 1.21.1 also accepts ranges that hold for 1.21 (NeoForge 21.0.166), and
+1.21.8 those that hold for 1.21.7 (21.7.26-beta). Ranges compare versions by
+their numeric components, so a Forge-prefixed bound such as `1.20.1-47.1.110` is compared by its
+Forge version; entries accepted with `--force` are not re-flagged until the pack versions change.
 
 ### 5.2 Dependencies
 
@@ -509,7 +528,7 @@ stderr.
 | 1 | Other failure |
 | 2 | Wrong usage, unknown command, or invalid `config.toml` |
 | 3 | Invalid or stale manifest or lock, or a file written for a newer packdex |
-| 4 | Could not resolve: no version, conflict, ambiguous |
+| 4 | Could not resolve: no version, conflict, ambiguous, a jar's loader requirement unmet |
 | 5 | Network or platform failure |
 | 6 | Integrity: hash or size mismatch, unsafe path |
 | 7 | Blocked by policy: bundling, `--strict`, `update --check` found updates, EULA not accepted |

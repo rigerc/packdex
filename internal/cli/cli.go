@@ -255,7 +255,8 @@ func ExitCode(err error) int {
 	case model.CodePackNotFound, model.CodeManifestInvalid, model.CodeLockInvalid, model.CodeLockStale,
 		model.CodeFormatTooNew, model.CodeStateInvalid, model.CodeImportInvalid:
 		return 3
-	case model.CodeNoVersion, model.CodeConflict, model.CodeAmbiguous, model.CodeNotFound:
+	case model.CodeNoVersion, model.CodeConflict, model.CodeAmbiguous, model.CodeNotFound,
+		model.CodeLoaderUnsatisfied:
 		return 4
 	case model.CodeNetwork, model.CodePlatform, model.CodeUnauthorized, model.CodeRateLimited,
 		model.CodeKeyMissing, model.CodeManualDownload:

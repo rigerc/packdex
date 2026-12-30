@@ -96,8 +96,8 @@ func buildMrpack(ctx context.Context, o ExportOptions, p plan) ([]zipEntry, erro
 		Summary:       o.Manifest.Summary,
 		Files:         []mrFile{},
 		Dependencies: map[string]string{
-			"minecraft":          o.Manifest.Minecraft,
-			model.LoaderNeoForge: o.Manifest.Loader.Version,
+			"minecraft":            o.Manifest.Minecraft,
+			o.Manifest.Loader.Name: o.Manifest.Loader.Version,
 		},
 	}
 	var entries []zipEntry
@@ -183,7 +183,7 @@ func buildCurseForge(ctx context.Context, o ExportOptions, p plan) ([]zipEntry, 
 	m := cfManifest{
 		Minecraft: cfMinecraft{
 			Version:    o.Manifest.Minecraft,
-			ModLoaders: []cfLoader{{ID: model.LoaderNeoForge + "-" + o.Manifest.Loader.Version, Primary: true}},
+			ModLoaders: []cfLoader{{ID: o.Manifest.Loader.Name + "-" + o.Manifest.Loader.Version, Primary: true}},
 		},
 		ManifestType:    "minecraftModpack",
 		ManifestVersion: 1,

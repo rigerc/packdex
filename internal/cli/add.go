@@ -46,7 +46,7 @@ func (r *runner) addCommand() *cobra.Command {
 	f.BoolVar(&o.Optional, "optional", false, "players may turn it off")
 	f.StringVar(&o.Asset, "asset", "", "GitHub: glob matching the release asset")
 	f.StringVar(&o.Tag, "tag", "", "GitHub: release tag")
-	f.BoolVar(&o.Force, "force", false, "add despite a declared incompatibility")
+	f.BoolVar(&o.Force, "force", false, "accept declared incompatibilities and unmet loader or Minecraft requirements")
 	f.BoolVar(&o.DryRun, "dry-run", false, "show what would change and write nothing")
 	return cmd
 }

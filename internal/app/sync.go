@@ -19,7 +19,7 @@ import (
 )
 
 // Sync re-resolves the stale entries of p plus the named keys, validates the
-// result and puts it in p.Lock. force accepts declared incompatibilities. It
+// result and puts it in p.Lock. force accepts declared incompatibilities and unmet requirements. It
 // writes nothing; call Save afterwards. On an error p is unchanged.
 func (d *Deps) Sync(ctx context.Context, p *Pack, keys []string, force bool) ([]model.Warning, error) {
 	stale := lock.Compare(p.Lock, p.Manifest)
@@ -42,7 +42,13 @@ func (d *Deps) Sync(ctx context.Context, p *Pack, keys []string, force bool) ([]
 				broken[key] = model.Warning{Code: model.CodeIntegrity, Message: key + ": cannot read the mod metadata in " + f.Filename + ": " + err.Error(), Entries: []string{key}}
 				mu.Unlock()
 			}
-			return resolve.Download{Hashes: got.Hashes, Size: got.Size, ModIDs: own}, nil
+			requires, err := jar.Requirements(got.Path)
+			if err != nil {
+				mu.Lock()
+				broken[key] = model.Warning{Code: model.CodeIntegrity, Message: key + ": cannot read the mod metadata in " + f.Filename + ": " + err.Error(), Entries: []string{key}}
+				mu.Unlock()
+			}
+			return resolve.Download{Hashes: got.Hashes, Size: got.Size, ModIDs: own, Requires: requires}, nil
 		},
 	}
 	// A nil pointer in an interface would not compare equal to nil.

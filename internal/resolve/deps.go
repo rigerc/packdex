@@ -61,14 +61,14 @@ type wanted struct {
 func newSession(r *Resolver, m *manifest.Manifest, current *lock.Lock) *session {
 	s := &session{
 		resolver: r, manifest: m, current: current,
-		pack:        pack{minecraft: m.Minecraft, loader: m.Loader.Name},
+		pack:        pack{minecraft: m.Minecraft, loader: m.Loader.Name, loaderVersion: m.Loader.Version},
 		packChanged: false,
 		entries:     map[string]lock.Entry{}, stash: map[string]lock.Entry{},
 		found: map[string]resolved{}, edges: map[string]map[string]bool{},
 		pins: map[string][]pinned{}, excluded: nil, warnings: nil,
 	}
 	if current != nil {
-		s.packChanged = current.Minecraft != m.Minecraft || current.Loader.Name != m.Loader.Name
+		s.packChanged = current.Minecraft != m.Minecraft || current.Loader != m.Loader
 		for k, e := range current.Entries {
 			s.entries[k] = cloneEntry(e)
 		}

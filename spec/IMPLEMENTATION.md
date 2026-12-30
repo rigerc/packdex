@@ -64,13 +64,14 @@ internal/httpx/             User-Agent, retry, Retry-After, rate limit, ETag cac
 internal/platform/          Platform interface; modrinth/, curseforge/, github/
 internal/catalog/           Catalog interface and auto (fallback); moddex/, direct/
 internal/resolve/           choose version, dependencies, pairing; no network code
+internal/loader/            loader registry and facts: names, version shape, file tags, version lines, server install; the maven version-list client
 internal/jar/               mod IDs, sha1, sha512, fingerprint
 internal/fetch/             parallel verified downloads, shared cache
 internal/install/           plan, apply, transaction, state, local.toml, Git source
 internal/pkgio/             importers and exporters
 internal/license/           bundling decision
 internal/launcher/          Launcher interface, registry and helpers; prism/ (1.16); pandora/ and cmdlauncher/ (1.17-1.18)
-internal/server/            Java choice, NeoForge install, EULA, start and watch
+internal/server/            Java choice, loader install, EULA, start and watch
 ```
 
 Imports point downwards only: `cli` → `app` → the rest → `model`. No global state and no `init`
@@ -353,3 +354,4 @@ in CI with longer runs nightly.
 2. License (0.2). Send the request now; it waits on someone else.
 3. Terms and the name (5.5).
 4. Pairing check, once a CurseForge key exists (0.1).
+5. Loader version checking and init picking the latest NeoForge: [PLAN-loader-version.md](PLAN-loader-version.md).

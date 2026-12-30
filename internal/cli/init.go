@@ -20,7 +20,7 @@ func (r *runner) initCommand() *cobra.Command {
 		Args:  cobra.MaximumNArgs(1),
 	}
 	cmd.RunE = func(cmd *cobra.Command, args []string) error {
-		return r.do(cmd, func(_ context.Context, d *app.Deps) (Output, error) {
+		return r.do(cmd, func(ctx context.Context, d *app.Deps) (Output, error) {
 			q.Dir = filepath.Clean(r.env.Dir)
 			if len(args) == 1 {
 				q.Dir = args[0]
@@ -31,7 +31,7 @@ func (r *runner) initCommand() *cobra.Command {
 			if r.env.Interactive && !r.yes && !r.json {
 				r.askInit(&q)
 			}
-			res, err := d.Init(q)
+			res, err := d.Init(ctx, q)
 			if err != nil {
 				return Output{Data: nil, Text: nil, Warnings: nil}, err
 			}
@@ -39,6 +39,9 @@ func (r *runner) initCommand() *cobra.Command {
 				Data: JSON[app.InitResult]{res},
 				Text: text(func(p *printer) {
 					p.line("Created %s %s in %s (Minecraft %s, NeoForge %s)", res.Name, res.Version, res.Dir, res.Minecraft, res.LoaderVersion)
+					if res.LoaderNotice != "" {
+						p.line("Note: %s", res.LoaderNotice)
+					}
 				}),
 				Warnings: nil,
 			}, nil
@@ -48,7 +51,7 @@ func (r *runner) initCommand() *cobra.Command {
 	f.StringVar(&q.Name, "name", "", "pack name (default: the folder name)")
 	f.StringVar(&q.Version, "pack-version", "", "pack version (default "+app.DefaultPackVersion+")")
 	f.StringVar(&q.Minecraft, "minecraft", "", "Minecraft version, such as 1.21.1")
-	f.StringVar(&q.LoaderVersion, "loader-version", "", "NeoForge version, such as 21.1.200")
+	f.StringVar(&q.LoaderVersion, "loader-version", "", "NeoForge version (default: the newest release for --minecraft)")
 	return cmd
 }
 
@@ -73,5 +76,4 @@ func (r *runner) askInit(q *app.InitRequest) {
 	ask("Pack name", filepath.Base(q.Dir), &q.Name)
 	ask("Pack version", app.DefaultPackVersion, &q.Version)
 	ask("Minecraft version", "", &q.Minecraft)
-	ask("NeoForge version", "", &q.LoaderVersion)
 }

@@ -8,6 +8,7 @@ import (
 	"strings"
 	"unicode"
 
+	"github.com/rigerc/packdex/internal/loader"
 	"github.com/rigerc/packdex/internal/manifest"
 	"github.com/rigerc/packdex/internal/model"
 )
@@ -25,8 +26,8 @@ func checkPack(l *Lock) error {
 	if err := model.CheckMinecraft(l.Minecraft); err != nil {
 		return invalid(err.Error())
 	}
-	if l.Loader.Name != model.LoaderNeoForge || l.Loader.Version == "" {
-		return invalid(`loader must be "neoforge" with a version`)
+	if !loader.Valid(l.Loader.Name) || l.Loader.Version == "" {
+		return invalid("loader must be " + loader.Names() + " with a version")
 	}
 	return nil
 }
@@ -58,6 +59,16 @@ func checkEntry(key string, e Entry) error {
 		return fail("mod_ids must be distinct and not empty")
 	case e.ModDexID < 0:
 		return fail("moddex_id must be at least 1")
+	}
+	for _, id := range slices.Sorted(maps.Keys(e.Requirements)) {
+		switch id {
+		case "minecraft", "neoforge", "forge":
+		default:
+			return fail("requirements holds the mod id " + strconv.Quote(id))
+		}
+		if len(e.Requirements[id]) == 0 || slices.Contains(e.Requirements[id], "") {
+			return fail("requirements of " + id + " needs a non-empty range")
+		}
 	}
 	for _, source := range slices.Sorted(maps.Keys(e.Files)) {
 		if err := checkFile(source, e.Files[source]); err != nil {
@@ -141,6 +152,11 @@ func checkFile(source model.Source, f model.FileRef) error {
 func Validate(l *Lock, m *manifest.Manifest) error {
 	if err := checkPack(l); err != nil {
 		return err
+	}
+	// Parse lets this through, so that a lock written before packdex checked it
+	// is stale, and keeps its entries, once packdex.toml is corrected.
+	if err := loader.CheckLine(l.Loader.Name, l.Minecraft, l.Loader.Version); err != nil {
+		return invalid(err.Error())
 	}
 	keys := slices.Sorted(maps.Keys(l.Entries))
 	for _, key := range keys {

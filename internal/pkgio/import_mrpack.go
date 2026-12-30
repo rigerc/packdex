@@ -11,6 +11,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/rigerc/packdex/internal/loader"
 	"github.com/rigerc/packdex/internal/model"
 	"github.com/rigerc/packdex/internal/platform"
 )
@@ -30,8 +31,8 @@ func (b *builder) mrpack(ctx context.Context) error {
 		return invalid("only formatVersion 1 Minecraft packs are supported")
 	}
 	for name := range index.Dependencies {
-		if name != "minecraft" && name != model.LoaderNeoForge {
-			return invalid("the pack needs %s; only NeoForge is supported", strconv.Quote(name))
+		if name != "minecraft" && !loader.Valid(name) {
+			return invalid("the pack needs %s; only %s is supported", strconv.Quote(name), loader.Supported())
 		}
 	}
 	if err := b.setVersions(index.Name, index.VersionID, index.Dependencies["minecraft"], index.Dependencies[model.LoaderNeoForge]); err != nil {

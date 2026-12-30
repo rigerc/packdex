@@ -12,42 +12,60 @@ import (
 	"os/exec"
 	"path"
 	"path/filepath"
-	"regexp"
 	"runtime"
 	"strings"
 	"time"
 	"unicode"
 
+	"github.com/rigerc/packdex/internal/loader"
 	"github.com/rigerc/packdex/internal/model"
 )
 
 const (
-	loaderMaven          = "https://maven.neoforged.net/releases/net/neoforged/"
 	loaderMarker         = ".packdex-installed"
 	loaderUserArgs       = "user_jvm_args.txt"
 	loaderInstallerLimit = 256 << 20
 	loaderTailLines      = 15
 )
 
-// NeoForge versions such as 21.1.269, 20.4.80-beta or 26.1.0.0-alpha.2+snapshot-3.
-var loaderVersion = regexp.MustCompile(`^[0-9]{1,9}(\.[0-9]{1,9}){1,3}(-[0-9A-Za-z]+([.+-][0-9A-Za-z]+)*)?$`)
-
-// InstallLoader makes sure this NeoForge version is installed in q.Dir.
+// InstallLoader makes sure this loader version is installed in q.Dir.
 func InstallLoader(ctx context.Context, q LoaderQuery) (Loader, error) {
 	none := Loader{ArgsFile: "", Installed: false}
 	if err := model.CheckMinecraft(q.Minecraft); err != nil {
 		return none, err
 	}
-	if len(q.Version) > 64 || !loaderVersion.MatchString(q.Version) {
+	l, ok := loader.ByName(q.Loader)
+	if !ok {
 		return none, &model.Error{
-			Code: model.CodeManifestInvalid, Message: fmt.Sprintf("invalid NeoForge version %q", q.Version),
-			Hint: "Use a version as NeoForge publishes it, such as 21.1.269", Entries: nil, Err: nil,
+			Code: model.CodeManifestInvalid, Message: fmt.Sprintf("unsupported loader %q", q.Loader),
+			Hint: "Use " + loader.Names(), Entries: nil, Err: nil,
 		}
 	}
-	// Minecraft 1.20.1 predates the neoforge artifact.
-	artifact, version := "neoforge", q.Version
-	if q.Minecraft == "1.20.1" {
-		artifact, version = "forge", "1.20.1-"+q.Version
+	badVersion := func() error {
+		return &model.Error{
+			Code:    model.CodeManifestInvalid,
+			Message: fmt.Sprintf("invalid %s version %q", l.Display(), q.Version),
+			Hint:    "Use a version as " + l.Display() + " publishes it, such as " + l.VersionExample(),
+			Entries: nil,
+			Err:     nil,
+		}
+	}
+	if !l.ValidVersion(q.Version) {
+		return none, badVersion()
+	}
+	if err := loader.CheckLine(q.Loader, q.Minecraft, q.Version); err != nil {
+		return none, err
+	}
+	serverInstall, ok := l.(loader.ServerInstaller)
+	if !ok {
+		return none, &model.Error{
+			Code: model.CodeUsage, Message: l.Display() + " has no server installer",
+			Hint: "Run the server yourself", Entries: nil, Err: nil,
+		}
+	}
+	spec, ok := serverInstall.ServerInstall(q.Minecraft, q.Version, runtime.GOOS)
+	if !ok {
+		return none, badVersion()
 	}
 	dir, err := filepath.Abs(q.Dir)
 	if err != nil || q.Dir == "" {
@@ -56,12 +74,8 @@ func InstallLoader(ctx context.Context, q LoaderQuery) (Loader, error) {
 	if err := os.MkdirAll(dir, 0o750); err != nil {
 		return none, loaderIOError(err, "cannot create the server folder")
 	}
-	argsName := "unix_args.txt"
-	if runtime.GOOS == "windows" {
-		argsName = "win_args.txt"
-	}
-	versionDir := path.Join("libraries", "net", "neoforged", artifact, version)
-	argsFile := path.Join(versionDir, argsName)
+	versionDir := spec.VersionDir
+	argsFile := path.Join(versionDir, spec.ArgsFile)
 	if err := loaderCheckLinks(dir); err != nil {
 		return none, err
 	}
@@ -77,8 +91,8 @@ func InstallLoader(ctx context.Context, q LoaderQuery) (Loader, error) {
 		return Loader{ArgsFile: argsFile, Installed: false}, nil
 	}
 
-	name := artifact + "-" + version + "-installer.jar"
-	installer, cleanup, err := loaderFetch(ctx, q, loaderMaven+artifact+"/"+version+"/"+name, name)
+	installerURL := strings.Join([]string{spec.Repo, spec.Group, spec.Artifact, spec.Version, spec.InstallerName}, "/")
+	installer, cleanup, err := loaderFetch(ctx, q, l, installerURL, spec.InstallerName)
 	if err != nil {
 		return none, err
 	}
@@ -87,10 +101,10 @@ func InstallLoader(ctx context.Context, q LoaderQuery) (Loader, error) {
 	// From here on the old installation, if any, does not count.
 	for _, stale := range []string{marker, args} {
 		if err := os.Remove(stale); err != nil && !errors.Is(err, fs.ErrNotExist) {
-			return none, loaderIOError(err, "cannot replace the old NeoForge installation")
+			return none, loaderIOError(err, "cannot replace the old "+l.Display()+" installation")
 		}
 	}
-	if err := loaderRun(ctx, q, installer, dir); err != nil {
+	if err := loaderRun(ctx, q, l, installer, dir); err != nil {
 		return none, err
 	}
 	if args, err = model.SafeJoin(dir, argsFile); err != nil {
@@ -98,15 +112,18 @@ func InstallLoader(ctx context.Context, q LoaderQuery) (Loader, error) {
 	}
 	if !loaderIsFile(args) {
 		return none, &model.Error{
-			Code: model.CodeServerFailed, Message: "the NeoForge installer finished but did not create " + argsFile,
-			Hint: "Delete the server folder's libraries folder and try again", Entries: nil, Err: nil,
+			Code:    model.CodeServerFailed,
+			Message: "the " + l.Display() + " installer finished but did not create " + argsFile,
+			Hint:    "Delete the server folder's libraries folder and try again",
+			Entries: nil,
+			Err:     nil,
 		}
 	}
 	if marker, err = model.SafeJoin(dir, path.Join(versionDir, loaderMarker)); err != nil {
 		return none, err
 	}
-	if err := os.WriteFile(marker, []byte(version+"\n"), 0o600); err != nil {
-		return none, loaderIOError(err, "cannot record the NeoForge installation")
+	if err := os.WriteFile(marker, []byte(spec.Version+"\n"), 0o600); err != nil {
+		return none, loaderIOError(err, "cannot record the "+l.Display()+" installation")
 	}
 	return Loader{ArgsFile: argsFile, Installed: true}, nil
 }
@@ -154,7 +171,7 @@ func loaderCheckLinks(dir string) error {
 
 // loaderFetch returns a copy of the installer that matches the published
 // SHA-512, from the cache or the network.
-func loaderFetch(ctx context.Context, q LoaderQuery, url, name string) (string, func(), error) {
+func loaderFetch(ctx context.Context, q LoaderQuery, l loader.Loader, url, name string) (string, func(), error) {
 	keep := func() {}
 	body, err := q.Source.Get(ctx, url+".sha512", 1024)
 	if err != nil {
@@ -177,7 +194,7 @@ func loaderFetch(ctx context.Context, q LoaderQuery, url, name string) (string, 
 		cleanup()
 		return "", keep, err
 	}
-	folder, err := filepath.Abs(filepath.Join(cache, "neoforge-installers"))
+	folder, err := filepath.Abs(filepath.Join(cache, l.Name()+"-installers"))
 	if err != nil {
 		return fail(loaderIOError(err, "cannot resolve the cache folder"))
 	}
@@ -282,8 +299,8 @@ func (o *loaderOutput) lastLines() string {
 
 // loaderRun runs the installer in a temporary folder, where it leaves its log,
 // and keeps the user's user_jvm_args.txt.
-func loaderRun(ctx context.Context, q LoaderQuery, installer, dir string) (result error) {
-	work, err := os.MkdirTemp("", "packdex-neoforge-*")
+func loaderRun(ctx context.Context, q LoaderQuery, l loader.Loader, installer, dir string) (result error) {
+	work, err := os.MkdirTemp("", "packdex-"+l.Name()+"-*")
 	if err != nil {
 		return loaderIOError(err, "cannot create a temporary folder")
 	}
@@ -316,7 +333,7 @@ func loaderRun(ctx context.Context, q LoaderQuery, installer, dir string) (resul
 	loaderKillWhole(cmd)
 	err = cmd.Run()
 	if ctx.Err() != nil {
-		return fmt.Errorf("installing NeoForge: %w", ctx.Err())
+		return fmt.Errorf("installing %s: %w", l.Display(), ctx.Err())
 	}
 	if err == nil || errors.Is(err, exec.ErrWaitDelay) && cmd.ProcessState.Success() {
 		return nil
@@ -325,7 +342,7 @@ func loaderRun(ctx context.Context, q LoaderQuery, installer, dir string) (resul
 	if tail := output.lastLines(); tail != "" {
 		hint = "Last lines of the installer:\n" + tail
 	}
-	return &model.Error{Code: model.CodeServerFailed, Message: "the NeoForge installer failed", Hint: hint, Entries: nil, Err: err}
+	return &model.Error{Code: model.CodeServerFailed, Message: "the " + l.Display() + " installer failed", Hint: hint, Entries: nil, Err: err}
 }
 
 // tailBuffer keeps the last limit bytes written to it.

@@ -379,7 +379,7 @@ func (d *Deps) Play(ctx context.Context, q PlayRequest) (PlayResult, []model.War
 	// 4. Install as in section 4.3, with the instance's game folder as target.
 	installed, iwarnings, err := d.install(ctx, InstallRequest{
 		WorkDir: packDir, Source: "", To: inst.Path, Ref: "", Side: model.SideClient,
-		Frozen: q.Frozen, Overwrite: false, DryRun: false, Progress: q.Progress,
+		Frozen: q.Frozen, Overwrite: false, Force: false, DryRun: false, Progress: q.Progress,
 	}, installHold{lock: nil, forget: true})
 	warnings = append(warnings, iwarnings...)
 	if err != nil {

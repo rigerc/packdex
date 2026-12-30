@@ -1,0 +1,5 @@
+[29Dec2026 21:12:30.011] [main/INFO] [cpw.mods.modlauncher.LaunchServiceHandler/MODLAUNCHER]: launching targeted service server
+[29Dec2026 21:12:30.042] [main/INFO] [mixin/]: Mixing ServerMain from mixins
+[29Dec2026 21:12:41.220] [main/INFO] [minecraft/DataFixers]: Building unoptimized datafixers
+[29Dec2026 21:12:44.831] [Server thread/INFO] [minecraft/DedicatedServer]: Loading properties
+[29Dec2026 21:12:46.123] [Server thread/INFO] [minecraft/DedicatedServer]: Done (12,5s)! For help, type "help"

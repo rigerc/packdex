@@ -10,6 +10,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/rigerc/packdex/internal/loader"
 	"github.com/rigerc/packdex/internal/model"
 	"github.com/rigerc/packdex/internal/platform"
 )
@@ -60,8 +61,8 @@ func cfNeoForge(m cfManifest) (string, error) {
 	version := ""
 	for _, l := range m.Minecraft.ModLoaders {
 		name, v, _ := strings.Cut(l.ID, "-")
-		if name != model.LoaderNeoForge {
-			return "", invalid("the pack needs %s; only NeoForge is supported", strconv.Quote(l.ID))
+		if !loader.Valid(name) {
+			return "", invalid("the pack needs %s; only %s is supported", strconv.Quote(l.ID), loader.Supported())
 		}
 		if version == "" || l.Primary {
 			version = strings.TrimPrefix(v, m.Minecraft.Version+"-")

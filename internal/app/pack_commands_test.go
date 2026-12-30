@@ -3,6 +3,12 @@ package app
 import (
 	"bytes"
 	"context"
+	"crypto/sha1" //nolint:gosec // the lock format holds sha1
+	"crypto/sha512"
+	"encoding/hex"
+	"errors"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -10,7 +16,11 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/rigerc/packdex/internal/httpx"
 	"github.com/rigerc/packdex/internal/install"
+	"github.com/rigerc/packdex/internal/loader"
+	"github.com/rigerc/packdex/internal/lock"
+	"github.com/rigerc/packdex/internal/manifest"
 	"github.com/rigerc/packdex/internal/model"
 	"github.com/rigerc/packdex/internal/pkgio"
 	"github.com/rigerc/packdex/internal/platform"
@@ -60,7 +70,7 @@ func TestInit(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "my-pack")
 	var q InitRequest
 	q.Dir, q.Minecraft, q.LoaderVersion = dir, "1.21.1", "21.1.200"
-	res, err := w.d.Init(q)
+	res, err := w.d.Init(context.Background(), q)
 	if err != nil || res != (InitResult{Dir: dir, Name: "my-pack", Version: DefaultPackVersion, Minecraft: "1.21.1", LoaderVersion: "21.1.200"}) {
 		t.Fatalf("init = %+v, %v", res, err)
 	}
@@ -71,7 +81,7 @@ func TestInit(t *testing.T) {
 
 	before := w.both()
 	q.Dir = w.dir
-	_, err = w.d.Init(q)
+	_, err = w.d.Init(context.Background(), q)
 	wantCode(t, err, model.CodeUsage)
 	if w.both() != before {
 		t.Fatal("init overwrote a pack")
@@ -81,13 +91,161 @@ func TestInit(t *testing.T) {
 		"no versions":   {Dir: "", Name: "", Version: "", Minecraft: "", LoaderVersion: ""},
 		"old minecraft": {Dir: "", Name: "", Version: "", Minecraft: "1.19.2", LoaderVersion: "43.0.0"},
 		"snapshot":      {Dir: "", Name: "", Version: "", Minecraft: "24w10a", LoaderVersion: "21.1.200"},
+		"other line":    {Dir: "", Name: "", Version: "", Minecraft: "1.21.1", LoaderVersion: "20.6.88"},
 	} {
 		bad.Dir = filepath.Join(t.TempDir(), "p")
-		if _, err := w.d.Init(bad); err == nil {
+		if _, err := w.d.Init(context.Background(), bad); err == nil {
 			t.Errorf("%s: accepted", name)
 		}
 		gone(t, filepath.Join(bad.Dir, "packdex.toml"))
 		gone(t, filepath.Join(bad.Dir, "packdex.lock"))
+	}
+}
+
+func TestInitLatestLoader(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t, header)
+
+	// Without the maven client the built-in table answers, with a notice.
+	dir := filepath.Join(t.TempDir(), "auto")
+	q := InitRequest{Dir: dir, Minecraft: "1.21.1"}
+	res, err := w.d.Init(context.Background(), q)
+	if err != nil || res.LoaderVersion != "21.1.269" || res.LoaderNotice == "" {
+		t.Fatalf("init without a client = %+v, %v", res, err)
+	}
+
+	// An explicit version stands and is validated.
+	dir = filepath.Join(t.TempDir(), "pinned")
+	q = InitRequest{Dir: dir, Minecraft: "1.21.1", LoaderVersion: "21.1.1"}
+	res, err = w.d.Init(context.Background(), q)
+	if err != nil || res.LoaderVersion != "21.1.1" || res.LoaderNotice != "" {
+		t.Fatalf("pinned init = %+v, %v", res, err)
+	}
+
+	// A line the table does not know is an error.
+	q = InitRequest{Dir: filepath.Join(t.TempDir(), "none"), Minecraft: "1.21.9"}
+	if _, err := w.d.Init(context.Background(), q); model.CodeOf(err) != model.CodeNoVersion {
+		t.Fatalf("init for 1.21.9 = %v", err)
+	}
+
+	// An unsupported Minecraft version is not reported as a missing release.
+	q = InitRequest{Dir: filepath.Join(t.TempDir(), "old"), Minecraft: "1.19.2"}
+	_, err = w.d.Init(context.Background(), q)
+	if model.CodeOf(err) != model.CodeUsage || !strings.Contains(err.Error(), "unsupported Minecraft") {
+		t.Fatalf("init for 1.19.2 = %v", err)
+	}
+}
+
+func TestInitLoaderLookup(t *testing.T) {
+	t.Parallel()
+	broken := httptest.NewServer(http.HandlerFunc(func(rw http.ResponseWriter, _ *http.Request) {
+		http.Error(rw, "no", http.StatusInternalServerError)
+	}))
+	t.Cleanup(broken.Close)
+	live := httptest.NewServer(http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/net/neoforged/neoforge" {
+			http.NotFound(rw, r)
+			return
+		}
+		_, _ = rw.Write([]byte(`{"versions":["21.1.268","21.1.269"]}`))
+	}))
+	t.Cleanup(live.Close)
+	client := func(base string) *loader.Client {
+		return loader.New(httpx.New(httpx.Options{UserAgent: "test"}), base+"/net/neoforged/")
+	}
+
+	w := newWorld(t, header)
+	w.d.Loader = client(broken.URL)
+	q := InitRequest{Dir: filepath.Join(t.TempDir(), "fallback"), Minecraft: "1.21.1"}
+	res, err := w.d.Init(context.Background(), q)
+	if err != nil || res.LoaderVersion != "21.1.269" || res.LoaderNotice == "" {
+		t.Fatalf("broken maven = %+v, %v", res, err)
+	}
+
+	w.d.Loader = client(live.URL)
+	q = InitRequest{Dir: filepath.Join(t.TempDir(), "live"), Minecraft: "1.21.1"}
+	res, err = w.d.Init(context.Background(), q)
+	if err != nil || res.LoaderVersion != "21.1.269" || res.LoaderNotice != "" {
+		t.Fatalf("live maven = %+v, %v", res, err)
+	}
+
+	// A line the maven knows but that has no release fails outright.
+	noRelease := httptest.NewServer(http.HandlerFunc(func(rw http.ResponseWriter, _ *http.Request) {
+		_, _ = rw.Write([]byte(`{"versions":["21.9.0-beta"]}`))
+	}))
+	t.Cleanup(noRelease.Close)
+	w.d.Loader = client(noRelease.URL)
+	q = InitRequest{Dir: filepath.Join(t.TempDir(), "beta"), Minecraft: "1.21.9"}
+	if _, err := w.d.Init(context.Background(), q); model.CodeOf(err) != model.CodeNoVersion {
+		t.Fatalf("beta-only line = %v", err)
+	}
+}
+
+// lockedPack writes a second pack whose lock holds one Modrinth entry with a
+// requirement the pack does not satisfy, and returns its content hashes.
+func lockedPack(t *testing.T, w *world, dir string) {
+	t.Helper()
+	data := makeJar(t, "jeix", "1")
+	sum1, sum512 := sha1.Sum(data), sha512.Sum512(data) //nolint:gosec // the lock format holds sha1
+	var ref model.FileRef
+	ref.Source, ref.ProjectID, ref.FileID = model.Modrinth, "AAAAAAAA", "BBBBBBBB"
+	ref.Filename, ref.Size = "jeix-1.0.jar", int64(len(data))
+	ref.Hashes = model.Hashes{SHA1: hex.EncodeToString(sum1[:]), SHA512: hex.EncodeToString(sum512[:])}
+	ref.URL = "https://cdn.modrinth.com/BBBBBBBB"
+	e := lock.Entry{
+		Type: model.TypeMod, Name: "Jeix", Version: "1.0", Side: model.SideBoth, Source: model.Modrinth,
+		Request: &manifest.Request{}, Dependencies: []string{}, ModDexID: 0, ModIDs: []string{"jeix"},
+		License: "MIT", Pairing: model.PairNone,
+		Files:        map[model.Source]model.FileRef{model.Modrinth: ref},
+		Requirements: map[string][]string{"neoforge": {"[99,)"}},
+	}
+	l := &lock.Lock{Minecraft: "1.21.1", Loader: model.Loader{Name: model.LoaderNeoForge, Version: "21.1.200"}, Entries: map[string]lock.Entry{"jeix": e}}
+	src, err := manifest.Render(&manifest.Manifest{
+		Format: manifest.Format, Name: "source", Version: "1", Summary: "", Authors: nil, License: "",
+		Minecraft: "1.21.1", Loader: l.Loader, Targets: nil, Prefer: nil,
+		Mods: map[string]manifest.Entry{"jeix": {}}, ResourcePacks: nil, Shaders: nil,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	encoded, err := lock.Encode(l)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(dir, "files", "client"), 0o750); err != nil {
+		t.Fatal(err)
+	}
+	for name, body := range map[string][]byte{manifest.Filename: []byte(src), lock.Filename: encoded} {
+		if err := os.WriteFile(filepath.Join(dir, name), body, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	w.mr.content["BBBBBBBB"] = data
+}
+
+func TestInstallLockedPackWarns(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t, header)
+	source := filepath.Join(t.TempDir(), "source")
+	lockedPack(t, w, source)
+	target := filepath.Join(t.TempDir(), "target")
+
+	q := request(w.dir)
+	q.Source, q.To = source, target
+	var res InstallResult
+	var warnings []model.Warning
+	res, warnings, err := w.d.Install(context.Background(), q)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := os.ReadFile(filepath.Join(target, "mods", "jeix-1.0.jar")) //nolint:gosec // the test chose the target
+	if !res.Changed || err != nil || len(got) == 0 {
+		t.Fatalf("install = %+v", res)
+	}
+	if !slices.ContainsFunc(warnings, func(x model.Warning) bool {
+		return x.Code == model.CodeLoaderUnsatisfied && slices.Contains(x.Entries, "jeix")
+	}) {
+		t.Fatalf("warnings = %+v", warnings)
 	}
 }
 
@@ -481,7 +639,7 @@ func TestPairingSurvivesOutage(t *testing.T) {
 	if _, _, err := w.d.Pair(ctx, w.dir, "", ""); err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := w.d.Update(ctx, w.dir, nil, false); err != nil {
+	if _, _, err := w.d.Update(ctx, w.dir, nil, false, false); err != nil {
 		t.Fatal(err)
 	}
 	if w.both() != before {
@@ -495,7 +653,7 @@ func TestUpdateCheckNeverWrites(t *testing.T) {
 	w.add("jei")
 	w.write("packdex.toml", []byte(header+"jei = {}\nwaystones = {}\n"))
 	before := w.both()
-	res, _, err := w.d.Update(context.Background(), w.dir, nil, true)
+	res, _, err := w.d.Update(context.Background(), w.dir, nil, true, false)
 	// The unlocked entry is resolved for the report only.
 	if err != nil && model.CodeOf(err) != model.CodeUpdatesFound {
 		t.Fatal(err)
@@ -623,7 +781,7 @@ func TestDiff(t *testing.T) {
 	}
 
 	w.release(model.Modrinth, mrJEI, "2_0", makeJar(t, "jei", "2"))
-	if _, _, err := w.d.Update(ctx, w.dir, []string{"jei"}, false); err != nil {
+	if _, _, err := w.d.Update(ctx, w.dir, []string{"jei"}, false, false); err != nil {
 		t.Fatal(err)
 	}
 	if _, _, err := w.d.Remove(ctx, w.dir, []string{"waystones"}); err != nil {
@@ -644,4 +802,17 @@ func TestDiff(t *testing.T) {
 	if err != nil || len(warnings) != 1 || warnings[0].Code != model.CodeLockStale {
 		t.Fatalf("stale = %+v, %v, %v", res, warnings, err)
 	}
+}
+
+func TestInitCancelled(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t, header)
+	w.d.Loader = loader.New(httpx.New(httpx.Options{UserAgent: "test"}), "http://127.0.0.1:1/")
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	dir := filepath.Join(t.TempDir(), "p")
+	if _, err := w.d.Init(ctx, InitRequest{Dir: dir, Minecraft: "1.21.1"}); !errors.Is(err, context.Canceled) {
+		t.Fatalf("err = %v", err)
+	}
+	gone(t, dir)
 }

@@ -1,5 +1,6 @@
-// Package server runs a local NeoForge test server: it chooses Java, installs
-// NeoForge, checks the EULA, and starts and watches the process (SPEC section 4.5).
+// Package server runs a local test server of the pack's loader: it chooses
+// Java, installs the loader, checks the EULA, and starts and watches the
+// process (SPEC section 4.5).
 // It never prints; output goes to the writers it is given.
 package server
 
@@ -33,10 +34,11 @@ type JavaQuery struct {
 	Paths []string // java_paths of config.toml, tried first
 }
 
-// LoaderQuery describes the NeoForge to install.
+// LoaderQuery describes the loader to install.
 type LoaderQuery struct {
 	Dir       string // the server folder
 	Minecraft string
+	Loader    string // the pack's loader, as in the manifest: "neoforge"
 	Version   string // as in the manifest: 47.1.106, not 1.20.1-47.1.106
 	Java      Java
 	CacheDir  string // keeps verified installers
@@ -45,7 +47,7 @@ type LoaderQuery struct {
 	Log       io.Writer // the installer's output
 }
 
-// Loader is an installed NeoForge.
+// Loader is an installed loader.
 type Loader struct {
 	ArgsFile  string // unix_args.txt or win_args.txt, relative to Dir with forward slashes
 	Installed bool   // false when it was already there
