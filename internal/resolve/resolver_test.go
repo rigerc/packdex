@@ -304,6 +304,41 @@ func TestExactVersionOfUntouchedParent(t *testing.T) {
 	}
 }
 
+// An ignored dependency makes no demands while its parent stays as it is, just
+// as when the parent is resolved itself.
+func TestIgnoredExactVersionOfUntouchedParent(t *testing.T) {
+	for name, tt := range map[string]struct {
+		key    string // of the library in the pack; its slug is "lib"
+		ignore []string
+		want   string
+	}{
+		"not ignored":     {"lib", nil, "1"},
+		"another ignored": {"lib", []string{"other"}, "1"},
+		"by key":          {"library", []string{"library"}, "2"},
+		"by slug":         {"library", []string{"lib"}, "2"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			w := newWorld(t)
+			w.release(mr, "lib", "1", 1)
+			w.release(mr, "a", "1", 1, exactly("mr-lib", "mr-lib-1"))
+			m := testManifest(plain("a", tt.key))
+			parent, library := m.Mods["a"], m.Mods[tt.key]
+			parent.IgnoreDependencies, library.Modrinth = tt.ignore, "lib"
+			m.Mods["a"], m.Mods[tt.key] = parent, library
+			first := resolveOK(t, w.resolver(), m, nil).Lock
+
+			w.release(mr, "lib", "2", 2)
+			res := resolveOK(t, w.resolver(), m, first, tt.key)
+			if got := res.Lock.Entries[tt.key].Version; got != tt.want {
+				t.Errorf("%s = %s, want %s", tt.key, got, tt.want)
+			}
+			if !reflect.DeepEqual(res.Lock.Entries["a"], first.Entries["a"]) {
+				t.Errorf("the parent changed: %+v", res.Lock.Entries["a"])
+			}
+		})
+	}
+}
+
 func TestIncompatible(t *testing.T) {
 	tests := []struct {
 		name   string
