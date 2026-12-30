@@ -12,8 +12,15 @@ packdex <command> [flags]
 | `--json` | Print one JSON object on stdout. Progress and warnings stay off stdout |
 | `--catalog auto\|moddex\|direct` | Where to look projects up, for this run |
 | `-C`, `--dir <path>` | Run as if started in this folder. The path of a `packdex.toml` stands for its folder |
-| `-y`, `--yes` | Do not prompt; keep the defaults |
+| `-y`, `--yes` | Skip optional prompts, keeping their defaults. Never accepts the Minecraft EULA |
+| `--no-input` | Never prompt; fail instead, naming what is missing |
 | `-v`, `--version` | Print the version |
+
+Prompts go to stderr and only fill in what a flag, argument, environment
+variable or stdin can also supply. They are shown only when stdin and stderr
+are both terminals and nothing holds them back: `--json`, `--no-input`, a
+non-empty `PACKDEX_NO_INPUT`, or a non-empty `CI` that is not `0` or `false`.
+With prompts off, a command fails fast and names what is missing.
 
 Commands that need a pack look for `packdex.toml` in the current folder and
 above it. `--dir` picks another pack without changing folder:

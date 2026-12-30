@@ -4,14 +4,57 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/http"
 	"slices"
 	"strings"
 
+	"github.com/rigerc/packdex/internal/httpx"
 	"github.com/rigerc/packdex/internal/lock"
 	"github.com/rigerc/packdex/internal/manifest"
 	"github.com/rigerc/packdex/internal/model"
 	"github.com/rigerc/packdex/internal/resolve"
 )
+
+// minecraftListURL is Mojang's list of versions, newest first.
+const minecraftListURL = "https://piston-meta.mojang.com/mc/game/version_manifest_v2.json"
+
+// minecraftListLimit bounds the response; the manifest holds every version.
+const minecraftListLimit = 16 << 20
+
+// MinecraftVersions lists the Minecraft releases Mojang publishes that a pack
+// can use, newest first. An error means "no list"; `init` then asks for a
+// version as text instead of offering a pick.
+func (d *Deps) MinecraftVersions(ctx context.Context) ([]string, error) {
+	url := d.endpoints.Mojang
+	if url == "" {
+		url = minecraftListURL
+	}
+	req := httpx.Request{Method: http.MethodGet, URL: url, MaxBytes: minecraftListLimit}
+	list, err := httpx.DoJSON[struct {
+		Versions []struct {
+			ID   string `json:"id"`
+			Type string `json:"type"`
+		} `json:"versions"`
+	}](ctx, d.files, req)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]string, 0, len(list.Versions))
+	for _, v := range list.Versions {
+		// Only what a manifest may hold: exact releases from 1.20.1 on.
+		if v.Type != "release" || model.CheckMinecraft(v.ID) != nil {
+			continue
+		}
+		out = append(out, v.ID)
+	}
+	return out, nil
+}
+
+// LoaderVersions lists the NeoForge releases of the Minecraft version's line,
+// newest first, as `init` offers them to pick from.
+func (d *Deps) LoaderVersions(ctx context.Context, minecraft string) ([]string, error) {
+	return d.Loader.List(ctx, minecraft)
+}
 
 // LatestLoader asks for the newest NeoForge of the Minecraft version.
 const LatestLoader = "latest"

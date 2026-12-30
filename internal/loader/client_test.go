@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 
@@ -57,6 +58,26 @@ func TestLatestBetaOnly(t *testing.T) {
 	}
 	if !strings.Contains(err.Error(), "21.2.1-beta") {
 		t.Errorf("the betas are not named: %v", err)
+	}
+}
+
+// TestList: the releases of one line, newest first, without betas or other
+// lines.
+func TestList(t *testing.T) {
+	client := testClient(t, liveJSON(
+		"21.1.2", "21.1.10", "21.1.1", "21.0.167", "21.2.0-beta", "20.6.144",
+	), http.StatusOK)
+	got, err := client.List(context.Background(), "1.21.1")
+	if err != nil {
+		t.Fatalf("List(1.21.1): %v", err)
+	}
+	want := []string{"21.1.10", "21.1.2", "21.1.1"}
+	if !slices.Equal(got, want) {
+		t.Fatalf("List(1.21.1) = %v, want %v", got, want)
+	}
+	// A line with only betas lists nothing and says why.
+	if got, err := client.List(context.Background(), "1.21.2"); err != nil || len(got) != 0 {
+		t.Fatalf("List(1.21.2) = %v, %v", got, err)
 	}
 }
 

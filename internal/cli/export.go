@@ -12,13 +12,20 @@ import (
 func (r *runner) exportCommand() *cobra.Command {
 	q := app.ExportRequest{WorkDir: "", Target: "", Check: false, Strict: false, Progress: nil}
 	cmd := &cobra.Command{
-		Use:       "export modrinth|curseforge|server",
+		Use:       "export [modrinth|curseforge|server]",
 		Short:     "Build a pack file for Modrinth, CurseForge or a server",
-		Args:      cobra.ExactArgs(1),
+		Args:      r.exactArgsOrAsk(1),
 		ValidArgs: []string{string(pkgio.TargetModrinth), string(pkgio.TargetCurseForge), string(pkgio.TargetServer)},
 	}
 	cmd.RunE = func(cmd *cobra.Command, args []string) error {
 		return r.do(cmd, func(ctx context.Context, d *app.Deps) (Output, error) {
+			if len(args) == 0 {
+				target, err := r.pickTarget(ctx)
+				if err != nil {
+					return Output{Data: nil, Text: nil, Warnings: nil}, err
+				}
+				args = []string{string(target)}
+			}
 			q.WorkDir, q.Target, q.Progress = r.env.Dir, pkgio.Target(args[0]), r.progress()
 			report, err := d.Export(ctx, q)
 			// Warnings have one place in the output; the report prints even on

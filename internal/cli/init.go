@@ -1,11 +1,8 @@
 package cli
 
 import (
-	"bufio"
 	"context"
-	"fmt"
 	"path/filepath"
-	"strings"
 
 	"github.com/spf13/cobra"
 
@@ -17,7 +14,10 @@ func (r *runner) initCommand() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "init [dir]",
 		Short: "Start a new pack",
-		Args:  cobra.MaximumNArgs(1),
+		Long: "Start a new pack. With prompts allowed, packdex asks for what no flag gave, and\n" +
+			"offers the Minecraft versions Mojang publishes and the NeoForge releases of the\n" +
+			"chosen line to pick from.",
+		Args: cobra.MaximumNArgs(1),
 	}
 	cmd.RunE = func(cmd *cobra.Command, args []string) error {
 		return r.doLocal(cmd, func(ctx context.Context, d *app.Deps) (Output, error) {
@@ -28,8 +28,10 @@ func (r *runner) initCommand() *cobra.Command {
 					q.Dir = filepath.Join(r.env.Dir, q.Dir)
 				}
 			}
-			if r.env.Interactive && !r.yes && !r.json {
-				r.askInit(&q)
+			if r.mayAsk() {
+				if err := r.prompts().Init(ctx, d, &q); err != nil {
+					return Output{Data: nil, Text: nil, Warnings: nil}, err
+				}
 			}
 			res, err := d.Init(ctx, q)
 			if err != nil {
@@ -53,27 +55,4 @@ func (r *runner) initCommand() *cobra.Command {
 	f.StringVar(&q.Minecraft, "minecraft", "", "Minecraft version, such as 1.21.1")
 	f.StringVar(&q.LoaderVersion, "loader-version", "", "NeoForge version (default: the newest release for --minecraft)")
 	return cmd
-}
-
-// askInit prompts for what no flag gave. An empty answer keeps the default.
-func (r *runner) askInit(q *app.InitRequest) {
-	in := bufio.NewReader(r.env.Stdin)
-	ask := func(label, fallback string, dst *string) {
-		if *dst != "" {
-			return
-		}
-		if fallback != "" {
-			label += " [" + fallback + "]"
-		}
-		_, _ = fmt.Fprint(r.env.Stderr, label+": ")
-		// At end of input the default stands and the command reports what is missing.
-		answer, _ := in.ReadString('\n')
-		*dst = strings.TrimSpace(answer)
-		if *dst == "" {
-			*dst = fallback
-		}
-	}
-	ask("Pack name", filepath.Base(q.Dir), &q.Name)
-	ask("Pack version", app.DefaultPackVersion, &q.Version)
-	ask("Minecraft version", "", &q.Minecraft)
 }

@@ -10,4 +10,5 @@ packdex export server --strict
 ```
 
 Writes to `dist/`. `--check` reports only. `--strict` stops on license and
-pairing warnings. See [exporting](/packdex/guides/exporting/).
+pairing warnings. Without a target and with prompts allowed, packdex asks which
+one to build. See [exporting](/packdex/guides/exporting/).

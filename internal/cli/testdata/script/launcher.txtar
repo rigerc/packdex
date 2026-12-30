@@ -99,6 +99,39 @@ stdout 'Updated instance fresh'
 grep '"version": "21.1.201"' $WORK/prism/instances/fresh/mmc-pack.json
 grep '21.1.201' packdex.lock
 
+# The pickers fill in what the arguments leave out.
+env PACKDEX_TEST_TTY=1
+stdin $WORK/picks
+exec packdex launcher link
+stderr 'Launcher:'
+stdout 'Linked prism instance existing'
+stdin $WORK/picks2
+exec packdex launcher create
+stderr 'Name of the new instance'
+stdout 'Created prism instance made'
+grep 'instance = .made.' .packdex/local.toml
+
+# A launcher that is given is not asked for again.
+stdin $WORK/pick2
+exec packdex launcher link prism
+! stderr 'Launcher:'
+stdout 'Linked prism instance existing'
+stdin $WORK/name
+exec packdex launcher create prism
+! stderr 'Launcher:'
+stdout 'Created prism instance named'
+stdin $WORK/empty
+! exec packdex launcher create nolauncher
+! stderr 'Name of the new instance'
+
+# With prompts held back, the missing arguments are a usage error again.
+env PACKDEX_TEST_TTY=
+stdin $WORK/empty
+fails 2 packdex launcher link
+fails 2 packdex launcher create
+fails 2 packdex export
+fails 2 packdex rm
+
 # A launcher that exits with an error makes play fail.
 env FAKEPRISM_FAIL=1
 fails 1 packdex play
@@ -137,3 +170,14 @@ keep
 }
 -- prism/instances/taken/keep.txt --
 keep
+-- picks --
+1
+2
+-- pick2 --
+2
+-- name --
+named
+-- picks2 --
+1
+made
+-- empty --

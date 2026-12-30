@@ -72,15 +72,19 @@ func (r *runner) launcherList() *cobra.Command {
 func (r *runner) launcherLink() *cobra.Command {
 	q := app.LauncherLinkRequest{}
 	cmd := &cobra.Command{
-		Use:   "link <launcher> <instance>",
+		Use:   "link [launcher] [instance]",
 		Short: "Link an existing launcher instance to this pack",
 		Long: "Link an existing instance to this pack for packdex play. The link is kept in\n" +
 			".packdex/local.toml, which is not for Git.",
-		Args: cobra.ExactArgs(2),
+		Args: r.exactArgsOrAsk(2),
 	}
 	cmd.RunE = func(cmd *cobra.Command, args []string) error {
-		q.Launcher, q.Instance = args[0], args[1]
 		return r.doLocal(cmd, func(ctx context.Context, d *app.Deps) (Output, error) {
+			launcher, instance, err := r.askLauncherInstance(ctx, d, args, false)
+			if err != nil {
+				return Output{Data: nil, Text: nil, Warnings: nil}, err
+			}
+			q.Launcher, q.Instance = launcher, instance
 			q.WorkDir, q.Environ, q.Streams = r.env.Dir, r.env.Environ, r.launcherStreams()
 			res, err := d.LauncherLink(ctx, q)
 			if err != nil {
@@ -102,15 +106,19 @@ func (r *runner) launcherLink() *cobra.Command {
 func (r *runner) launcherCreate() *cobra.Command {
 	q := app.LauncherCreateRequest{}
 	cmd := &cobra.Command{
-		Use:   "create <launcher> <instance>",
+		Use:   "create [launcher] [instance]",
 		Short: "Create a launcher instance for this pack",
 		Long: "Create an instance with the pack's Minecraft and NeoForge versions, without\n" +
 			"overwriting anything, and link it to this pack for packdex play.",
-		Args: cobra.ExactArgs(2),
+		Args: r.exactArgsOrAsk(2),
 	}
 	cmd.RunE = func(cmd *cobra.Command, args []string) error {
-		q.Launcher, q.Instance = args[0], args[1]
 		return r.doLocal(cmd, func(ctx context.Context, d *app.Deps) (Output, error) {
+			launcher, instance, err := r.askLauncherInstance(ctx, d, args, true)
+			if err != nil {
+				return Output{Data: nil, Text: nil, Warnings: nil}, err
+			}
+			q.Launcher, q.Instance = launcher, instance
 			q.WorkDir, q.Environ, q.Streams = r.env.Dir, r.env.Environ, r.launcherStreams()
 			res, err := d.LauncherCreate(ctx, q)
 			if err != nil {
