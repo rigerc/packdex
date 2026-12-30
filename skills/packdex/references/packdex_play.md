@@ -1,0 +1,30 @@
+# packdex play
+
+Install into the linked launcher instance and start it
+
+Install this pack into the launcher instance linked with packdex launcher link or
+create, then ask the launcher to start it. The launcher owns the account,
+Java and the game process.
+
+```
+packdex play [flags]
+```
+
+### Options
+
+```
+      --frozen[=true|false]                fail instead of updating a stale lock
+  -h, --help[=true|false]                  help for play
+      --ignore-missing-mods[=true|false]   start although a jar needs a mod that the pack lacks
+      --server string                      join this server address
+      --world string                       start in this world
+```
+
+### Options inherited from parent commands
+
+```
+      --catalog string      where to look projects up: auto, moddex or direct
+      --json[=true|false]   print one JSON object on stdout
+  -y, --yes[=true|false]    accept every prompt
+```
+

@@ -32,6 +32,16 @@ packdex completion bash|zsh|fish|powershell
 
 Run `packdex completion <shell> --help` to see how to load it.
 
+## Agent skill
+
+`skills/packdex` in the repository is a skill that teaches coding agents to use
+packdex. Copy the folder to where your agent looks for skills. For Claude Code:
+
+```sh
+mkdir -p ~/.claude/skills
+cp -R skills/packdex ~/.claude/skills/
+```
+
 ## Git
 
 `install` from a Git URL and `diff` need `git` on your `PATH`.

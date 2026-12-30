@@ -14,14 +14,18 @@ LLM agent framework, without an explicit requirement.
 ## Environment
 
 - Use Go **1.27.5** from `go.mod`, Just, and GNU Make for quality checks.
-- `just build` (writes `bin/packdex`) and `just test` run fast development tasks.
+- `just build` (writes `bin/packdex` and updates `skills/packdex/`) and
+  `just test` run fast development tasks.
 - Run `just check` / `make check` before submitting changes: gofmt check,
   `go vet ./...`, pinned custom golangci-lint / anti-slop on all packages,
   race tests across the repository, 80% coverage for each gated package, the
-  secret scan, and the `dist/packdex` build. The parts run in parallel (`JOBS`, default 3).
+  secret scan, the agent skill check, and the `dist/packdex` build. The parts run in parallel (`JOBS`, default 3).
 - A new package under `internal/` goes in `COVERED_PACKAGES` in the Makefile.
 - `just lint` builds `custom-gcl` via golangci-lint v2.15.0 as needed.
   A plain `golangci-lint run` does **not** load the anti-slop module plugin.
+- `skills/packdex/` is generated from the `--help` text; do not edit it. Run
+  `make skill` after changing a command or flag and commit the result. Its notes
+  and description are in `scripts/skill.sh`.
 - `just fuzz` runs every fuzz target briefly.
 - `just audit` requires `govulncheck` and checks module vulnerabilities.
 - Live tests (`go test -tags live ./tests/live`) call the real services with
@@ -51,7 +55,8 @@ LLM agent framework, without an explicit requirement.
   and the logic behind `launcher` and `play`.
 - `internal/server/`: `run server` support: NeoForge install, Java, EULA,
   readiness and crash reports.
-- `scripts/`: coverage gate, fuzzing, completions, `paircheck`.
+- `scripts/`: coverage gate, fuzzing, completions, agent skill, `paircheck`.
+- `skills/packdex/`: generated agent skill for packdex users.
 - `tests/live/`: live contract tests behind the `live` build tag.
 - `docs/`: the documentation site (Astro); pages are written by hand.
 
@@ -76,8 +81,8 @@ failure paths. No global mutable state and no `init` registration. Errors are
 `*model.Error` with a code and a hint. Credentials must never reach logs, errors
 or any file.
 
-When commands or flags change, update `README.md`, `docs/` and tests. When a
-file format or setting changes, update `spec/SPEC.md`, its schema and `docs/`.
+When commands or flags change, update `README.md`, `docs/`, tests and the agent
+skill (`make skill`). When a file format or setting changes, update `spec/SPEC.md`, its schema and `docs/`.
 
 ## Changes and security
 

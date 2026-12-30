@@ -39,6 +39,8 @@ archives:
       - LICENSE
       - README.md
       - completions/*
+      - skills/packdex/SKILL.md
+      - skills/packdex/references/*
 
 checksum:
   name_template: checksums.txt

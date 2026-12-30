@@ -77,6 +77,8 @@ or set `CURSEFORGE_API_KEY`. Never put a key in a file of the pack.
   [exporting](docs/src/content/docs/guides/exporting.md),
   [servers](docs/src/content/docs/guides/servers.md)
 - [Manifest reference](docs/src/content/docs/reference/manifest.md)
+- [Agent skill](skills/packdex/SKILL.md) for coding agents; see
+  [Installation](INSTALL.md#agent-skill)
 - [Format specification](spec/SPEC.md) and [JSON Schemas](spec/schemas)
 
 ## Credits

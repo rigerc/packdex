@@ -27,11 +27,11 @@ COVERED_PACKAGES := ./internal/app/... ./internal/cli/... ./internal/model/... \
 	./internal/launcher/cmdlauncher ./internal/server/...
 GO_DIRS := cmd internal scripts tests
 
-.PHONY: check fix format format-check vet lint lint-custom test test-coverage fuzz build run audit secrets secrets-staged secrets-selftest hooks-install clean
+.PHONY: check fix format format-check vet lint lint-custom test test-coverage fuzz build run audit secrets secrets-staged secrets-selftest skill skill-check hooks-install clean
 
 # The parts are independent. Tests run once: test-coverage is the race run.
 check:
-	@$(MAKE) --no-print-directory -j$(JOBS) $(SYNC) format-check vet lint-custom test-coverage build secrets
+	@$(MAKE) --no-print-directory -j$(JOBS) $(SYNC) format-check vet lint-custom test-coverage build secrets skill-check
 
 fix: format
 
@@ -98,6 +98,14 @@ secrets-staged:
 
 secrets-selftest:
 	sh scripts/secrets-selftest.sh $(GITLEAKS)
+
+# The agent skill in skills/packdex is generated from the --help text. `build`
+# does not update it: `check` would then hide an outdated one.
+skill: build
+	GO='$(GO)' sh scripts/skill.sh $(BIN)
+
+skill-check: build
+	GO='$(GO)' sh scripts/skill.sh --check $(BIN)
 
 hooks-install:
 	git config --local core.hooksPath .githooks
