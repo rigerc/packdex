@@ -103,7 +103,9 @@ for 1.20.2 to 1.21.11 (`21.1.269` for 1.21.1), and the full Minecraft version pl
 on (`26.1.2.x` for 26.1.2, `26.1.0.x` for 26.1). A lock that breaks this rule can still be read, so
 that correcting `packdex.toml` makes it stale and re-resolves it instead of losing its entries. A `-beta` or
 `+...` suffix is allowed. `init` picks the newest release of the line from the NeoForge maven, or
-from a table built into packdex when the maven cannot be reached.
+from a table built into packdex when the maven cannot be reached. With prompts allowed, `init` offers
+the Minecraft releases Mojang publishes and the NeoForge releases of the chosen line to pick from; without
+them, the version is asked as text.
 
 Unknown fields are errors, so a typo cannot be ignored.
 

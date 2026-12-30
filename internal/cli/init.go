@@ -14,7 +14,10 @@ func (r *runner) initCommand() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "init [dir]",
 		Short: "Start a new pack",
-		Args:  cobra.MaximumNArgs(1),
+		Long: "Start a new pack. With prompts allowed, packdex asks for what no flag gave, and\n" +
+			"offers the Minecraft versions Mojang publishes and the NeoForge releases of the\n" +
+			"chosen line to pick from.",
+		Args: cobra.MaximumNArgs(1),
 	}
 	cmd.RunE = func(cmd *cobra.Command, args []string) error {
 		return r.doLocal(cmd, func(ctx context.Context, d *app.Deps) (Output, error) {
@@ -26,7 +29,13 @@ func (r *runner) initCommand() *cobra.Command {
 				}
 			}
 			if r.mayAsk() {
-				if err := r.prompts().Init(ctx, &q); err != nil {
+				// The Minecraft versions Mojang publishes are what the pick
+				// offers; without them the version is asked as text.
+				var versions []string
+				if q.Minecraft == "" {
+					versions, _ = d.MinecraftVersions(ctx)
+				}
+				if err := r.prompts().Init(ctx, d, &q, versions); err != nil {
 					return Output{Data: nil, Text: nil, Warnings: nil}, err
 				}
 			}

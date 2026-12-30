@@ -126,8 +126,10 @@ func (h huhPrompt) Confirm(ctx context.Context, label string) (bool, error) {
 }
 
 // Init asks the init questions in one screen, only for the values that no flag
-// gave, and checks the Minecraft version before the form closes.
-func (h huhPrompt) Init(ctx context.Context, q *app.InitRequest) error {
+// gave. The Minecraft version is a pick of the releases Mojang publishes when
+// they were found, and the NeoForge version is a pick of the releases the maven
+// has for the line.
+func (h huhPrompt) Init(ctx context.Context, d *app.Deps, q *app.InitRequest, versions []string) error {
 	var fields []huh.Field
 	name := ""
 	if q.Name == "" {
@@ -139,14 +141,17 @@ func (h huhPrompt) Init(ctx context.Context, q *app.InitRequest) error {
 		fields = append(fields, huh.NewInput().Title("Pack version").Placeholder(app.DefaultPackVersion).Value(&version))
 	}
 	minecraft := q.Minecraft
-	if minecraft == "" {
+	switch {
+	case minecraft != "":
+	case len(versions) > 0:
+		fields = append(fields, h.minecraftSelect(versions).Value(&minecraft))
+	default:
 		fields = append(fields, h.minecraftField().Value(&minecraft))
 	}
-	if len(fields) == 0 {
-		return nil
-	}
-	if err := h.run(ctx, fields...); err != nil {
-		return err
+	if len(fields) > 0 {
+		if err := h.run(ctx, fields...); err != nil {
+			return err
+		}
 	}
 	if name != "" {
 		q.Name = name
@@ -155,7 +160,41 @@ func (h huhPrompt) Init(ctx context.Context, q *app.InitRequest) error {
 		q.Version = version
 	}
 	q.Minecraft = minecraft
+	return h.askLoader(ctx, d, q)
+}
+
+// askLoader offers the NeoForge releases of the pack's Minecraft version when
+// no flag pinned one and the maven answered. Newest stands as the default.
+func (h huhPrompt) askLoader(ctx context.Context, d *app.Deps, q *app.InitRequest) error {
+	if q.LoaderVersion != "" || q.Minecraft == "" || d == nil || d.Loader == nil {
+		return nil
+	}
+	loaders, err := d.LoaderVersions(ctx, q.Minecraft)
+	if err != nil || len(loaders) == 0 {
+		return nil // the default, the newest release, stands
+	}
+	options := make([]huh.Option[string], 0, len(loaders)+1)
+	options = append(options, huh.NewOption("Newest release", "").Selected(true))
+	for _, v := range loaders {
+		options = append(options, huh.NewOption(v, v))
+	}
+	var picked string
+	field := huh.NewSelect[string]().Title("NeoForge version").Options(options...).Value(&picked)
+	if err := h.run(ctx, field); err != nil {
+		return err
+	}
+	q.LoaderVersion = picked
 	return nil
+}
+
+// minecraftSelect is the Minecraft question as a pick of the releases Mojang
+// publishes, newest first, with a filter for the older ones.
+func (huhPrompt) minecraftSelect(versions []string) *huh.Select[string] {
+	options := make([]huh.Option[string], len(versions))
+	for i, v := range versions {
+		options[i] = huh.NewOption(v, v).Selected(i == 0)
+	}
+	return huh.NewSelect[string]().Title("Minecraft version").Options(options...).Filtering(true)
 }
 
 // minecraftField is the Minecraft question of the init form. It accepts what a

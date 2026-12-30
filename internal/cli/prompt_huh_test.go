@@ -43,7 +43,7 @@ func TestInitFormSkipsAskedFields(t *testing.T) {
 	t.Parallel()
 	q := app.InitRequest{Name: "p", Version: "1", Minecraft: "1.21.1"}
 	p := huhPrompt{r: &runner{}}
-	if err := p.Init(t.Context(), &q); err != nil {
+	if err := p.Init(t.Context(), nil, &q, nil); err != nil {
 		t.Fatalf("Init: %v", err)
 	}
 	if q.Name != "p" || q.Version != "1" || q.Minecraft != "1.21.1" {

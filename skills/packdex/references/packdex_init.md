@@ -2,6 +2,10 @@
 
 Start a new pack
 
+Start a new pack. With prompts allowed, packdex asks for what no flag gave, and
+offers the Minecraft versions Mojang publishes and the NeoForge releases of the
+chosen line to pick from.
+
 ```
 packdex init [dir] [flags]
 ```

@@ -34,8 +34,11 @@ type prompter interface {
 	// Confirm asks a yes or no question, which no is the default.
 	Confirm(ctx context.Context, label string) (bool, error)
 	// Init asks for a new pack in one screen when the prompter can, or one by
-	// one. Only the values that no flag gave are asked.
-	Init(ctx context.Context, q *app.InitRequest) error
+	// one. Only the values that no flag gave are asked. The versions are the
+	// Minecraft releases Mojang publishes, newest first; empty means no list
+	// was found and the version is asked as text. The prompter may also offer
+	// the NeoForge releases of the chosen line.
+	Init(ctx context.Context, d *app.Deps, q *app.InitRequest, versions []string) error
 }
 
 // plainPrompt is the prompter without huh: plain lines on stderr, one line of
@@ -76,8 +79,9 @@ func (r *runner) choose(ctx context.Context) func(string, []string) (string, err
 	}
 }
 
-// askInit prompts for what no flag gave, one question at a time.
-func (p plainPrompt) Init(ctx context.Context, q *app.InitRequest) error {
+// askInit prompts for what no flag gave, one question at a time. Scripts and
+// tests get this: a list of choices needs a terminal.
+func (p plainPrompt) Init(ctx context.Context, _ *app.Deps, q *app.InitRequest, _ []string) error {
 	name, err := p.Input(ctx, "Pack name", filepath.Base(q.Dir))
 	if err != nil {
 		return err
