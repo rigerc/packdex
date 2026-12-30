@@ -33,7 +33,7 @@ func FindPack(dir string) (string, error) {
 			return cur, nil
 		}
 		if filepath.Dir(cur) == cur {
-			return "", &model.Error{Code: model.CodePackNotFound, Message: "no packdex.toml here or in any parent folder", Hint: "Run packdex init, or change to a pack folder", Entries: nil, Err: nil}
+			return "", &model.Error{Code: model.CodePackNotFound, Message: "no packdex.toml in " + abs + " or any parent folder", Hint: "Run packdex init, or give a pack folder with --dir", Entries: nil, Err: nil}
 		}
 	}
 }

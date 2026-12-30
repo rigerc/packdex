@@ -8,6 +8,8 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"os"
+	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
@@ -15,6 +17,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/rigerc/packdex/internal/app"
+	"github.com/rigerc/packdex/internal/manifest"
 	"github.com/rigerc/packdex/internal/model"
 	"github.com/rigerc/packdex/internal/secrets"
 	"github.com/rigerc/packdex/internal/userconfig"
@@ -59,11 +62,12 @@ type runner struct {
 	json    bool
 	yes     bool
 	catalog string
+	dir     string // --dir, as given
 }
 
 // Run executes one command line and returns the exit code (SPEC section 8).
 func Run(ctx context.Context, env Env, args []string) int {
-	r := &runner{env: env, json: false, yes: false, catalog: ""}
+	r := &runner{env: env, json: false, yes: false, catalog: "", dir: ""}
 	root := r.root()
 	root.SetArgs(args)
 	root.SetIn(env.Stdin)
@@ -130,6 +134,9 @@ func (r *runner) root() *cobra.Command {
 	f.BoolVar(&r.json, "json", false, "print one JSON object on stdout")
 	f.BoolVarP(&r.yes, "yes", "y", false, "accept every prompt")
 	f.StringVar(&r.catalog, "catalog", "", "where to look projects up: auto, moddex or direct")
+	f.StringVarP(&r.dir, "dir", "C", "", "run as if started in this folder; a packdex.toml stands for its folder")
+	// It only fails for a flag that does not exist.
+	_ = root.MarkPersistentFlagDirname("dir")
 	root.AddCommand(r.packCommands()...)
 	root.AddCommand(r.editCommands()...)
 	root.AddCommand(r.runCommand())
@@ -149,7 +156,14 @@ func (r *runner) do(cmd *cobra.Command, fn action) error { return r.run(cmd, fn,
 func (r *runner) doLocal(cmd *cobra.Command, fn action) error { return r.run(cmd, fn, false) }
 
 func (r *runner) run(cmd *cobra.Command, fn action, credentials bool) error {
-	d, warnings, err := r.deps(cmd.Context(), credentials)
+	var (
+		d        *app.Deps
+		warnings []model.Warning
+	)
+	err := r.enterDir(cmd)
+	if err == nil {
+		d, warnings, err = r.deps(cmd.Context(), credentials)
+	}
 	if err != nil {
 		r.finish(Output{Data: nil, Text: nil, Warnings: nil}, false, err)
 		return &reported{err}
@@ -161,6 +175,38 @@ func (r *runner) run(cmd *cobra.Command, fn action, credentials bool) error {
 	if err != nil {
 		return &reported{err}
 	}
+	return nil
+}
+
+// enterDir makes the folder given with --dir the working folder of this run. An
+// empty value is an error: it is most likely an unset variable, and going on
+// would change the pack in the current folder.
+func (r *runner) enterDir(cmd *cobra.Command) error {
+	if !cmd.Flags().Changed("dir") {
+		return nil
+	}
+	bad := func(message string, err error) error {
+		return &model.Error{Code: model.CodeUsage, Message: message, Hint: "Give a folder or the path of a " + manifest.Filename, Entries: nil, Err: err}
+	}
+	if r.dir == "" {
+		return bad("--dir is empty", nil)
+	}
+	dir := r.dir
+	if !filepath.IsAbs(dir) {
+		dir = filepath.Join(r.env.Dir, dir)
+	}
+	dir = filepath.Clean(dir)
+	info, err := os.Stat(dir)
+	switch {
+	case err != nil:
+		return bad("cannot use --dir "+r.dir, err)
+	case info.IsDir():
+	case info.Mode().IsRegular() && filepath.Base(dir) == manifest.Filename:
+		dir = filepath.Dir(dir)
+	default:
+		return bad("--dir "+r.dir+" is not a folder", nil)
+	}
+	r.env.Dir = dir
 	return nil
 }
 

@@ -1,0 +1,52 @@
+# --dir runs a command as if it was started in another folder
+
+exec packdex import pack.mrpack --to a
+exec packdex init b --minecraft 1.21.1 --loader-version 21.1.200 --name bee
+cp a/packdex.toml a.toml
+cp a/packdex.lock a.lock
+
+# From inside pack a, only b changes. Paths start from --dir.
+cp mine.jar b/mine.jar
+cd a
+exec packdex -C ../b add ./mine.jar
+stdout 'added    mine'
+exec packdex ls --dir $WORK/b
+stdout 'mine'
+! stdout 'alpha'
+cmp packdex.toml $WORK/a.toml
+cmp packdex.lock $WORK/a.lock
+
+# A subfolder, and packdex.toml itself.
+exec packdex ls -C ../b/files/common
+stdout 'mine'
+exec packdex ls -C ../b/packdex.toml
+stdout 'mine'
+
+# Folders that a command creates start there too.
+cd $WORK
+exec packdex -C a install --to ../game
+exists game/mods/alpha.jar
+! exists a/run
+mkdir packs
+exec packdex -C packs init c --minecraft 1.21.1 --loader-version 21.1.200
+exists packs/c/packdex.toml
+exec packdex -C packs import ../pack.mrpack --to d
+exists packs/d/packdex.toml
+
+# Wrong values are usage errors, even inside a pack.
+cd a
+fails 2 packdex -C '' ls
+stderr '--dir is empty'
+fails 2 packdex ls --dir= --json
+stdout '"code": "usage"'
+fails 2 packdex -C nowhere ls
+stderr 'cannot use --dir nowhere'
+fails 2 packdex -C packdex.lock ls
+stderr 'is not a folder'
+cd $WORK
+fails 3 packdex -C packs ls --json
+stdout '"code": "pack_not_found"'
+stdout 'packs or any parent folder'
+
+-- mine.jar --
+not really a jar

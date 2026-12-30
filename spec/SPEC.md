@@ -676,6 +676,11 @@ time it gave has passed, uses the platforms directly and warns (`catalog_unavail
 
 ## 8. Command output
 
+`--dir <path>` (`-C`) runs a command as if it was started in that folder: the pack is searched from there
+upwards, and every other relative path starts there. A relative `--dir` starts from the current folder. The
+path of a `packdex.toml` stands for its folder. An empty value, a path that does not exist and any other file
+are usage errors.
+
 With `--json`, stdout is exactly one object:
 
 ```json
