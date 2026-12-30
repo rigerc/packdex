@@ -35,6 +35,7 @@ type memo struct {
 	releases map[string]platform.Release
 	owners   map[string]string // version ID to project ID
 	hashes   map[model.Hashes]hashed
+	newest   map[newestKey]platform.Release
 }
 
 // hashed is the answer to a hash lookup; found is false for an unknown file.
@@ -47,6 +48,7 @@ func newMemo() *memo {
 	return &memo{
 		mu: sync.Mutex{}, projects: map[string]known{}, slugs: map[string]string{},
 		releases: map[string]platform.Release{}, owners: map[string]string{}, hashes: map[model.Hashes]hashed{},
+		newest: map[newestKey]platform.Release{},
 	}
 }
 
@@ -148,7 +150,12 @@ func (c *Client) Warm(ctx context.Context, n platform.Needs) {
 	}
 	if len(n.Hashes) > 1 {
 		// ByHash remembers the answers.
-		_, _ = c.ByHash(ctx, n.Hashes)
+		if _, err := c.ByHash(ctx, n.Hashes); err != nil {
+			return
+		}
+	}
+	if len(n.Newest) > 1 {
+		c.warmNewest(ctx, n.Newest)
 	}
 }
 
