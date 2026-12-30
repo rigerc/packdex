@@ -27,7 +27,7 @@ type prompter interface {
 	// Select asks to pick one of the choices. It returns the index of the pick.
 	Select(ctx context.Context, label string, choices []string) (int, error)
 	// SelectMany asks to pick any number of the choices. It returns their
-	// indexes in the order of choices.
+	// indexes in the order of choices; none is an answer too, not a cancel.
 	SelectMany(ctx context.Context, label string, choices []string) ([]int, error)
 	// Secret asks for a value that is not echoed back.
 	Secret(ctx context.Context, label string) (string, error)
@@ -144,9 +144,6 @@ func (p plainPrompt) SelectMany(ctx context.Context, label string, choices []str
 	answer, err := p.readLine(ctx)
 	if err != nil {
 		return nil, err
-	}
-	if answer == "" {
-		return nil, cancelled()
 	}
 	var out []int
 	for _, field := range strings.FieldsFunc(answer, func(r rune) bool { return r == ',' || r == ' ' }) {

@@ -4,7 +4,8 @@ Install into the linked launcher instance and start it
 
 Install this pack into the launcher instance linked with packdex launcher link or
 create, then ask the launcher to start it. The launcher owns the account,
-Java and the game process.
+Java and the game process. Without a link and with prompts allowed, packdex asks
+which instance to link, or creates one.
 
 ```
 packdex play [flags]

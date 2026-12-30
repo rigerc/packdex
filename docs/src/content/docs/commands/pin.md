@@ -11,4 +11,4 @@ packdex pin jei --remove
 
 Without a version, the current one is pinned. A GitHub entry is pinned by its
 release tag. `--remove` releases the pin without changing the version; run
-`update` for that. `url` and `local` entries are always exact.
+`update` for that. Without a key and with prompts allowed, packdex asks which entry. `url` and `local` entries are always exact.

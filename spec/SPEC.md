@@ -712,7 +712,11 @@ When prompts are allowed, a command also accepts a missing argument that a picke
 the target, `rm` asks for the entries and a confirmation, `launcher link` and `create` ask for the launcher and
 the instance (`create` asks for a new name), and `add` without references asks what to look for and which of
 the hits to add, as `mr:` or `cf:` references. `add --missing` keeps the projects that earlier rounds of the
-same run added when the rest is cancelled.
+same run added when the rest is cancelled. `pin` and `why` ask for an entry, `config get` and `set` for the
+setting (and `set` for its value; an empty answer keeps the current one), `search` and `import` for their
+argument, and `info` searches and asks for the project. `play` without a linked instance asks which one to link,
+or creates one. `capture` without a path asks which of the listed files to copy; none only lists them. `init`
+preselects the newest Minecraft version that NeoForge has a release for, or that `--loader-version` is for.
 
 ## 9. Versioning
 

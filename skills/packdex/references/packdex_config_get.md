@@ -3,7 +3,7 @@
 Show one setting
 
 ```
-packdex config get <key> [flags]
+packdex config get [key] [flags]
 ```
 
 ### Options

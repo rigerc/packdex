@@ -12,11 +12,18 @@ import (
 
 func (r *runner) infoCommand() *cobra.Command {
 	return &cobra.Command{
-		Use:   "info <mod>",
+		Use:   "info [mod]",
 		Short: "Describe a project",
-		Args:  cobra.ExactArgs(1),
+		Args:  r.exactArgsOrAsk(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return r.do(cmd, func(ctx context.Context, d *app.Deps) (Output, error) {
+				if len(args) == 0 {
+					picked, err := r.pickProject(ctx, d)
+					if err != nil {
+						return Output{Data: nil, Text: nil, Warnings: nil}, err
+					}
+					args = []string{picked}
+				}
 				res, err := d.Info(ctx, r.env.Dir, args[0])
 				return result(res, nil, err, infoText)
 			})

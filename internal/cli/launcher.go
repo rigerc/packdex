@@ -144,13 +144,24 @@ func (r *runner) playCommand() *cobra.Command {
 		Short: "Install into the linked launcher instance and start it",
 		Long: "Install this pack into the launcher instance linked with packdex launcher link or\n" +
 			"create, then ask the launcher to start it. The launcher owns the account,\n" +
-			"Java and the game process.",
+			"Java and the game process. Without a link and with prompts allowed, packdex asks\n" +
+			"which instance to link, or creates one.",
 		Args: cobra.NoArgs,
 	}
 	cmd.RunE = func(cmd *cobra.Command, _ []string) error {
 		return r.do(cmd, func(ctx context.Context, d *app.Deps) (Output, error) {
 			q.WorkDir, q.Environ, q.Streams = r.env.Dir, r.env.Environ, r.launcherStreams()
 			q.Progress = r.progress()
+			// Flags that contradict each other fail before anything is asked.
+			if r.mayAsk() && (q.World == "" || q.Server == "") {
+				linked, err := d.LauncherLinked(r.env.Dir)
+				if err == nil && !linked {
+					err = r.linkInstance(ctx, d)
+				}
+				if err != nil {
+					return Output{Data: nil, Text: nil, Warnings: nil}, err
+				}
+			}
 			res, warnings, err := d.Play(ctx, q)
 			out := Output{Data: nil, Text: nil, Warnings: warnings}
 			if err != nil {

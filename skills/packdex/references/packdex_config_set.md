@@ -4,11 +4,12 @@ Change a setting; "" removes it
 
 Change a setting. Credentials are saved in the system keyring, never in a file.
 Leave out the value of a credential to type it at a hidden prompt or pipe it
-in, which keeps it out of the shell history.
+in, which keeps it out of the shell history. With prompts allowed, packdex asks
+for any other key or value that is left out.
 For java_paths and launchers.<name>.command, give one item per argument.
 
 ```
-packdex config set <key> [value...] [flags]
+packdex config set [key] [value...] [flags]
 ```
 
 ### Options

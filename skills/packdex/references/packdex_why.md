@@ -3,7 +3,7 @@
 Show why an entry is in the pack
 
 ```
-packdex why <key> [flags]
+packdex why [key] [flags]
 ```
 
 ### Options

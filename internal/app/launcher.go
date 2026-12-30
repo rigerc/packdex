@@ -150,6 +150,12 @@ func packLocal(workDir string) (string, install.Local, error) {
 	return packDir, local, nil
 }
 
+// LauncherLinked reports whether the pack has a linked launcher instance.
+func (d *Deps) LauncherLinked(workDir string) (bool, error) {
+	_, local, err := packLocal(workDir)
+	return local.Launcher != nil, err
+}
+
 func parseLauncherName(raw string) (model.LauncherName, error) {
 	if raw == "" {
 		return "", usage("a launcher name is needed", "Use prism")
