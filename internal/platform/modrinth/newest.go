@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"net/http"
 	"slices"
 	"strings"
@@ -44,6 +45,10 @@ func (c *Client) Newest(projectID string, f platform.Filter, channel model.Chann
 // warmNewest answers queries in one request for each group and loader. What a
 // failure leaves open is decided by the project's list of versions.
 func (c *Client) warmNewest(ctx context.Context, queries []platform.NewestQuery) {
+	queries, err := c.withFiles(ctx, queries)
+	if err != nil || len(queries) < 2 {
+		return // one list of versions is as cheap
+	}
 	groups := map[newestGroup][]platform.NewestQuery{}
 	var order []newestGroup
 	for _, q := range queries {
@@ -58,6 +63,43 @@ func (c *Client) warmNewest(ctx context.Context, queries []platform.NewestQuery)
 			return
 		}
 	}
+}
+
+// withFiles names projects by their ID, and gives the queries without a file one
+// of any version of the project. What that does not find is left out.
+func (c *Client) withFiles(ctx context.Context, queries []platform.NewestQuery) ([]platform.NewestQuery, error) {
+	var out []platform.NewestQuery
+	open := map[string][]platform.NewestQuery{} // by version ID
+	for _, q := range queries {
+		if p, ok := c.memo.project(q.Project); ok {
+			q.Project = p.ID
+		}
+		if q.SHA512 != "" {
+			out = append(out, q)
+		} else if version := c.memo.versionOf(q.Project); version != "" {
+			open[version] = append(open[version], q)
+		}
+	}
+	// Finding the files and then the updates takes two requests or more.
+	if len(open) < 3 {
+		return out, nil
+	}
+	for ids := range slices.Chunk(slices.Sorted(maps.Keys(open)), idChunk) {
+		versions, err := c.versions(ctx, ids, httpx.Reuse{For: 0, Tag: ""})
+		if err != nil {
+			return nil, err
+		}
+		for _, v := range versions {
+			if len(v.Files) == 0 || v.Files[0].Hashes.SHA512 == "" {
+				continue
+			}
+			for _, q := range open[v.ID] {
+				q.SHA512 = v.Files[0].Hashes.SHA512
+				out = append(out, q)
+			}
+		}
+	}
+	return out, nil
 }
 
 // newestOf asks for one loader at a time, since a file for a preferred loader
@@ -80,7 +122,7 @@ func (c *Client) newestOf(ctx context.Context, g newestGroup, left []platform.Ne
 			var versions []apiVersion
 			for _, q := range chunk {
 				// A file can belong to several projects.
-				i := slices.IndexFunc(found[q.SHA512], func(v apiVersion) bool { return v.ProjectID == q.ProjectID })
+				i := slices.IndexFunc(found[q.SHA512], func(v apiVersion) bool { return v.ProjectID == q.Project })
 				if i < 0 {
 					next = append(next, q)
 				} else if v := found[q.SHA512][i]; len(v.Files) > 0 {

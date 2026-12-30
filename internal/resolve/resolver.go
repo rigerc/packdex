@@ -155,24 +155,36 @@ func (s *session) resolveAll(ctx context.Context, jobs []job) ([]resolved, error
 			continue
 		}
 		needs.Projects = append(needs.Projects, j.from[0].ref)
-		// The locked file finds the project's newest one without its whole list.
-		if j.old == nil || j.exact != "" || j.req.Pin != "" {
+		if j.exact != "" || j.req.Pin != "" {
 			continue
 		}
-		if file := j.old.Files[model.Modrinth]; file.Hashes.SHA512 != "" {
-			needs.Newest = append(needs.Newest, platform.NewestQuery{
-				ProjectID: file.ProjectID, SHA512: file.Hashes.SHA512,
-				Filter: FilterFor(j.typ, s.pack.minecraft, s.pack.loader), Channel: j.req.Channel,
-			})
+		q := platform.NewestQuery{
+			Project: j.from[0].ref, SHA512: "",
+			Filter: FilterFor(j.typ, s.pack.minecraft, s.pack.loader), Channel: j.req.Channel,
 		}
+		// The locked file finds the project's newest one in one step.
+		if j.old != nil {
+			if file := j.old.Files[model.Modrinth]; file.Hashes.SHA512 != "" {
+				q.Project, q.SHA512 = file.ProjectID, file.Hashes.SHA512
+			}
+		}
+		needs.Newest = append(needs.Newest, q)
 	}
 	s.warm(ctx, needs)
+	// Every entry that has no file is named, not only the first.
+	failed := make([]error, len(jobs))
 	err := s.parallel(len(jobs), func(i int) error {
 		var err error
 		out[i], err = s.resolver.resolveJob(ctx, s.pack, jobs[i])
+		if code := model.CodeOf(err); err != nil && (code == model.CodeNoVersion || code == model.CodeNotFound) {
+			failed[i], err = err, nil
+		}
 		return err
 	})
-	return out, err
+	if err != nil {
+		return out, err
+	}
+	return out, model.JoinErrors(failed, "entries cannot be resolved", "Nothing was changed. Remove or change these entries and run the command again")
 }
 
 // warm fetches from Modrinth in bulk what the next step asks for one by one.

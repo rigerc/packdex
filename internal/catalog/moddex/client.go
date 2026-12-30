@@ -33,7 +33,8 @@ type Client struct {
 
 	mu       sync.Mutex
 	rejected bool
-	sources  map[int64][]wireSource // merged listings of projects seen
+	sources  map[int64][]wireSource      // merged listings of projects seen
+	listed   map[catalog.Ref]wireProject // projects seen, by platform and ID
 }
 
 var _ catalog.Catalog = (*Client)(nil)
@@ -52,6 +53,7 @@ func New(c *httpx.Client, baseURL, token string) *Client {
 		mu:       sync.Mutex{},
 		rejected: false,
 		sources:  map[int64][]wireSource{},
+		listed:   map[catalog.Ref]wireProject{},
 	}
 }
 

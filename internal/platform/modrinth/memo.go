@@ -20,10 +20,11 @@ const (
 	ownersReuse = 24 * time.Hour
 )
 
-// known is a project and when Modrinth last updated it.
+// known is a project, when Modrinth last updated it and one of its versions.
 type known struct {
 	project platform.Project
 	updated string
+	version string // "" when it has none
 }
 
 // memo holds the answers of one run, so that nothing is asked twice. Modrinth
@@ -52,10 +53,14 @@ func newMemo() *memo {
 	}
 }
 
-func (m *memo) addProject(p platform.Project, updated string) {
+func (m *memo) addProject(p platform.Project, from *apiProject) {
+	k := known{project: p, updated: from.Updated, version: ""}
+	if n := len(from.Versions); n > 0 {
+		k.version = from.Versions[n-1]
+	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	m.projects[p.ID] = known{project: p, updated: updated}
+	m.projects[p.ID] = k
 	if p.Slug != "" {
 		m.slugs[p.Slug] = p.ID
 	}
@@ -77,6 +82,13 @@ func (m *memo) project(ref string) (platform.Project, bool) {
 		return m.projects[id].project, true
 	}
 	return platform.Project{}, false
+}
+
+// versionOf returns some version of a project, or "".
+func (m *memo) versionOf(id string) string {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.projects[id].version
 }
 
 // updated returns "" for a project that was not asked for.
@@ -154,9 +166,7 @@ func (c *Client) Warm(ctx context.Context, n platform.Needs) {
 			return
 		}
 	}
-	if len(n.Newest) > 1 {
-		c.warmNewest(ctx, n.Newest)
-	}
+	c.warmNewest(ctx, n.Newest)
 }
 
 // missing returns the distinct values that are not known yet.

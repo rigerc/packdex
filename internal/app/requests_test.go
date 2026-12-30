@@ -37,8 +37,13 @@ type countedModrinth struct {
 }
 
 func (m *countedModrinth) project(id string) string {
-	return fmt.Sprintf(`{"id":%q,"slug":%q,"project_type":"mod","title":%q,"updated":%q,"client_side":"required",`+
-		`"server_side":"required","loaders":["neoforge"],"license":{"id":"MIT"}}`, id, strings.ToLower(id), id, m.versions[id][0].date)
+	var versions []string
+	for _, v := range m.versions[id] {
+		versions = append(versions, `"`+v.prefix+id[1:]+`"`)
+	}
+	return fmt.Sprintf(`{"id":%q,"slug":%q,"project_type":"mod","title":%q,"updated":%q,"versions":[%s],"client_side":"required",`+
+		`"server_side":"required","loaders":["neoforge"],"license":{"id":"MIT"}}`,
+		id, strings.ToLower(id), id, m.versions[id][0].date, strings.Join(versions, ","))
 }
 
 func (m *countedModrinth) version(id string, v served) string {
@@ -205,8 +210,8 @@ func TestModrinthRequestCounts(t *testing.T) {
 		most int
 		run  func(d *Deps) error
 	}{
-		// One list of versions for each mod, and the projects in bulk.
-		{"first update", n + 2, func(d *Deps) error { _, _, err := d.Update(ctx, dir, nil, false, false); return err }},
+		// The projects, a file of each and the newest files, all in bulk.
+		{"first update", 5, func(d *Deps) error { _, _, err := d.Update(ctx, dir, nil, false, false); return err }},
 		// The projects and the newest files, both in bulk.
 		{"update again", 3, func(d *Deps) error { _, _, err := d.Update(ctx, dir, nil, true, false); return err }},
 		{"add one", 4, func(d *Deps) error { _, _, err := d.Add(ctx, dir, AddOptions{Refs: []string{"m0000120"}}); return err }},
@@ -303,11 +308,57 @@ func TestBulkUpdatesChooseTheSame(t *testing.T) {
 				}
 			}
 
-			write("packdex.lock", before)
 			m.noUpdates = true
+			write("packdex.lock", before)
 			if lists := update(); string(lists) != string(bulk) {
 				t.Errorf("the lists of versions choose differently:\n%s\nbulk:\n%s", lists, bulk)
 			}
+
+			// The same for mods that are new to the pack.
+			if err := os.Remove(filepath.Join(dir, "packdex.lock")); err != nil {
+				t.Fatal(err)
+			}
+			if fresh := update(); string(fresh) != string(bulk) {
+				t.Errorf("new entries, from the lists:\n%s\nwant:\n%s", fresh, bulk)
+			}
+			m.noUpdates = false
+			if err := os.Remove(filepath.Join(dir, "packdex.lock")); err != nil {
+				t.Fatal(err)
+			}
+			m.take()
+			if fresh := update(); string(fresh) != string(bulk) {
+				t.Errorf("new entries, in bulk:\n%s\nwant:\n%s", fresh, bulk)
+			}
+			for _, path := range m.take() {
+				if strings.HasSuffix(path, "/version") {
+					t.Errorf("asked for the list of a new mod: %s", path)
+				}
+			}
 		})
+	}
+}
+
+func TestAddManyInBulk(t *testing.T) {
+	t.Parallel()
+	const n = 120
+	m := &countedModrinth{t: t, minecraft: "1.21.1", jars: map[string][]byte{}, versions: map[string][]served{}}
+	var refs []string
+	for i := range n {
+		id := fmt.Sprintf("M%07d", i)
+		m.jars[id] = makeJar(t, strings.ToLower(id), "1")
+		m.versions[id] = []served{{"V", "1", "release", "neoforge", "2026-01-01"}}
+		// By slug, with and without a platform, and by ID.
+		refs = append(refs, []string{strings.ToLower(id), "mr:" + strings.ToLower(id), "mr:" + id}[i%3])
+	}
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "packdex.toml"), []byte(header), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	res, _, err := m.deps(t.TempDir()).Add(context.Background(), dir, AddOptions{Refs: refs})
+	if err != nil || len(res.Entries) != n {
+		t.Fatalf("added %d: %v", len(res.Entries), err)
+	}
+	if got := m.take(); len(got) > 5 {
+		t.Errorf("%d requests: %v ...", len(got), got[:10])
 	}
 }

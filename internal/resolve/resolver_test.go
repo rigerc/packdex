@@ -617,3 +617,15 @@ func TestRequestedEntryKeepsItsChannel(t *testing.T) {
 		t.Fatalf("error = %v", err)
 	}
 }
+
+func TestResolveNamesEveryEntryWithoutAFile(t *testing.T) {
+	w := newWorld(t)
+	w.release(mr, "good", "1", 1)
+	w.release(mr, "old", "1", 1).Minecraft = []string{"1.12.2"}
+	_, err := w.resolver().Resolve(context.Background(), testManifest(plain("good", "old", "typo")), nil, nil)
+	var me *model.Error
+	if !errors.As(err, &me) || me.Code != model.CodeNoVersion || len(me.Entries) != 2 ||
+		!strings.HasPrefix(me.Entries[0], "old: ") || !strings.HasPrefix(me.Entries[1], "typo: ") {
+		t.Fatalf("err = %+v", err)
+	}
+}

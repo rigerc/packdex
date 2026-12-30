@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha512"
 	"encoding/hex"
+	"errors"
 	"os"
 	"path/filepath"
 	"slices"
@@ -168,6 +169,40 @@ func TestAddFailuresWriteNothing(t *testing.T) {
 		if model.CodeOf(err) != c.code || w.both() != before {
 			t.Errorf("%s: %v, wrote = %v", name, err, w.both() != before)
 		}
+	}
+}
+
+// A long list must not have to be corrected one name at a time.
+func TestAddReportsEveryBadRef(t *testing.T) {
+	w := standard(t)
+	before := w.both()
+	asked := 0
+	_, _, err := w.d.Add(context.Background(), w.dir, AddOptions{
+		Refs: []string{"jei", "nope", "https://example.com/?token=s3cret", "http://example.com/a.jar?token=s3cret", "balm", "a b", "no.jar"},
+		Choose: func(string, []string) (string, error) {
+			asked++
+			return "", codedErr(model.CodeAmbiguous)
+		},
+	})
+	var me *model.Error
+	if !errors.As(err, &me) || me.Code != model.CodeNotFound || len(me.Entries) != 5 || w.both() != before || asked != 0 {
+		t.Fatalf("err = %+v, asked %d, wrote %v", err, asked, w.both() != before)
+	}
+	for i, want := range []string{"nope: ", "example.com/: ", "an address: ", "a b: ", "no.jar: "} {
+		if !strings.HasPrefix(me.Entries[i], want) || strings.Contains(me.Entries[i], "s3cret") {
+			t.Errorf("entry %d = %q, want %q...", i, me.Entries[i], want)
+		}
+	}
+	if !strings.HasPrefix(me.Message, "5 of 7 ") || !strings.Contains(me.Hint, "Nothing was added") {
+		t.Errorf("got %q, %q", me.Message, me.Hint)
+	}
+
+	// An outage is not a wrong name.
+	w.md.down = true
+	w.mr.down = codedErr(model.CodeNetwork)
+	w.restart()
+	if _, _, err := w.d.Add(context.Background(), w.dir, AddOptions{Refs: []string{"nope", "jei"}}); model.CodeOf(err) != model.CodeNetwork {
+		t.Errorf("during an outage: %v", err)
 	}
 }
 

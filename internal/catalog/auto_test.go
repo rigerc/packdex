@@ -386,3 +386,31 @@ func TestTimeoutIsReportedOnce(t *testing.T) {
 		t.Fatalf("warnings = %+v", warnings)
 	}
 }
+
+// While ModDex refuses for asking too often, asking again only prolongs it.
+func TestLimitIsWaitedOutWithoutAsking(t *testing.T) {
+	for _, token := range []bool{false, true} {
+		fake := &server{requests: atomic.Int32{}, handler: sequence(limited("50"), up(t))}
+		now := time.Date(2030, 1, 1, 0, 0, 0, 0, time.UTC)
+		auto := catalog.NewAuto(fake.start(t), directCatalog(), catalog.AutoOptions{
+			Mode: catalog.ModeAuto, Timeout: 0, Sleep: nil, Now: func() time.Time { return now }, HasToken: token,
+		})
+		lookup := func(moddex bool, requests int32) {
+			t.Helper()
+			id, err := auto.Lookup(t.Context(), ref())
+			if err != nil || (id.ModDexID != 0) != moddex || fake.requests.Load() != requests {
+				t.Fatalf("%+v, %v after %d requests, want %d", id, err, fake.requests.Load(), requests)
+			}
+		}
+		lookup(false, 1)
+		now = now.Add(49 * time.Second)
+		lookup(false, 1)
+		now = now.Add(2 * time.Second)
+		lookup(true, 2)
+		warnings := auto.Warnings()
+		if len(warnings) != 1 || !strings.Contains(warnings[0].Message, "packdex pair") ||
+			strings.Contains(warnings[0].Message, "moddex_token") == token {
+			t.Errorf("token %v: %+v", token, warnings)
+		}
+	}
+}

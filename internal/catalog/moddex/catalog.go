@@ -40,6 +40,9 @@ func (c *Client) lookup(ctx context.Context, ref catalog.Ref) (wireProject, erro
 	if !hasMods(ref.Type) || ref.Value == "" {
 		return wireProject{}, notFound("ModDex lists mods only")
 	}
+	if p, ok := c.known(ref); ok {
+		return p, nil
+	}
 	query := url.Values{"type": {string(model.TypeMod)}}
 	var path string
 	switch ref.Source {
@@ -84,7 +87,23 @@ func (c *Client) remember(p wireProject) (wireProject, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.sources[p.ID] = p.Sources
+	// Pairing looks a project up by ID after add did so by name, and ModDex
+	// allows few requests.
+	id := p.identity("")
+	for _, source := range []model.Source{model.Modrinth, model.CurseForge} {
+		if value := id.ID(source); value != "" {
+			c.listed[catalog.Ref{Source: source, Value: value, Type: ""}] = p
+		}
+	}
 	return p, nil
+}
+
+// known returns a project already seen under its ID on ref's platform.
+func (c *Client) known(ref catalog.Ref) (wireProject, bool) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	p, ok := c.listed[catalog.Ref{Source: ref.Source, Value: ref.Value, Type: ""}]
+	return p, ok
 }
 
 // BatchResult is what one value of a batch lookup matched: a project, or

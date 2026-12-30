@@ -11,6 +11,7 @@ import (
 	"path"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/rigerc/packdex/internal/catalog"
@@ -18,6 +19,7 @@ import (
 	"github.com/rigerc/packdex/internal/lock"
 	"github.com/rigerc/packdex/internal/manifest"
 	"github.com/rigerc/packdex/internal/model"
+	"github.com/rigerc/packdex/internal/platform"
 )
 
 // AddOptions are the arguments of packdex add.
@@ -114,10 +116,8 @@ func (d *Deps) Add(ctx context.Context, dir string, o AddOptions) (AddResult, []
 		}
 	}()
 	before := pack.Lock
-	for _, raw := range o.Refs {
-		if err := a.one(ctx, raw); err != nil {
-			return out, a.warnings, err
-		}
+	if err := a.all(ctx); err != nil {
+		return out, a.warnings, err
 	}
 	if len(a.keys) > 0 {
 		warnings, err := d.Sync(ctx, pack, a.keys, o.Force)
@@ -159,6 +159,70 @@ func (a *adding) verify() error {
 		}
 	}
 	return nil
+}
+
+// all puts every ref into the manifest. Refs that are wrong are reported
+// together, so that a long list does not have to be fixed one by one.
+func (a *adding) all(ctx context.Context) error {
+	needs := platform.Needs{Projects: nil, Releases: nil, Hashes: nil, Newest: nil}
+	for _, raw := range a.opts.Refs {
+		r, err := parseRef(a.dir, raw)
+		if err == nil && r.kind == refPlatform && cmpSource(a.opts.Source, r.source) != model.CurseForge {
+			needs.Projects = append(needs.Projects, r.value)
+		}
+	}
+	platform.Warm(ctx, a.d.Platforms[model.Modrinth], needs)
+	var failed []error
+	for _, raw := range a.opts.Refs {
+		err := a.one(ctx, raw)
+		switch model.CodeOf(err) {
+		case model.CodeNotFound, model.CodeAmbiguous, model.CodeUsage, model.CodeNoVersion, model.CodeKeyMissing:
+			if err != nil {
+				failed = append(failed, &refError{name: a.name(raw), err: err})
+				a.opts.Choose = nil // an answer would be lost
+			}
+		default:
+			if err != nil {
+				return err
+			}
+		}
+	}
+	if len(failed) == 1 {
+		return errors.Unwrap(failed[0])
+	}
+	return model.JoinErrors(failed, "of "+strconv.Itoa(len(a.opts.Refs))+" cannot be added", "Nothing was added. Correct or leave out these and run add again")
+}
+
+// refError says which ref failed and what it could have meant.
+type refError struct {
+	name string
+	err  error
+}
+
+func (e *refError) Unwrap() error { return e.err }
+
+func (e *refError) Error() string {
+	var me *model.Error
+	if !errors.As(e.err, &me) {
+		return e.name + ": " + e.err.Error()
+	}
+	text := e.name + ": " + me.Message
+	if len(me.Entries) > 0 {
+		text += " (" + strings.Join(me.Entries, ", ") + ")"
+	}
+	return text
+}
+
+// name is raw as it may be shown: without the query of a URL, which may hold a
+// token.
+func (a *adding) name(raw string) string {
+	if r, err := parseRef(a.dir, raw); err == nil {
+		return display(r)
+	}
+	if strings.Contains(raw, "://") {
+		return "an address"
+	}
+	return raw
 }
 
 func (a *adding) one(ctx context.Context, raw string) error {
