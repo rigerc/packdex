@@ -16,7 +16,7 @@ func (r *runner) diffCommand() *cobra.Command {
 		Args:  cobra.MaximumNArgs(1),
 	}
 	cmd.RunE = func(cmd *cobra.Command, args []string) error {
-		return r.do(cmd, func(ctx context.Context, d *app.Deps) (Output, error) {
+		return r.doLocal(cmd, func(ctx context.Context, d *app.Deps) (Output, error) {
 			q := app.DiffRequest{WorkDir: r.env.Dir, Ref: ""}
 			if len(args) == 1 {
 				q.Ref = args[0]

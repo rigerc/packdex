@@ -24,6 +24,7 @@ import (
 	"github.com/rigerc/packdex/internal/model"
 	"github.com/rigerc/packdex/internal/pkgio"
 	"github.com/rigerc/packdex/internal/platform"
+	"github.com/rigerc/packdex/internal/secrets"
 	"github.com/rigerc/packdex/internal/userconfig"
 )
 
@@ -560,8 +561,10 @@ func TestConfig(t *testing.T) {
 	t.Parallel()
 	w := standard(t)
 	w.d.ConfigPath = filepath.Join(t.TempDir(), "config.toml")
-	entry, err := w.d.ConfigSet("curseforge_api_key", "s3cret")
-	if err != nil || entry != (ConfigEntry{Key: "credentials.curseforge_api_key", Value: secretSet, Secret: true, Environment: false}) {
+	ctx := context.Background()
+	w.d.Secrets = &secrets.Memory{}
+	entry, err := w.d.ConfigSet(ctx, "curseforge_api_key", "s3cret")
+	if err != nil || entry != (ConfigEntry{Key: "credentials.curseforge_api_key", Value: secretSet, Secret: true, Environment: false, Keyring: true}) {
 		t.Fatalf("set = %+v, %v", entry, err)
 	}
 	w.d.Config, err = userconfig.Load(w.d.ConfigPath, func(name string) string {
@@ -573,6 +576,16 @@ func TestConfig(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if _, err := os.Stat(w.d.ConfigPath); !os.IsNotExist(err) {
+		t.Fatalf("saving a credential touched config.toml: %v", err)
+	}
+	if warnings := LoadCredentials(ctx, &w.d.Config, w.d.Secrets); len(warnings) != 0 {
+		t.Fatal(warnings)
+	}
+	got, err := w.d.ConfigGet("curseforge_api_key")
+	if err != nil || got != entry {
+		t.Fatalf("get = %+v, %v", got, err)
+	}
 	all, err := w.d.ConfigList()
 	if err != nil {
 		t.Fatal(err)
@@ -582,16 +595,16 @@ func TestConfig(t *testing.T) {
 			t.Fatalf("credential printed: %+v", e)
 		}
 	}
-	got, err := w.d.ConfigGet("github_token")
-	if err != nil || got != (ConfigEntry{Key: "credentials.github_token", Value: secretSet, Secret: true, Environment: true}) {
+	got, err = w.d.ConfigGet("github_token")
+	if err != nil || got != (ConfigEntry{Key: "credentials.github_token", Value: secretSet, Secret: true, Environment: true, Keyring: false}) {
 		t.Fatalf("get = %+v, %v", got, err)
 	}
 	_, err = w.d.ConfigGet("nope")
 	wantCode(t, err, model.CodeUsage)
 	before := w.read("packdex.toml")
-	_, err = w.d.ConfigSet("concurrency", "0.5")
+	_, err = w.d.ConfigSet(ctx, "concurrency", "0.5")
 	wantCode(t, err, model.CodeUsage)
-	_, err = w.d.ConfigSet("nope", "s3cret")
+	_, err = w.d.ConfigSet(ctx, "nope", "s3cret")
 	wantCode(t, err, model.CodeUsage)
 	if strings.Contains(err.Error(), "s3cret") || w.read("packdex.toml") != before {
 		t.Fatalf("err = %v", err)

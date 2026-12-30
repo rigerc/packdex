@@ -69,6 +69,14 @@ func decodeError(err error) error {
 	return invalid(message+": "+strings.TrimPrefix(err.Error(), "toml: "), nil)
 }
 
+// holdsCredential reports whether an unknown field is one of packdex's own
+// credentials, put in the wrong file.
+func holdsCredential(path []string) bool {
+	return slices.ContainsFunc(path, func(name string) bool {
+		return slices.Contains([]string{"credentials", "curseforge_api_key", "moddex_token", "github_token"}, strings.ToLower(name))
+	})
+}
+
 // Parse strictly decodes and validates a manifest.
 func Parse(data []byte) (*Manifest, error) {
 	if !utf8.Valid(data) {
@@ -106,6 +114,13 @@ func Parse(data []byte) (*Manifest, error) {
 			}
 		}
 		if !knownPath(it.path) {
+			if holdsCredential(it.path) {
+				return nil, &model.Error{
+					Code: model.CodeManifestInvalid, Message: fmt.Sprintf("%s line %d: a pack must not hold credentials", Filename, line),
+					Hint:    "Remove it and run packdex config set. If the file was committed or shared, replace the credential at its service",
+					Entries: nil, Err: nil,
+				}
+			}
 			return nil, c.fail(it.path, "unknown field")
 		}
 		if it.array {

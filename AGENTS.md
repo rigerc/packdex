@@ -46,6 +46,7 @@ LLM agent framework, without an explicit requirement.
   sources.
 - `internal/pkgio/`, `internal/license/`: importers, exporters, bundling rules.
 - `internal/userconfig/`: the user's `config.toml`.
+- `internal/secrets/`: credentials in the system keyring.
 - `internal/launcher/`: launcher adapters (`prism`, `pandora`, `cmdlauncher`)
   and the logic behind `launcher` and `play`.
 - `internal/server/`: `run server` support: NeoForge install, Java, EULA,
@@ -58,8 +59,10 @@ Imports point downwards: `cli` → `app` → the other packages → `model`.
 
 ## Settings and schemas
 
-- `config.toml`, per user: `internal/userconfig/`. The variables in `sample.env`
-  win over its credentials; update that file when one changes.
+- `config.toml`, per user: `internal/userconfig/`. It holds no credentials.
+- Credentials: the system keyring (`internal/secrets/`). The variables in
+  `sample.env` win over it; update that file when one changes. Tests use
+  `secrets.Memory`, never the real keyring.
 - `packdex.toml`, `packdex.lock`: `internal/manifest/`, `internal/lock/`.
 - `.packdex/local.toml` and install state: `internal/install/`.
 - `spec/schemas/`: JSON Schemas for these files; `spec/examples/`: examples.
@@ -71,7 +74,7 @@ Use `gofmt`; keep I/O at boundaries, pass dependencies in (`app.Deps`,
 `cli.Env`), prefer explicit errors to panics, and add tests for invalid input and
 failure paths. No global mutable state and no `init` registration. Errors are
 `*model.Error` with a code and a hint. Credentials must never reach logs, errors
-or any file other than the user's `config.toml`.
+or any file.
 
 When commands or flags change, update `README.md`, `docs/` and tests. When a
 file format or setting changes, update `spec/SPEC.md`, its schema and `docs/`.

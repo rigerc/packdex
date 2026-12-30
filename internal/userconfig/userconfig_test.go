@@ -37,7 +37,8 @@ func TestLoadFileAndEnvironment(t *testing.T) {
 	cfg, err := Load(path, func(name string) string { return env[name] })
 	want := Config{
 		Format: 1, Catalog: "direct", CacheDir: cache, Concurrency: 32,
-		Credentials: Credentials{CurseForgeAPIKey: "env-cf", ModDexToken: "file-md", GitHubToken: "env-gh"},
+		Credentials: Credentials{CurseForgeAPIKey: "env-cf", ModDexToken: "", GitHubToken: "env-gh"},
+		InFile:      Credentials{CurseForgeAPIKey: "file-cf", ModDexToken: "file-md", GitHubToken: "file-gh"},
 		JavaPaths:   nil, AcceptEULA: false,
 	}
 	if err != nil || !reflect.DeepEqual(cfg, want) {
@@ -97,12 +98,17 @@ func TestLookupAndValue(t *testing.T) {
 	values := map[string]string{
 		"catalog": "moddex", "cache_dir": cache, "concurrency": strconv.Itoa(MaxConcurrency),
 		"java_paths": cache + string(os.PathListSeparator) + t.TempDir(), "accept_eula": "true",
-		"credentials.curseforge_api_key": "a", "credentials.moddex_token": "b", "credentials.github_token": "c",
 	}
 	for _, key := range Keys() {
 		canonical, secret, err := Lookup(strings.TrimPrefix(key, "credentials."))
 		if err != nil || canonical != key || secret != strings.HasPrefix(key, "credentials.") {
 			t.Errorf("Lookup(%s) = %s %v %v", key, canonical, secret, err)
+		}
+		if secret {
+			if err := Set(path, key, "s3cret"); model.CodeOf(err) != model.CodeUsage || strings.Contains(err.Error(), "s3cret") {
+				t.Errorf("a credential was written to the file: %v", err)
+			}
+			continue
 		}
 		if err := Set(path, key, values[key]); err != nil {
 			t.Fatal(err)
@@ -120,6 +126,28 @@ func TestLookupAndValue(t *testing.T) {
 	var empty Config
 	if empty.Value("concurrency") != "" || empty.Value("nope") != "" {
 		t.Error("unset values must be empty")
+	}
+}
+
+func TestAddFromKeyring(t *testing.T) {
+	var cfg Config
+	for _, key := range CredentialKeys() {
+		cfg.AddFromKeyring(key, "")
+		if cfg.Value(key) != "" || len(cfg.Keyring) != 0 {
+			t.Fatalf("an empty %s was added", key)
+		}
+	}
+	cfg.AddFromKeyring("catalog", "x")
+	for _, key := range CredentialKeys() {
+		cfg.AddFromKeyring(key, key+"!")
+	}
+	for _, key := range CredentialKeys() {
+		if cfg.Value(key) != key+"!" {
+			t.Errorf("Value(%s) = %q", key, cfg.Value(key))
+		}
+	}
+	if !reflect.DeepEqual(cfg.Keyring, CredentialKeys()) || len(cfg.Keyring) != 3 || len(cfg.KeysInFile()) != 0 {
+		t.Errorf("got %+v", cfg)
 	}
 }
 

@@ -15,9 +15,6 @@ packdex needs no configuration. Settings are per user, in `config.toml` in the
 format = 1
 catalog = "auto"
 concurrency = 8
-
-[credentials]
-curseforge_api_key = "your own key"
 ```
 
 | Setting | Default | Meaning |
@@ -29,11 +26,6 @@ curseforge_api_key = "your own key"
 | `catalog` | `auto` | Where to look projects up: `auto` uses ModDex and falls back to the platforms, `moddex` fails instead of falling back, `direct` never calls ModDex |
 | `cache_dir` | `packdex` in the user cache folder | Downloads and cached responses |
 | `concurrency` | `8` | Parallel downloads, 1 to 32 |
-| `curseforge_api_key` | none | Your own CurseForge API key |
-| `moddex_token` | none | A ModDex token |
-| `github_token` | none | A GitHub token, for a higher GitHub rate limit |
-
-The credential settings go in the `[credentials]` table. All of them are optional.
 
 Launcher settings use one of the names `prism`, `pandora` or `cmd-launcher`:
 
@@ -49,16 +41,41 @@ flags.
 
 ```sh
 packdex config set concurrency 4
-packdex config set curseforge_api_key   # asks without showing it
 packdex config set catalog ""           # remove a setting
 packdex config get catalog
-packdex config list                     # secrets show as "set"
+packdex config list
 ```
 
-The environment variables `CURSEFORGE_API_KEY`, `MODDEX_TOKEN` and
-`GITHUB_TOKEN` win over the file. The flag `--catalog` wins for one run.
+The flag `--catalog` wins for one run.
 
 The file's [JSON Schema](spec/schemas/config.schema.json) helps editors.
+
+## Credentials
+
+All of them are optional.
+
+| Setting | Environment variable | Meaning |
+|---|---|---|
+| `curseforge_api_key` | `CURSEFORGE_API_KEY` | Your own CurseForge API key |
+| `moddex_token` | `MODDEX_TOKEN` | A ModDex token |
+| `github_token` | `GITHUB_TOKEN` | A GitHub token, for a higher GitHub rate limit |
+
+```sh
+packdex config set curseforge_api_key      # asks without showing it
+packdex config set curseforge_api_key ""   # delete it
+packdex config list                        # shows "set" and where it comes from
+```
+
+`config set` saves a credential in the system keyring: the macOS Keychain, the
+Windows Credential Manager, or a Secret Service such as GNOME Keyring or KWallet
+on Linux. packdex never writes one to a file. Where there is no keyring, as on
+most servers and in CI, use the environment variable. It also wins over the
+keyring.
+
+Older versions kept credentials in a `[credentials]` table of `config.toml`.
+packdex no longer uses them and warns until they are gone: `config set` saves the
+credential in the keyring and removes it from the file. If the file was ever
+committed or shared, get a new key from the service instead of moving the old one.
 
 ## Per pack, per computer
 

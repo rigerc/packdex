@@ -35,8 +35,9 @@ func (r *runner) configSet() *cobra.Command {
 	return &cobra.Command{
 		Use:   "set <key> [value...]",
 		Short: `Change a setting; "" removes it`,
-		Long: "Change a setting. Leave out the value of a credential to type it at a hidden\n" +
-			"prompt or pipe it in, which keeps it out of the shell history.\n" +
+		Long: "Change a setting. Credentials are saved in the system keyring, never in a file.\n" +
+			"Leave out the value of a credential to type it at a hidden prompt or pipe it\n" +
+			"in, which keeps it out of the shell history.\n" +
 			"For java_paths and launchers.<name>.command, give one item per argument.",
 		// Not cobra.RangeArgs: its message would be fine, but an unquoted secret
 		// with spaces must not be echoed either.
@@ -48,13 +49,13 @@ func (r *runner) configSet() *cobra.Command {
 			return nil
 		},
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return r.do(cmd, func(_ context.Context, d *app.Deps) (Output, error) {
+			return r.doLocal(cmd, func(ctx context.Context, d *app.Deps) (Output, error) {
 				none := Output{Data: nil, Text: nil, Warnings: nil}
 				value, err := r.configValue(args)
 				if err != nil {
 					return none, err
 				}
-				entry, err := d.ConfigSet(args[0], value)
+				entry, err := d.ConfigSet(ctx, args[0], value)
 				if err != nil {
 					return none, err
 				}
@@ -125,7 +126,12 @@ func (r *runner) configGet() *cobra.Command {
 		Short: "Show one setting",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return r.do(cmd, func(_ context.Context, d *app.Deps) (Output, error) {
+			// Only a credential needs the keyring.
+			run := r.doLocal
+			if _, secret, err := userconfig.Lookup(args[0]); err == nil && secret {
+				run = r.do
+			}
+			return run(cmd, func(_ context.Context, d *app.Deps) (Output, error) {
 				entry, err := d.ConfigGet(args[0])
 				if err != nil {
 					return Output{Data: nil, Text: nil, Warnings: nil}, err
@@ -158,6 +164,8 @@ func (r *runner) configList() *cobra.Command {
 							note := ""
 							if e.Environment {
 								note = " (from the environment or a flag)"
+							} else if e.Keyring {
+								note = " (from the system keyring)"
 							}
 							p.line("%s = %s%s", e.Key, e.Value, note)
 						}
@@ -175,7 +183,7 @@ func (r *runner) configPath() *cobra.Command {
 		Short: "Show where config.toml is",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			return r.do(cmd, func(_ context.Context, d *app.Deps) (Output, error) {
+			return r.doLocal(cmd, func(_ context.Context, d *app.Deps) (Output, error) {
 				return Output{
 					Data: JSON[struct {
 						Path string `json:"path"`

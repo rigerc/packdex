@@ -8,7 +8,7 @@ packdex init [dir] --minecraft 1.21.1
 ```
 
 Creates `packdex.toml`, `packdex.lock`, the `files/` and `jars/` folders and
-`.gitignore` lines. It never overwrites a pack. In a terminal it asks for what
+`.gitignore` lines, which also keep `.env` files out of Git. It never overwrites a pack. In a terminal it asks for what
 no flag gave.
 
 The NeoForge version is picked for you: the newest release for the requested

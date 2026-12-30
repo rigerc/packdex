@@ -9,19 +9,45 @@ exec packdex config set concurrency 4
 exec packdex config get concurrency
 stdout '^4$'
 
+# Without a keyring a credential is refused, never written to a file.
+stdin token
+fails 1 packdex config set curseforge_api_key
+stderr 'environment variable CURSEFORGE_API_KEY'
+! stderr s3cret
+! grep s3cret user/config.toml
+exec packdex config set curseforge_api_key ''
+exec packdex config list
+! stderr .
+
+# A keyring that fails is reported once, and not by commands that do not need it.
+env PACKDEX_TEST_KEYRING=locked
+exec packdex config list
+stderr -count=1 'cannot read credentials'
+exec packdex config path
+! stderr .
+exec packdex config get catalog
+! stderr .
+fails 1 packdex config set curseforge_api_key s3cret
+! stderr s3cret
+
+mkdir keyring
+env PACKDEX_TEST_KEYRING=$WORK/keyring
 stdin token
 exec packdex config set curseforge_api_key
 ! stdout s3cret
 ! stderr s3cret
 exec packdex config list
-stdout 'credentials.curseforge_api_key = set'
+stdout 'credentials.curseforge_api_key = set \(from the system keyring\)'
+! grep s3cret user/config.toml
+grep s3cret keyring/curseforge_api_key
 ! stdout s3cret
 exec packdex config get credentials.curseforge_api_key --json
 stdout '"value": "set"'
 ! stdout s3cret
 exec packdex config set github_token s3cret-arg --json
 ! stdout s3cret
-grep s3cret-arg user/config.toml
+! grep s3cret-arg user/config.toml
+grep s3cret-arg keyring/github_token
 
 env MODDEX_TOKEN=from-env
 exec packdex config list
@@ -67,7 +93,30 @@ exec packdex config set launchers.prism.dir ''
 exec packdex config set github_token ''
 exec packdex config get github_token
 ! stdout set
+! exists keyring/github_token
 
+# Credentials of an older version stay unused in the file until they are moved.
+cp old.toml user/config.toml
+env MODDEX_TOKEN=
+exec packdex config get moddex_token
+! stdout set
+stderr 'config.toml holds credentials.moddex_token, credentials.github_token'
+! stderr s3cret
+exec packdex config set github_token s3cret-new
+stderr 'config.toml holds credentials.moddex_token,'
+grep s3cret-new keyring/github_token
+exec packdex config set moddex_token ''
+! stderr .
+! grep s3cret user/config.toml
+grep 'concurrency = 3 # mine' user/config.toml
+
+-- old.toml --
+format = 1
+concurrency = 3 # mine
+
+[credentials]
+moddex_token = 's3cret-old'
+github_token = 's3cret-old'
 -- token --
 s3cret
 -- empty --

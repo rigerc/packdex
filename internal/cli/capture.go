@@ -17,7 +17,7 @@ func (r *runner) captureCommand() *cobra.Command {
 		Long:  "Copy files changed in the game folder into files/. Without a path, only list them.",
 	}
 	cmd.RunE = func(cmd *cobra.Command, args []string) error {
-		return r.do(cmd, func(_ context.Context, d *app.Deps) (Output, error) {
+		return r.doLocal(cmd, func(_ context.Context, d *app.Deps) (Output, error) {
 			res, err := d.Capture(app.CaptureRequest{WorkDir: r.env.Dir, Side: model.Side(side), Paths: args})
 			if err != nil {
 				return Output{Data: nil, Text: nil, Warnings: nil}, err

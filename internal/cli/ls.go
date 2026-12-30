@@ -21,7 +21,7 @@ func (r *runner) lsCommand() *cobra.Command {
 		Args:  cobra.NoArgs,
 	}
 	cmd.RunE = func(cmd *cobra.Command, _ []string) error {
-		return r.do(cmd, func(_ context.Context, d *app.Deps) (Output, error) {
+		return r.doLocal(cmd, func(_ context.Context, d *app.Deps) (Output, error) {
 			res, warnings, err := d.List(app.ListRequest{WorkDir: r.env.Dir, Side: model.Side(side), Type: model.Type(typ)})
 			if err != nil {
 				return Output{Data: nil, Text: nil, Warnings: warnings}, err

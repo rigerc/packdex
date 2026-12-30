@@ -484,9 +484,6 @@ defaults. `packdex config path` prints where it is.
 | `catalog` | `auto` | `auto`, `moddex` or `direct`. `--catalog` overrides it for one run |
 | `cache_dir` | see above | Shared download cache, an absolute path |
 | `concurrency` | `8` | Parallel downloads, 1 to 32 |
-| `credentials.curseforge_api_key` | | CurseForge API key |
-| `credentials.moddex_token` | | ModDex token |
-| `credentials.github_token` | | GitHub token |
 | `java_paths` | empty | Extra Java programs to consider for `run server`, tried first |
 | `launchers.<name>.command` | found on `PATH` | List: program and leading arguments, such as `["flatpak", "run", "org.prismlauncher.PrismLauncher"]` |
 | `launchers.<name>.dir` | see 4.4 | The launcher's data folder |
@@ -495,14 +492,34 @@ Unknown fields are errors. The [config schema](schemas/config.schema.json) lists
 fields that are implemented.
 
 `config set <key> [value]` changes one setting and `""` removes it. It keeps comments and order unless
-the file is written in a form it cannot edit by line. Leave out the value of a credential to type it at a
-hidden prompt or pipe it in, which keeps it out of the shell history. `config get` and `config list`
-show a credential only as `set`.
+the file is written in a form it cannot edit by line. `config.toml` MUST be created with mode 0600 where
+supported.
 
-Environment variables win over the file: `CURSEFORGE_API_KEY`, `MODDEX_TOKEN`, `GITHUB_TOKEN`. An empty
-one is ignored. `config.toml` MUST be created with mode 0600 where supported. Credentials MUST NOT appear
-in the manifest, lock, state, logs or errors, and MUST NOT be sent to any host but their own, including
-after a redirect.
+### 7.1 Credentials
+
+| Setting | Environment variable |
+|---|---|
+| `credentials.curseforge_api_key` | `CURSEFORGE_API_KEY` |
+| `credentials.moddex_token` | `MODDEX_TOKEN` |
+| `credentials.github_token` | `GITHUB_TOKEN` |
+
+A credential comes from its environment variable, else from the system keyring: the macOS Keychain, the
+Windows Credential Manager or a Linux Secret Service, under the service `packdex` and the setting's name
+without `credentials.`. An empty variable is ignored. `config set` saves one in the keyring and `""` deletes
+it. Leave out the value to type it at a hidden prompt or pipe it in, which keeps it out of the shell
+history. `config get` and `config list` show a credential only as `set`, and where it comes from.
+
+- packdex MUST NOT write a credential to a file. Without a keyring `config set` fails (`keyring`) and names
+  the environment variable.
+- Reading: no keyring is not an error and gives no warning. One that fails or does not answer in 30 seconds
+  gives the warning `keyring_failed` and is not asked again in that run.
+- Commands that need no credential do not open the keyring.
+- A `[credentials]` table in `config.toml`, which older versions wrote, is accepted but not used. Each run
+  warns (`credential_in_config`) until `config set` has saved or deleted each credential, which also removes
+  it from the file.
+
+Credentials MUST NOT appear in the manifest, lock, state, logs or errors, and MUST NOT be sent to any
+host but their own, including after a redirect.
 
 ## 8. Command output
 

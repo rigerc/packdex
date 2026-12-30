@@ -20,7 +20,7 @@ func (r *runner) initCommand() *cobra.Command {
 		Args:  cobra.MaximumNArgs(1),
 	}
 	cmd.RunE = func(cmd *cobra.Command, args []string) error {
-		return r.do(cmd, func(ctx context.Context, d *app.Deps) (Output, error) {
+		return r.doLocal(cmd, func(ctx context.Context, d *app.Deps) (Output, error) {
 			q.Dir = filepath.Clean(r.env.Dir)
 			if len(args) == 1 {
 				q.Dir = args[0]

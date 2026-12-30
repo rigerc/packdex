@@ -13,6 +13,7 @@ import (
 
 	"github.com/rigerc/packdex/internal/app"
 	"github.com/rigerc/packdex/internal/cli"
+	"github.com/rigerc/packdex/internal/secrets"
 )
 
 // version is set by release builds with -ldflags "-X main.version=...".
@@ -34,6 +35,7 @@ func run() int {
 		Environ: os.Environ(),
 		Dir:     dir, ConfigPath: "", Interactive: interactive,
 		Endpoints: app.Endpoints{ModDex: "", Modrinth: "", CurseForge: "", GitHub: "", Transport: nil},
+		Secrets:   secrets.System(),
 	}, os.Args[1:])
 }
 

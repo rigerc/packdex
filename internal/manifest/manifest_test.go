@@ -42,6 +42,8 @@ func TestParseErrors(t *testing.T) {
 		code      model.Code
 		want      string
 	}{
+		{"credentials table", header + "[credentials]\ncurseforge_api_key = \"s3cret\"\n", model.CodeManifestInvalid, "must not hold credentials"},
+		{"credential in an entry", header + "[mods]\nx = { github_token = \"s3cret\" }\n", model.CodeManifestInvalid, "must not hold credentials"},
 		{"unknown field has a line", header + "[mods]\nx = { pinn = \"1\" }\n", model.CodeManifestInvalid, "line 9: mods.x.pinn: unknown field"},
 		{"syntax has a line", header + "[mods\n", model.CodeManifestInvalid, "line 8"},
 		{"duplicate key", header + "[mods]\nx = {}\nx = {}\n", model.CodeManifestInvalid, "x"},

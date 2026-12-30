@@ -139,8 +139,9 @@ func (d *Deps) initLoader(ctx context.Context, minecraft, version string) (model
 		"could not read the NeoForge version list; using the built-in NeoForge " + fallback + ", which may be older than the latest", nil
 }
 
-// ignored are the folders of a pack that stay out of Git.
-var ignored = []string{"run/", "dist/", ".packdex/"}
+// ignored is what stays out of a pack's Git repository. packdex reads no .env
+// file, but people keep API keys in them.
+var ignored = []string{"run/", "dist/", ".packdex/", ".env", ".env.*"}
 
 // scaffold adds the folders and ignore lines of a pack folder to dir.
 func scaffold(dir string) error {
