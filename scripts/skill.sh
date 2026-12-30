@@ -1,8 +1,9 @@
 #!/bin/sh
-# Generates the agent skill in skills/packdex from the --help text of packdex,
-# which it builds from the source into a temporary folder. With --check it
+# Generates the agent skill in skills/packdex from the --help text of packdex.
+# Without a binary it builds packdex from the source into a temporary folder;
+# pass an already built one (named packdex) to skip that. With --check it
 # changes nothing and fails when the skill is outdated.
-# Usage: skill.sh [--check]
+# Usage: skill.sh [--check] [packdex binary]
 set -eu
 cd "$(dirname "$0")/.."
 
@@ -11,23 +12,27 @@ if [ "${1:-}" = --check ]; then
 	check=true
 	shift
 fi
+binary=${1:-}
 skill=skills/packdex
 
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 trap 'exit 1' HUP INT TERM
 
-# The help text does not depend on the version, so the plain build is enough.
-# The binary is named packdex: the generator takes the command name from it.
-mkdir "$tmp/bin"
-if ! "${GO:-go}" build -o "$tmp/bin/packdex" ./cmd/packdex >"$tmp/log" 2>&1; then
-	cat "$tmp/log" >&2
-	exit 1
+if [ -z "$binary" ]; then
+	# The help text does not depend on the version, so the plain build is enough.
+	# The binary is named packdex: the generator takes the command name from it.
+	mkdir "$tmp/bin"
+	binary=$tmp/bin/packdex
+	if ! "${GO:-go}" build -o "$binary" ./cmd/packdex >"$tmp/log" 2>&1; then
+		cat "$tmp/log" >&2
+		exit 1
+	fi
 fi
 
 # --notes takes a CSV record: the inner double quotes keep the commas in a note.
 # The generator does not sort --metadata, so do not pass more than one.
-if ! "${GO:-go}" run github.com/yardenshoham/cobra-to-skills@v0.1.0 generate "$tmp/bin/packdex" \
+if ! "${GO:-go}" run github.com/yardenshoham/cobra-to-skills@v0.1.0 generate "$binary" \
 	--output "$tmp/packdex" \
 	--name packdex \
 	--license MIT \

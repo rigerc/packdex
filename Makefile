@@ -99,14 +99,14 @@ secrets-staged:
 secrets-selftest:
 	sh scripts/secrets-selftest.sh $(GITLEAKS)
 
-# The agent skill in skills/packdex is generated from the --help text. The script
-# builds packdex itself, so no binary is needed. `build` does not update the
-# skill: `check` would then hide an outdated one.
+# The agent skill in skills/packdex is generated from the --help text. `build`
+# does not update it: `check` would then hide an outdated one. `skill` builds
+# packdex itself; `skill-check` reuses the binary that `check` builds anyway.
 skill:
 	GO='$(GO)' sh scripts/skill.sh
 
-skill-check:
-	GO='$(GO)' sh scripts/skill.sh --check
+skill-check: build
+	GO='$(GO)' sh scripts/skill.sh --check $(BIN)
 
 hooks-install:
 	git config --local core.hooksPath .githooks
