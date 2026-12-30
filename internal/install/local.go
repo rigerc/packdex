@@ -41,6 +41,54 @@ type Launcher struct {
 	Name     string `toml:"name"`
 	Instance string `toml:"instance"`
 	Managed  bool   `toml:"managed,omitempty"`
+	// Java is what packdex last wrote into the instance's Java settings; nil is
+	// nothing. A field that differs in the instance was changed by the user.
+	Java *model.JavaTable `toml:"java,omitempty"`
+}
+
+// GetJava returns the settings packdex last wrote into the instance.
+func (l Launcher) GetJava() model.JavaSettings {
+	settings, _, err := javaRecord(l.Java)
+	if err != nil {
+		return model.JavaSettings{} // ReadLocal has refused it already
+	}
+	return settings
+}
+
+// WithJava returns l with that record replaced.
+func (l Launcher) WithJava(s model.JavaSettings) Launcher {
+	l.Java = nil
+	if !s.IsZero() {
+		table := s.Table()
+		l.Java = &table
+	}
+	return l
+}
+
+// javaRecord reads the record field by field: the fields can be from different
+// times, so min_memory may be more than memory. On failure it also names the
+// wrong field.
+func javaRecord(t *model.JavaTable) (model.JavaSettings, string, error) {
+	var out model.JavaSettings
+	if t == nil {
+		return out, "", nil
+	}
+	for _, one := range []model.JavaTable{
+		{Memory: t.Memory, MinMemory: nil, Flags: nil},
+		{Memory: nil, MinMemory: t.MinMemory, Flags: nil},
+		{Memory: nil, MinMemory: nil, Flags: t.Flags},
+	} {
+		s, field, err := one.Settings()
+		if err != nil {
+			return out, field, err
+		}
+		out.Memory += s.Memory
+		out.MinMemory += s.MinMemory
+		if s.Flags != nil {
+			out.Flags = s.Flags
+		}
+	}
+	return out, "", nil
 }
 
 // Get returns the remembered folder of a side, or "".
@@ -131,6 +179,9 @@ func readLocal(packDir string, git GitOptions) (Local, error) {
 		if err := checkLauncher(*l.Launcher); err != nil {
 			return bad(err, err.Error())
 		}
+		if _, field, err := javaRecord(l.Launcher.Java); err != nil {
+			return Local{}, javaFailure(err, fmt.Sprintf("%s: launcher.java.%s", path, field))
+		}
 	}
 	return readJava(path, l, file.Java)
 }
@@ -184,6 +235,9 @@ func WriteLocal(packDir string, l Local) error {
 	if l.Launcher != nil {
 		if err := checkLauncher(*l.Launcher); err != nil {
 			return fail(model.CodeManifestInvalid, "Fix the launcher link", err, "local.toml %s", err.Error())
+		}
+		if _, field, err := javaRecord(l.Launcher.Java); err != nil {
+			return javaFailure(err, "local.toml: launcher.java."+field)
 		}
 	}
 	l.Format = localFormat

@@ -231,12 +231,12 @@ func TestLocalJavaSurvivesOtherCommands(t *testing.T) {
 			t.Fatalf("after %s: %+v %v", what, got, err)
 		}
 	}
-	if _, err := s.d.LauncherLink(context.Background(), LauncherLinkRequest{WorkDir: s.pack, Launcher: "prism", Instance: "inst"}); err != nil {
+	if _, _, err := s.d.LauncherLink(context.Background(), LauncherLinkRequest{WorkDir: s.pack, Launcher: "prism", Instance: "inst"}); err != nil {
 		t.Fatal(err)
 	}
 	check("link")
 	s.fake.createPath = s.game
-	if _, err := s.d.LauncherCreate(context.Background(), LauncherCreateRequest{WorkDir: s.pack, Launcher: "prism", Instance: "new"}); err != nil {
+	if _, _, err := s.d.LauncherCreate(context.Background(), LauncherCreateRequest{WorkDir: s.pack, Launcher: "prism", Instance: "new"}); err != nil {
 		t.Fatal(err)
 	}
 	check("create")

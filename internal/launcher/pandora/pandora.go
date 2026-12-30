@@ -15,6 +15,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"time"
 	"unicode"
 
 	"github.com/rigerc/packdex/internal/launcher"
@@ -30,6 +31,8 @@ const (
 type Launcher struct {
 	rt        launcher.Runtime
 	processes launcher.ProcessLister
+	// settle is how long an open Pandora gets to notice a changed file.
+	settle time.Duration
 }
 
 // New returns a PandoraLauncher adapter that uses rt to run the launcher.
@@ -39,7 +42,7 @@ func New(rt launcher.Runtime) *Launcher {
 
 // newWith is New with its own process lister, for tests.
 func newWith(rt launcher.Runtime, processes launcher.ProcessLister) *Launcher {
-	return &Launcher{rt: rt, processes: processes}
+	return &Launcher{rt: rt, processes: processes, settle: 500 * time.Millisecond}
 }
 
 // Name reports the launcher this adapter controls.
