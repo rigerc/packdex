@@ -69,6 +69,13 @@ func (d *Deps) Pair(ctx context.Context, dir, key, fileID string) (PairResult, [
 			}
 		}
 	}
+	if fileID == "" {
+		entries := make([]lock.Entry, len(keys))
+		for i, k := range keys {
+			entries[i] = pack.Lock.Entries[k]
+		}
+		resolve.WarmPairing(ctx, d.Platforms, entries)
+	}
 	next := copyEntries(pack.Lock)
 	for _, k := range keys {
 		e := pack.Lock.Entries[k]

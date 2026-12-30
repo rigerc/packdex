@@ -76,6 +76,27 @@ type Query struct {
 	Limit     int
 }
 
+// Needs names what is about to be asked of a platform one by one.
+type Needs struct {
+	Projects []string // IDs or slugs
+	Releases []string // version IDs
+	Hashes   []model.Hashes
+}
+
+// Warmer is a Platform that can fetch many answers in a few requests and keep
+// them for the calls that follow.
+type Warmer interface {
+	Warm(ctx context.Context, n Needs)
+}
+
+// Warm lets p fetch n in bulk if it can. It changes no result, only how many
+// requests it takes.
+func Warm(ctx context.Context, p Platform, n Needs) {
+	if w, ok := p.(Warmer); ok {
+		w.Warm(ctx, n)
+	}
+}
+
 // Platform can supply a file that can be verified. Errors are *model.Error
 // where a code applies: CodeNotFound, CodeNetwork, CodePlatform,
 // CodeRateLimited, CodeUnauthorized, CodeKeyMissing, CodeManualDownload.

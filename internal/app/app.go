@@ -63,6 +63,10 @@ type Deps struct {
 	launchers *launcher.Registry
 }
 
+// modrinthPerMinute stays below the 300 requests a minute that Modrinth allows an
+// address, to leave some for the browser and other tools of the same user.
+const modrinthPerMinute = 280
+
 // NewDeps wires the real clients.
 func NewDeps(version string, cfg userconfig.Config, configPath string, ep Endpoints) (*Deps, error) {
 	cache := cfg.CacheDir
@@ -74,15 +78,18 @@ func NewDeps(version string, cfg userconfig.Config, configPath string, ep Endpoi
 		cache = filepath.Join(dir, "packdex")
 	}
 	agent := "packdex/" + version
-	client := func(name string, retries int) *httpx.Client {
+	options := func(name string, retries int) httpx.Options {
 		dir := ""
 		if name != "" {
 			dir = filepath.Join(cache, "http", name)
 		}
-		return httpx.New(httpx.Options{UserAgent: agent, Timeout: 0, Retries: retries, MaxRetryAfter: 0, PerMinute: 0, CacheDir: dir, Transport: ep.Transport, Sleep: nil, Now: nil})
+		return httpx.Options{UserAgent: agent, Timeout: 0, Retries: retries, MaxRetryAfter: 0, PerMinute: 0, ResetHeader: "", CacheDir: dir, Transport: ep.Transport, Sleep: nil, Now: nil}
 	}
+	client := func(name string, retries int) *httpx.Client { return httpx.New(options(name, retries)) }
 
-	mr := modrinth.New(client("modrinth", 0), ep.Modrinth, cfg.Credentials.ModrinthToken)
+	limited := options("modrinth", 0)
+	limited.PerMinute, limited.ResetHeader = modrinthPerMinute, "X-Ratelimit-Reset"
+	mr := modrinth.New(httpx.New(limited), ep.Modrinth, cfg.Credentials.ModrinthToken)
 	cf := curseforge.New(client("curseforge", 0), ep.CurseForge, cfg.Credentials.CurseForgeAPIKey)
 	platforms := map[model.Source]platform.Platform{model.Modrinth: mr}
 	if cfg.Credentials.CurseForgeAPIKey != "" {

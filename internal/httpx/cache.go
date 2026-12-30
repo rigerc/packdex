@@ -21,6 +21,7 @@ import (
 type entry struct {
 	ETag    string      `json:"etag"`
 	Expires time.Time   `json:"expires"`
+	Tag     string      `json:"tag,omitempty"`
 	Header  http.Header `json:"header"`
 	Body    []byte      `json:"body"`
 	Sum     string      `json:"sum"`
@@ -66,7 +67,7 @@ func (c *Client) load(key string, limit int64) (entry, bool) {
 	}
 	data, err := os.ReadFile(c.path(key))
 	if err != nil || json.Unmarshal(data, &e) != nil || e.Sum != digest(e.Body) || int64(len(e.Body)) > limit {
-		return entry{ETag: "", Expires: time.Time{}, Header: nil, Body: nil, Sum: ""}, false
+		return entry{ETag: "", Expires: time.Time{}, Tag: "", Header: nil, Body: nil, Sum: ""}, false
 	}
 	return e, true
 }
@@ -80,6 +81,9 @@ func (c *Client) store(key string, req Request, resp Response) {
 		return
 	}
 	maxAge, noStore := cacheControl(resp.Header)
+	if len(resp.Header.Values("Cache-Control")) == 0 {
+		maxAge = req.Reuse.For
+	}
 	etag := resp.Header.Get("Etag")
 	if noStore || (etag == "" && maxAge <= 0) {
 		return
@@ -92,6 +96,7 @@ func (c *Client) store(key string, req Request, resp Response) {
 	data, err := json.Marshal(entry{
 		ETag:    etag,
 		Expires: c.opts.Now().Add(maxAge),
+		Tag:     req.Reuse.Tag,
 		Header:  header,
 		Body:    resp.Body,
 		Sum:     digest(resp.Body),

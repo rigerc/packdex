@@ -495,7 +495,7 @@ fields that are implemented.
 the file is written in a form it cannot edit by line. `config.toml` MUST be created with mode 0600 where
 supported.
 
-### 7.1 Credentials
+### 7.3 Credentials
 
 | Setting | Environment variable |
 |---|---|
@@ -523,6 +523,15 @@ history. `config get` and `config list` show a credential only as `set`, and whe
 
 Credentials MUST NOT appear in the manifest, lock, state, logs or errors, and MUST NOT be sent to any
 host but their own, including after a redirect.
+
+### 7.4 Requests to Modrinth
+
+Modrinth allows 300 API requests a minute for each address, with or without a token. packdex:
+
+- asks for projects, locked versions and hashes in bulk, and for nothing twice in one run;
+- sends at most 280 API requests a minute and then waits. Downloads do not count;
+- waits as long as Modrinth says, up to a minute, when it is refused for asking too often;
+- reuses a project's list of versions for up to 5 minutes, only while the project's `updated` time is the same.
 
 ## 8. Command output
 

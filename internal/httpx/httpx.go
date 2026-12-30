@@ -47,8 +47,12 @@ type Options struct {
 	// MaxRetryAfter is the longest Retry-After that is waited for. A longer one
 	// returns the StatusError at once. Default 60s.
 	MaxRetryAfter time.Duration
-	// PerMinute limits requests client-side; 0 is unlimited.
+	// PerMinute limits the requests of Do client-side; 0 is unlimited. Downloads
+	// do not count, since they come from another host than the API.
 	PerMinute int
+	// ResetHeader names a response header that gives, in seconds, when a rate
+	// limit ends. It stands in for a missing Retry-After. "" is none.
+	ResetHeader string
 	// CacheDir stores ETag responses; "" disables the cache. Responses to
 	// requests with a credential are cached separately from those without.
 	CacheDir  string
@@ -73,6 +77,16 @@ type Request struct {
 	Body       []byte
 	Credential *Credential
 	MaxBytes   int64 // response limit for Do, default 64 MiB
+	Reuse      Reuse
+}
+
+// Reuse says how long Do may answer from the cache when the server does not say.
+// The zero value is not at all.
+type Reuse struct {
+	For time.Duration
+	// Tag is what the caller knows of the current state of the resource. An
+	// answer cached under another tag is not reused.
+	Tag string
 }
 
 // Response is a fully read 2xx response.
@@ -145,7 +159,7 @@ func (c *Client) Do(ctx context.Context, req Request) (Response, error) {
 
 	key := c.cacheKey(req)
 	cached, hit := c.load(key, limit)
-	if hit && c.opts.Now().Before(cached.Expires) {
+	if hit && cached.Tag == req.Reuse.Tag && c.opts.Now().Before(cached.Expires) {
 		return cached.response(), nil
 	}
 	etag := ""
@@ -154,7 +168,7 @@ func (c *Client) Do(ctx context.Context, req Request) (Response, error) {
 	}
 
 	var out Response
-	err = c.retry(ctx, target.Host, func() (time.Duration, error) {
+	err = c.retry(ctx, target.Host, c.throttle, func() (time.Duration, error) {
 		ex, err := c.send(ctx, req, etag, false)
 		if err != nil {
 			return 0, err
@@ -206,7 +220,7 @@ func (c *Client) Stream(ctx context.Context, req Request) (io.ReadCloser, error)
 	}
 
 	var out io.ReadCloser
-	err = c.retry(ctx, target.Host, func() (time.Duration, error) {
+	err = c.retry(ctx, target.Host, context.Context.Err, func() (time.Duration, error) {
 		ex, err := c.send(ctx, req, "", true)
 		if err != nil {
 			return 0, err
@@ -253,11 +267,11 @@ type retryable struct{ err error }
 
 func (r retryable) Error() string { return r.err.Error() }
 
-// retry runs attempt under the rate limit until it succeeds, fails for good or
+// retry runs attempt, each time after wait, until it succeeds, fails for good or
 // the retries are used up. The duration is the server's Retry-After, or -1.
-func (c *Client) retry(ctx context.Context, host string, attempt func() (time.Duration, error)) error {
+func (c *Client) retry(ctx context.Context, host string, wait func(context.Context) error, attempt func() (time.Duration, error)) error {
 	for n := 0; ; n++ {
-		if err := c.throttle(ctx); err != nil {
+		if err := wait(ctx); err != nil {
 			return err
 		}
 		after, err := attempt()
@@ -387,6 +401,12 @@ func (c *Client) statusError(resp *http.Response) (time.Duration, error) {
 	// A partial error body is still useful, so a read failure is not reported.
 	body, _ := io.ReadAll(io.LimitReader(resp.Body, maxErrorBody))
 	after, ok := c.retryAfter(resp.Header.Get("Retry-After"))
+	if !ok && resp.StatusCode == http.StatusTooManyRequests && c.opts.ResetHeader != "" {
+		// 0 says nothing about how long to wait.
+		if after, ok = c.retryAfter(resp.Header.Get(c.opts.ResetHeader)); after == 0 {
+			ok = false
+		}
+	}
 	failed := &StatusError{Status: resp.StatusCode, Host: resp.Request.URL.Host, RetryAfter: after, Body: body}
 	if !ok {
 		after = -1

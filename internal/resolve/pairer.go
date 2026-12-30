@@ -29,6 +29,21 @@ type Pairer struct {
 	Fingerprint func(ctx context.Context, f model.FileRef) (uint32, error)
 }
 
+// WarmPairing fetches from Modrinth in bulk what pairing entries asks for.
+func WarmPairing(ctx context.Context, platforms map[model.Source]platform.Platform, entries []lock.Entry) {
+	needs := platform.Needs{Projects: nil, Releases: nil, Hashes: nil}
+	for _, e := range entries {
+		switch {
+		case e.Pairing.Exact():
+		case e.Source == model.Modrinth:
+			needs.Projects = append(needs.Projects, e.File().ProjectID)
+		case e.Source == model.CurseForge && e.File().Hashes.SHA1 != "":
+			needs.Hashes = append(needs.Hashes, model.Hashes{SHA1: e.File().Hashes.SHA1, SHA512: "", Fingerprint: 0})
+		}
+	}
+	platform.Warm(ctx, platforms[model.Modrinth], needs)
+}
+
 // Subject is what is being paired.
 type Subject struct {
 	Entry     lock.Entry
