@@ -72,7 +72,7 @@ func (r *runner) javaSet() *cobra.Command {
 	}
 	cmd.RunE = func(cmd *cobra.Command, args []string) error {
 		q := app.JavaSetRequest{
-			Dir: r.env.Dir, Side: javaSide(server), Local: local, Memory: nil, MinMemory: nil,
+			Dir: "", Side: javaSide(server), Local: local, Memory: nil, MinMemory: nil,
 			Flags: append([]string{}, args...), SetFlags: cmd.ArgsLenAtDash() >= 0,
 		}
 		if len(args) == 1 && args[0] == "" {
@@ -85,6 +85,7 @@ func (r *runner) javaSet() *cobra.Command {
 			q.MinMemory = &minMemory
 		}
 		return r.doLocal(cmd, func(_ context.Context, d *app.Deps) (Output, error) {
+			q.Dir = r.env.Dir // known only now: --dir may change it
 			res, warnings, err := d.JavaSet(q)
 			return javaResult(res, warnings, err, javaChangeText)
 		})

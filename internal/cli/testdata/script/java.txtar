@@ -68,3 +68,12 @@ stdout '"side": "client"'
 exec packdex java
 stdout 'memory +8G \(pack\)'
 ! stdout '10G'
+
+# --dir finds the pack from elsewhere.
+cd $WORK
+exec packdex --dir p java
+stdout 'memory +8G \(pack\)'
+exec packdex --dir p java set --server --memory 9G
+grep 'memory = "9G"' p/packdex.toml
+exec packdex -C p java unset --server
+! grep '9G' p/packdex.toml
