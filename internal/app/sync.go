@@ -96,11 +96,15 @@ func (d *Deps) waiting(p *Pack) []string {
 	return out
 }
 
-// readCached reads the jars that an import or an older packdex left unread, as
-// far as that needs no download. l is changed.
+// readCached reads the jars of the mods again, as far as that needs no
+// download, so that what an import left unread, and what an older packdex read
+// wrongly, are filled in from the jar. l is changed.
 func readCached(ctx context.Context, fetcher *fetch.Fetcher, l *lock.Lock) {
-	for _, key := range resolve.Unread(l) {
+	for _, key := range slices.Sorted(maps.Keys(l.Entries)) {
 		e := l.Entries[key]
+		if e.Type != model.TypeMod {
+			continue
+		}
 		got, ok := fetcher.Cached(ctx, e.File())
 		if !ok {
 			continue

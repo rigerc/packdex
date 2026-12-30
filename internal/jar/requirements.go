@@ -55,7 +55,7 @@ func parseRequirements(data []byte, mods map[string]string, out map[string][]mod
 		if strings.HasPrefix(line, "[") {
 			flush()
 			modID, versionRange, depType, mandatory, side = "", "", "", "", ""
-			inner := strings.Trim(line, "[] \t")
+			inner := strings.Trim(headerWithoutComment(line), "[] \t")
 			inner = strings.Trim(inner, "\"'")
 			head, owner, _ := strings.Cut(inner, ".")
 			inDeps = strings.EqualFold(strings.TrimSpace(head), "dependencies") && ownedBy(strings.Trim(owner, "\"' \t"), mods)
@@ -96,6 +96,26 @@ func parseRequirements(data []byte, mods map[string]string, out map[string][]mod
 	// A line longer than the limit, or a read failure, means the metadata
 	// was not read in full: the ranges parsed so far are incomplete.
 	return lines.Err()
+}
+
+// headerWithoutComment drops a trailing `# comment` from a table header, as in
+// `[[dependencies.main]] #optional`, which the MDK template writes. A `#` inside
+// quotes belongs to the name.
+func headerWithoutComment(line string) string {
+	var quote rune
+	for i, r := range line {
+		switch {
+		case quote != 0:
+			if r == quote {
+				quote = 0
+			}
+		case r == '"' || r == '\'':
+			quote = r
+		case r == '#':
+			return strings.TrimSpace(line[:i])
+		}
+	}
+	return line
 }
 
 // ownedBy reports whether dependencies of owner count. A file whose owner or
