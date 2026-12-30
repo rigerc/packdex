@@ -26,6 +26,8 @@ type ImportResult struct {
 	ResourcePacks int    `json:"resourcepacks"`
 	Shaders       int    `json:"shaders"`
 	Files         int    `json:"files"`
+	// Unlocked entries wait for a CurseForge API key.
+	Unlocked []string `json:"not_locked"`
 }
 
 // Import turns another pack format into a new pack folder.
@@ -58,6 +60,7 @@ func (d *Deps) Import(ctx context.Context, q ImportRequest) (ImportResult, []mod
 	res = ImportResult{
 		Dir: dir, Name: m.Name, Version: m.Version, Minecraft: m.Minecraft, LoaderVersion: m.Loader.Version,
 		Mods: len(m.Mods), ResourcePacks: len(m.ResourcePacks), Shaders: len(m.Shaders), Files: len(im.Files),
+		Unlocked: append([]string{}, im.Unlocked...),
 	}
 	return res, im.Warnings, scaffold(dir)
 }

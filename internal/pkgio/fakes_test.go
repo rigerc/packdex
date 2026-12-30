@@ -129,7 +129,7 @@ func (p *fakePlatform) ByHash(_ context.Context, hashes []model.Hashes) (map[mod
 	out := map[model.Hashes]platform.Release{}
 	for _, h := range hashes {
 		for _, r := range p.releases {
-			if r.File.Hashes.SHA1 == h.SHA1 {
+			if r.File.Hashes.SHA1 == h.SHA1 || h.SHA512 != "" && r.File.Hashes.SHA512 == h.SHA512 {
 				out[h] = r
 			}
 		}

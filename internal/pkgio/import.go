@@ -41,6 +41,9 @@ type Imported struct {
 	Lock     *lock.Lock
 	Files    []File
 	Warnings []model.Warning
+	// Unlocked are CurseForge entries of the manifest that are not in the lock,
+	// because locking them needs an API key.
+	Unlocked []string
 
 	stage string
 }
@@ -114,6 +117,7 @@ func newBuilder(o ImportOptions, src *source, stage string) *builder {
 		Lock:     &lock.Lock{Minecraft: "", Loader: model.Loader{Name: model.LoaderNeoForge, Version: ""}, Entries: map[string]lock.Entry{}},
 		Files:    nil,
 		Warnings: nil,
+		Unlocked: nil,
 		stage:    stage,
 	}
 	return &builder{
@@ -189,6 +193,8 @@ type incoming struct {
 	entry lock.Entry
 	rule  manifest.Entry
 	deps  []platform.Dependency
+	// unlocked leaves the entry out of the lock.
+	unlocked bool
 }
 
 // newIncoming starts an entry. side is what the platform detected, wanted what
@@ -232,8 +238,9 @@ func newIncoming(typ model.Type, slug, name, version string, ref model.FileRef, 
 			Pairing:      pairing,
 			Files:        map[model.Source]model.FileRef{ref.Source: ref},
 		},
-		rule: rule,
-		deps: nil,
+		rule:     rule,
+		deps:     nil,
+		unlocked: false,
 	}
 }
 
@@ -246,7 +253,7 @@ func (b *builder) add(in incoming) (string, error) {
 	if err := b.claim(e.Path(), "another entry"); err != nil {
 		return "", err
 	}
-	taken := func(key string) bool { _, ok := b.out.Lock.Entries[key]; return ok }
+	taken := func(key string) bool { _, _, ok := b.out.Manifest.Find(key); return ok }
 	key, err := model.KeyFromSlug(in.slug, taken)
 	if err != nil {
 		key, err = model.KeyFromSlug(string(e.Type), taken)
@@ -269,16 +276,21 @@ func (b *builder) add(in incoming) (string, error) {
 		in.rule.Modrinth = project
 	case model.CurseForge:
 		in.rule.Source, in.rule.CurseForge = model.CurseForge, ""
-		if project != "" {
+		// An unlocked entry was not looked up, so its slug is only a guess.
+		if project != "" || in.unlocked {
 			in.rule.CurseForge = ref.ProjectID
 		}
 	default:
 		in.rule.Source = e.Source
 	}
+	b.out.Manifest.Table(e.Type)[key] = in.rule
+	if in.unlocked {
+		b.out.Unlocked = append(b.out.Unlocked, key)
+		return key, nil
+	}
 	request := in.rule.Request
 	e.Request = &request
 	b.out.Lock.Entries[key] = e
-	b.out.Manifest.Table(e.Type)[key] = in.rule
 	if ref.ProjectID != "" {
 		b.projects[string(e.Source)+":"+ref.ProjectID] = key
 		b.deps[key] = in.deps
@@ -313,16 +325,12 @@ func (b *builder) finish() error {
 	}
 	slices.SortFunc(b.out.Files, func(x, y File) int { return strings.Compare(x.Path, y.Path) })
 	// SPEC 4.1: a file under files/ may not take the path of an entry.
-	installed := map[string]string{}
-	for key, e := range b.out.Lock.Entries {
-		installed[model.FoldPath(e.Path())] = key
-	}
 	for _, f := range b.out.Files {
 		parts := strings.SplitN(f.Path, "/", 3)
 		if parts[0] != "files" || len(parts) < 3 {
 			continue
 		}
-		if key, ok := installed[model.FoldPath(parts[2])]; ok {
+		if key, ok := b.paths[model.FoldPath(parts[2])]; ok {
 			return invalid("%s has the same path as the entry %s", f.Path, key)
 		}
 	}

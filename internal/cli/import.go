@@ -26,6 +26,9 @@ func (r *runner) importCommand() *cobra.Command {
 				Text: text(func(p *printer) {
 					p.line("Imported %s %s into %s", res.Name, res.Version, res.Dir)
 					p.line("%d mods, %d resource packs, %d shaders, %d files", res.Mods, res.ResourcePacks, res.Shaders, res.Files)
+					if n := len(res.Unlocked); n > 0 {
+						p.line("%d of them not locked yet", n)
+					}
 				}),
 				Warnings: warnings,
 			}, nil

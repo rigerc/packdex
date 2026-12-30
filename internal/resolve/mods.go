@@ -132,6 +132,18 @@ func Unread(l *lock.Lock) []string {
 	return out
 }
 
+// Unlocked lists the mods of the manifest that the lock does not have. What
+// they bring is unknown, so CheckMods needs unlisted while there are any.
+func Unlocked(l *lock.Lock, m *manifest.Manifest) []string {
+	var out []string
+	for _, k := range slices.Sorted(maps.Keys(m.Mods)) {
+		if _, ok := l.Entries[k]; !ok {
+			out = append(out, k)
+		}
+	}
+	return out
+}
+
 func settings(m *manifest.Manifest, key string) manifest.Entry {
 	var e manifest.Entry
 	if m != nil {

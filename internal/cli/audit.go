@@ -37,6 +37,9 @@ func auditText(p *printer, res app.AuditResult) {
 	if len(res.Unread) > 0 {
 		p.line("what mods need of each other was not fully checked: %d jars were not read yet. Run packdex install, then audit again", len(res.Unread))
 	}
+	if len(res.Unlocked) > 0 {
+		p.line("what mods need of each other was not checked: packdex.lock lacks %s", strings.Join(res.Unlocked, ", "))
+	}
 	if res.Unlisted {
 		p.line("what mods need of each other was not checked: files/ has mod jars that packdex.lock does not list")
 	}
