@@ -1,0 +1,38 @@
+format = 1
+name = "Forge Pony"
+version = "1.4.4-1.21.1"
+minecraft = "1.21.1"
+
+[loader]
+name = "neoforge"
+version = "21.1.219"
+
+[mods]
+better-modlist = {}
+connector = {}
+connector-extras = {}
+cull-leaves = {}
+emi = { side = "client" }
+entityculling = {}
+ferrite-core = {}
+forgified-fabric-api = {}
+hd-skins = {}
+immediatelyfast = {}
+iris = {}
+kirin = {}
+krypton-foxified = {}
+lambdynamiclights = {}
+midnightlib = {}
+mine-little-pony = {}
+modernfix = {}
+no-chat-reports = {}
+no-chat-restrictions = {}
+noisium = {}
+presence-footsteps = {}
+reeses-sodium-options = {}
+sodium = {}
+sodium-extra = {}
+sodium-shadowy-path-blocks = {}
+unicopia = { optional = true }
+xaeros-minimap = { side = "client" }
+xaeros-world-map = { side = "client" }
