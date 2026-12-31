@@ -186,6 +186,12 @@ func TestSearch(t *testing.T) {
 		got[0].IconURL != sodiumIcon || got[0].Categories != nil {
 		t.Fatalf("got %+v", got)
 	}
+	if _, err := c.Search(context.Background(), platform.Query{Text: "", Type: model.TypeMod, Minecraft: "", Loader: "quilt", Limit: 0}); err != nil {
+		t.Fatal(err)
+	}
+	if want := `[["project_type:mod"],["categories:quilt","categories:fabric"]]`; facets != want {
+		t.Fatalf("facets %s", facets)
+	}
 	if _, err := c.Search(context.Background(), platform.Query{
 		Text: "", Type: "", Minecraft: "", Loader: "neoforge", Limit: 0,
 	}); err != nil {

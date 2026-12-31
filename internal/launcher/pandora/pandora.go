@@ -86,6 +86,9 @@ func (l *Launcher) Create(_ context.Context, s launcher.Spec) (launcher.Instance
 	if err := checkName(s.Name); err != nil {
 		return launcher.Instance{}, err
 	}
+	if err := checkLoader(s.Loader); err != nil {
+		return launcher.Instance{}, err
+	}
 	dir, err := l.dataDir()
 	if err != nil {
 		return launcher.Instance{}, err
@@ -131,11 +134,25 @@ func (l *Launcher) Create(_ context.Context, s launcher.Spec) (launcher.Instance
 	}, nil
 }
 
+// checkLoader refuses Quilt: Pandora would start the game without any loader.
+func checkLoader(name string) error {
+	if name != model.LoaderQuilt {
+		return nil
+	}
+	return &model.Error{
+		Code: model.CodeUsage, Message: "PandoraLauncher has no support for Quilt",
+		Hint: "Use " + string(model.LauncherPrism) + " or " + string(model.LauncherCmdLauncher), Entries: nil, Err: nil,
+	}
+}
+
 // SetVersions updates the Minecraft and loader fields in info_v1.json while
 // keeping every other setting as it was.
 func (l *Launcher) SetVersions(_ context.Context, i launcher.Instance, s launcher.Spec) error {
 	root, err := l.instanceRoot(i)
 	if err != nil {
+		return err
+	}
+	if err := checkLoader(s.Loader); err != nil {
 		return err
 	}
 	path := filepath.Join(root, "info_v1.json")

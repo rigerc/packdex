@@ -78,6 +78,7 @@ type pack struct {
 	accept        []string // other Minecraft versions, tried in this order
 	loader        string
 	loaderVersion string
+	otherLoader   bool // the lock is for another one, whose view of the jars it holds
 }
 
 // Resolve re-resolves the named keys against the manifest and returns a new

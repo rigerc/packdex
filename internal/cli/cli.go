@@ -149,7 +149,7 @@ func (r *reported) Unwrap() error { return r.err }
 func (r *runner) root() *cobra.Command {
 	root := &cobra.Command{
 		Use:           "packdex",
-		Short:         "Build and maintain NeoForge modpacks for Modrinth and CurseForge",
+		Short:         "Build and maintain NeoForge, Fabric and Quilt modpacks for Modrinth and CurseForge",
 		Version:       r.env.Version,
 		SilenceErrors: true,
 		SilenceUsage:  true,

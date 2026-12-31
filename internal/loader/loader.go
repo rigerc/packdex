@@ -3,8 +3,7 @@
 // versions belong to a Minecraft version's line, and what installing the
 // loader's server side needs. Its values only carry facts: the registry and
 // the range parser read nothing but their arguments. The one exception is
-// Client (client.go), which reads version lists from the NeoForge maven for
-// init. Loaders know nothing about launchers; a launcher adapter that needs a
+// Client (client.go), which reads the version lists that the loaders publish. Loaders know nothing about launchers; a launcher adapter that needs a
 // loader-specific identifier, such as Prism's component uid, maps loader names
 // itself.
 package loader
@@ -62,6 +61,9 @@ type ModRules interface {
 	ModSatisfies(version, rng string) (ok, readable bool)
 	// CompareMods orders two versions of a mod as the loader does.
 	CompareMods(a, b string) int
+	// PicksNewest says which copy of a mod starts when jars bring several: always
+	// the newest, or else any that suits the other mods.
+	PicksNewest() bool
 }
 
 // ServerInstaller is the knowledge needed to install the loader's server side
@@ -92,8 +94,8 @@ type LineChecker interface {
 }
 
 // CheckLine validates a loader version against the Minecraft version for the
-// named loader. Loaders without line knowledge accept every well-shaped
-// version; an unknown loader name is an error.
+// named loader. Loaders without line knowledge, whose versions run on every
+// Minecraft version, accept every well-shaped one; an unknown loader name is an error.
 func CheckLine(name, minecraft, version string) error {
 	l, err := Get(name)
 	if err != nil {
@@ -101,6 +103,12 @@ func CheckLine(name, minecraft, version string) error {
 	}
 	if line, ok := l.(LineChecker); ok {
 		return line.CheckLine(minecraft, version)
+	}
+	if !l.ValidVersion(version) {
+		return &model.Error{
+			Code: model.CodeManifestInvalid, Message: fmt.Sprintf("%q is not a %s version", version, l.Display()),
+			Hint: "Use a version as " + l.Display() + " publishes it, such as " + l.VersionExample(), Entries: nil, Err: nil,
+		}
 	}
 	return nil
 }
@@ -119,10 +127,16 @@ type ServerSpec struct {
 	// VersionDir is the libraries path of the installation, with forward
 	// slashes.
 	VersionDir string
-	// ArgsFile is the JVM arguments file the installer leaves in VersionDir,
-	// with forward slashes. It depends on the GOOS of the system that will run
-	// the server.
-	ArgsFile string
+	// LaunchFile is what the installer leaves to start the server from, with
+	// forward slashes: the JVM arguments file, which depends on the GOOS of the
+	// system that will run the server, or a jar.
+	LaunchFile string
+	// Marker is the file in which packdex notes a finished installation, and
+	// Installed what it holds then.
+	Marker, Installed string
+	// Extra is another file that the installer leaves in the server folder
+	// itself, or "".
+	Extra string
 }
 
 // Default is the name of the loader of a new pack.
@@ -130,7 +144,7 @@ const Default = model.LoaderNeoForge
 
 // All lists the supported loaders in a stable order.
 func All() []Loader {
-	return []Loader{neoforgeLoader{}}
+	return []Loader{neoforgeLoader{}, fabricLoader{}, quiltLoader{}}
 }
 
 // ByName returns the loader with that exact name.
@@ -171,6 +185,18 @@ func Server(name string) (ServerInstaller, error) {
 	return s, nil
 }
 
+// FileTags is FileLoaders of the loader with that name; a name that is not a
+// supported loader stands for itself.
+func FileTags(name, minecraft string) []string {
+	if l, ok := ByName(name); ok {
+		return l.FileLoaders(minecraft)
+	}
+	if name == "" {
+		return nil
+	}
+	return []string{name}
+}
+
 // Display returns the loader's name for messages; an unknown one stays as it is.
 func Display(name string) string {
 	if l, ok := ByName(name); ok {
@@ -185,29 +211,19 @@ func Valid(name string) bool {
 	return ok
 }
 
-// Names returns the supported loader names, quoted and comma separated:
-// `"neoforge"`, or `"neoforge", "fabric"` with two loaders.
+// Names returns a phrase of the supported loader names in quotes, for messages.
 func Names() string {
-	quoted := make([]string, 0, len(All()))
-	for _, l := range All() {
-		quoted = append(quoted, strconv.Quote(l.Name()))
-	}
-	return strings.Join(quoted, ", ")
+	return phrase(func(l Loader) string { return strconv.Quote(l.Name()) })
 }
 
-// Supported returns a phrase naming the supported loaders, for messages:
-// "NeoForge", or "NeoForge or Fabric" with two loaders.
-func Supported() string {
-	shown := make([]string, 0, len(All()))
+// Supported returns a phrase naming the supported loaders for a person.
+func Supported() string { return phrase(Loader.Display) }
+
+func phrase(name func(Loader) string) string {
+	var shown []string
 	for _, l := range All() {
-		shown = append(shown, l.Display())
+		shown = append(shown, name(l))
 	}
-	switch len(shown) {
-	case 0:
-		return "none"
-	case 1:
-		return shown[0]
-	default:
-		return strings.Join(shown[:len(shown)-1], ", ") + " or " + shown[len(shown)-1]
-	}
+	last := len(shown) - 1
+	return strings.Join(shown[:last], ", ") + " or " + shown[last]
 }

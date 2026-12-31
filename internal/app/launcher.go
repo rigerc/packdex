@@ -1,6 +1,7 @@
 package app
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"io"
@@ -34,6 +35,7 @@ type LauncherInstance struct {
 	Name          string `json:"name"`
 	Path          string `json:"path"`
 	Minecraft     string `json:"minecraft"`
+	Loader        string `json:"loader"`
 	LoaderVersion string `json:"loader_version"`
 	Linked        bool   `json:"linked,omitempty"`
 }
@@ -78,6 +80,7 @@ type LauncherLinkResult struct {
 	Instance      string `json:"instance"`
 	Path          string `json:"path"`
 	Minecraft     string `json:"minecraft"`
+	Loader        string `json:"loader"`
 	LoaderVersion string `json:"loader_version"`
 	Managed       bool   `json:"managed"`
 }
@@ -104,6 +107,7 @@ type PlayResult struct {
 	Instance      string          `json:"instance"`
 	Path          string          `json:"path"`
 	Minecraft     string          `json:"minecraft"`
+	Loader        string          `json:"loader"`
 	LoaderVersion string          `json:"loader_version"`
 	Managed       bool            `json:"managed"`
 	Updated       bool            `json:"updated"`
@@ -210,7 +214,7 @@ func (d *Deps) LauncherList(ctx context.Context, q LauncherListRequest) (Launche
 	res.Launcher = string(parsed)
 	for _, inst := range instances {
 		res.Instances = append(res.Instances, LauncherInstance{
-			Name: inst.Name, Path: inst.Path, Minecraft: inst.Minecraft, LoaderVersion: inst.LoaderVersion,
+			Name: inst.Name, Path: inst.Path, Minecraft: inst.Minecraft, Loader: inst.Loader, LoaderVersion: inst.LoaderVersion,
 			Linked: string(parsed) == linkedLauncher && inst.Name == linkedInstance,
 		})
 	}
@@ -255,7 +259,7 @@ func (d *Deps) LauncherLink(ctx context.Context, q LauncherLinkRequest) (Launche
 	}
 	res = LauncherLinkResult{
 		Launcher: string(parsed), Instance: inst.Name, Path: inst.Path,
-		Minecraft: inst.Minecraft, LoaderVersion: inst.LoaderVersion, Managed: managed,
+		Minecraft: inst.Minecraft, Loader: inst.Loader, LoaderVersion: inst.LoaderVersion, Managed: managed,
 	}
 	return res, nil
 }
@@ -295,7 +299,7 @@ func (d *Deps) LauncherCreate(ctx context.Context, q LauncherCreateRequest) (Lau
 	}
 	res = LauncherLinkResult{
 		Launcher: string(parsed), Instance: inst.Name, Path: inst.Path,
-		Minecraft: p.Manifest.Minecraft, LoaderVersion: p.Manifest.Loader.Version, Managed: true,
+		Minecraft: p.Manifest.Minecraft, Loader: p.Manifest.Loader.Name, LoaderVersion: p.Manifest.Loader.Version, Managed: true,
 	}
 	return res, nil
 }
@@ -336,7 +340,7 @@ func (d *Deps) Play(ctx context.Context, q PlayRequest) (PlayResult, []model.War
 	}
 	res = PlayResult{
 		Launcher: string(parsed), Instance: inst.Name, Path: inst.Path,
-		Minecraft: inst.Minecraft, LoaderVersion: inst.LoaderVersion,
+		Minecraft: inst.Minecraft, Loader: inst.Loader, LoaderVersion: inst.LoaderVersion,
 		Managed: local.Launcher.Managed, Updated: false, Changed: false, Actions: []InstallAction{}, Started: false,
 	}
 	var warnings []model.Warning
@@ -371,14 +375,16 @@ func (d *Deps) Play(ctx context.Context, q PlayRequest) (PlayResult, []model.War
 		}
 	}
 	wantMC, wantLoader := p.Manifest.Minecraft, p.Manifest.Loader.Version
-	res.Minecraft, res.LoaderVersion = wantMC, wantLoader
-	if inst.Minecraft != wantMC || inst.LoaderVersion != wantLoader {
+	res.Minecraft, res.Loader, res.LoaderVersion = wantMC, p.Manifest.Loader.Name, wantLoader
+	// A launcher need not tell the loader; its version must be right anyway.
+	otherLoader := inst.Loader != "" && inst.Loader != p.Manifest.Loader.Name
+	if inst.Minecraft != wantMC || inst.LoaderVersion != wantLoader || otherLoader {
 		if !local.Launcher.Managed {
 			display := loader.Display(p.Manifest.Loader.Name)
 			return res, warnings, &model.Error{
 				Code: model.CodeConflict,
 				Message: fmt.Sprintf("instance %s uses Minecraft %s and %s %s, but the pack needs Minecraft %s and %s %s",
-					inst.Name, describeVersion(inst.Minecraft), display, describeVersion(inst.LoaderVersion), wantMC, display, wantLoader),
+					inst.Name, describeVersion(inst.Minecraft), loader.Display(cmp.Or(inst.Loader, p.Manifest.Loader.Name)), describeVersion(inst.LoaderVersion), wantMC, display, wantLoader),
 				Hint: "Change the instance's versions in " + string(parsed) + ", or create one with packdex launcher create " +
 					string(parsed) + " <instance>", Entries: nil, Err: nil,
 			}

@@ -22,6 +22,7 @@ type InitRequest struct {
 	Name          string // default: the folder name
 	Version       string // default 0.1.0
 	Minecraft     string
+	Loader        string // "" is loader.Default
 	LoaderVersion string // "" picks the newest loader release for Minecraft
 }
 
@@ -31,6 +32,7 @@ type InitResult struct {
 	Name          string `json:"name"`
 	Version       string `json:"version"`
 	Minecraft     string `json:"minecraft"`
+	Loader        string `json:"loader"`
 	LoaderVersion string `json:"loader_version"`
 	// LoaderNotice is set when the loader version came from the built-in
 	// table instead of the maven, and may be older than the latest.
@@ -49,8 +51,14 @@ func (d *Deps) Init(ctx context.Context, q InitRequest) (InitResult, error) {
 	if q.Version == "" {
 		q.Version = DefaultPackVersion
 	}
+	if q.Loader == "" {
+		q.Loader = loader.Default
+	}
+	if !loader.Valid(q.Loader) {
+		return res, usage(fmt.Sprintf("unsupported loader %q", q.Loader), "Use "+loader.Names())
+	}
 	if q.Minecraft == "" {
-		return res, usage("--minecraft is needed", "For example --minecraft 1.21.1; the newest "+loader.Display(loader.Default)+" for it is picked")
+		return res, usage("--minecraft is needed", "For example --minecraft 1.21.1; the newest "+loader.Display(q.Loader)+" for it is picked")
 	}
 	if err := model.CheckMinecraft(q.Minecraft); err != nil {
 		var bad *model.Error
@@ -59,7 +67,7 @@ func (d *Deps) Init(ctx context.Context, q InitRequest) (InitResult, error) {
 		}
 		return res, err
 	}
-	chosen, notice, err := d.initLoader(ctx, loader.Default, q.Minecraft, q.LoaderVersion)
+	chosen, notice, err := d.initLoader(ctx, q.Loader, q.Minecraft, q.LoaderVersion)
 	if err != nil {
 		return res, err
 	}
@@ -95,7 +103,7 @@ func (d *Deps) Init(ctx context.Context, q InitRequest) (InitResult, error) {
 		}
 	}
 	res.Dir, res.Name, res.Version, res.Minecraft = q.Dir, q.Name, q.Version, q.Minecraft
-	res.LoaderVersion = chosen.Version
+	res.Loader, res.LoaderVersion = chosen.Name, chosen.Version
 	return res, nil
 }
 
@@ -120,7 +128,7 @@ func (d *Deps) initLoader(ctx context.Context, name, minecraft, version string) 
 		return model.Loader{Name: name, Version: version}, "", nil
 	}
 	if d.Loader != nil {
-		latest, err := d.Loader.Latest(ctx, minecraft)
+		latest, err := d.Loader.Latest(ctx, name, minecraft)
 		switch {
 		case ctx.Err() != nil:
 			return model.Loader{}, "", fmt.Errorf("looking up %s: %w", l.Display(), ctx.Err())

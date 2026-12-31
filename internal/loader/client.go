@@ -1,6 +1,7 @@
 package loader
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -12,32 +13,46 @@ import (
 	"github.com/rigerc/packdex/internal/model"
 )
 
-// mavenURL is the NeoForge maven's JSON list of released versions. 1.20.1 is
-// under the forge artifact; every later line is under neoforge.
-const mavenURL = "https://maven.neoforged.net/api/maven/versions/releases/net/neoforged/"
-
-// Client reads version lists from the NeoForge maven.
-type Client struct {
-	http *httpx.Client
-	base string // "" is mavenURL
+// Endpoints overrides the addresses of the version lists in tests; "" is the
+// real one. All end in a slash.
+type Endpoints struct {
+	NeoForge string // the maven's JSON lists of released versions
+	Fabric   string // the meta service, up to and including versions/
+	Quilt    string
 }
 
-// New builds a Client. base overrides the maven URL in tests.
-func New(h *httpx.Client, base string) *Client {
+// The real addresses. NeoForge for 1.20.1 is under the forge artifact; every
+// later line is under neoforge.
+const (
+	mavenURL  = "https://maven.neoforged.net/api/maven/versions/releases/net/neoforged/"
+	fabricURL = "https://meta.fabricmc.net/v2/versions/"
+	quiltURL  = "https://meta.quiltmc.org/v3/versions/"
+)
+
+// Client reads the version lists that the loaders publish.
+type Client struct {
+	http *httpx.Client
+	base Endpoints
+}
+
+// New builds a Client.
+func New(h *httpx.Client, base Endpoints) *Client {
+	base.NeoForge = cmp.Or(base.NeoForge, mavenURL)
+	base.Fabric = cmp.Or(base.Fabric, fabricURL)
+	base.Quilt = cmp.Or(base.Quilt, quiltURL)
 	return &Client{http: h, base: base}
 }
 
-func (c *Client) url(artifact string) string {
-	base := c.base
-	if base == "" {
-		base = mavenURL
+// Latest returns the newest release of the loader for the Minecraft version.
+// When NeoForge has only betas for it, the error names them.
+func (c *Client) Latest(ctx context.Context, name, minecraft string) (string, error) {
+	if name != model.LoaderNeoForge {
+		releases, err := c.metaReleases(ctx, name, minecraft)
+		if err != nil {
+			return "", err
+		}
+		return releases[0], nil
 	}
-	return base + artifact
-}
-
-// Latest returns the newest release of the Minecraft version's NeoForge
-// line. When the line has releases only as betas, the error names them.
-func (c *Client) Latest(ctx context.Context, minecraft string) (string, error) {
 	releases, betas, err := c.list(ctx, minecraft)
 	if err != nil {
 		return "", err
@@ -62,9 +77,12 @@ func (c *Client) Latest(ctx context.Context, minecraft string) (string, error) {
 	return releases[len(releases)-1].text, nil
 }
 
-// List returns the releases of the Minecraft version's NeoForge line, newest
+// List returns the releases of the loader for the Minecraft version, newest
 // first. Betas are not in the list; `init` offers the releases to pick from.
-func (c *Client) List(ctx context.Context, minecraft string) ([]string, error) {
+func (c *Client) List(ctx context.Context, name, minecraft string) ([]string, error) {
+	if name != model.LoaderNeoForge {
+		return c.metaReleases(ctx, name, minecraft)
+	}
 	releases, _, err := c.list(ctx, minecraft)
 	if err != nil {
 		return nil, err
@@ -74,6 +92,80 @@ func (c *Client) List(ctx context.Context, minecraft string) ([]string, error) {
 		out[len(releases)-1-i] = v.text
 	}
 	return out, nil
+}
+
+// metaVersion is one element of a list of Fabric's or Quilt's meta service.
+type metaVersion struct {
+	Version string `json:"version"`
+	Stable  bool   `json:"stable"`
+}
+
+func (c *Client) meta(ctx context.Context, name, list string) ([]metaVersion, error) {
+	l, err := Get(name)
+	if err != nil {
+		return nil, err
+	}
+	base := c.base.Fabric
+	if name == model.LoaderQuilt {
+		base = c.base.Quilt
+	}
+	found, err := httpx.DoJSON[[]metaVersion](ctx, c.http, httpx.Request{Method: http.MethodGet, URL: base + list})
+	if err != nil {
+		return nil, lookupError(err, "cannot read the "+l.Display()+" version list")
+	}
+	return found, nil
+}
+
+// metaReleases lists the releases of Fabric or Quilt, newest first; at least
+// one. They are the same for every Minecraft version that the loader supports.
+func (c *Client) metaReleases(ctx context.Context, name, minecraft string) ([]string, error) {
+	games, err := c.meta(ctx, name, "game")
+	if err != nil {
+		return nil, err
+	}
+	if !hasGame(games, minecraft) {
+		return nil, noMetaRelease(name, minecraft)
+	}
+	loaders, err := c.meta(ctx, name, "loader")
+	if err != nil {
+		return nil, err
+	}
+	// Quilt's list is not in order. Versions with a build number are from before
+	// any Minecraft version that packdex supports.
+	var out []string
+	stable := ""
+	for _, v := range loaders {
+		if !strings.ContainsAny(v.Version, "-+") {
+			out = append(out, v.Version)
+		}
+		if v.Stable && stable == "" {
+			stable = v.Version
+		}
+	}
+	slices.SortStableFunc(out, func(a, b string) int { return compareSemver(b, a) })
+	// Fabric recommends one version, which a newer one can wait to become.
+	if i := slices.Index(out, stable); i > 0 {
+		out = slices.Insert(slices.Delete(out, i, i+1), 0, stable)
+	}
+	if len(out) == 0 {
+		return nil, noMetaRelease(name, minecraft)
+	}
+	return out, nil
+}
+
+func noMetaRelease(name, minecraft string) error {
+	return &model.Error{
+		Code: model.CodeNoVersion, Message: Display(name) + " has no release for Minecraft " + minecraft,
+		Hint: "Choose another Minecraft version, or pin a version with --loader-version", Entries: nil, Err: nil,
+	}
+}
+
+func hasGame(games []metaVersion, minecraft string) bool {
+	// 1.21.0 is accepted for 1.21 but not published under that name.
+	if strings.Count(minecraft, ".") == 2 {
+		minecraft = strings.TrimSuffix(minecraft, ".0")
+	}
+	return slices.ContainsFunc(games, func(g metaVersion) bool { return g.Version == minecraft })
 }
 
 func lineOf(minecraft string) string {
@@ -100,10 +192,22 @@ func (c *Client) list(ctx context.Context, minecraft string) ([]version, []versi
 	return releases, betas, nil
 }
 
-// NewestWithRelease returns the first of the Minecraft versions that NeoForge
+// NewestWithRelease returns the first of the Minecraft versions that the loader
 // has a release for, or "" when none has one. A new Minecraft version often has
 // only betas for a while.
-func (c *Client) NewestWithRelease(ctx context.Context, minecrafts []string) (string, error) {
+func (c *Client) NewestWithRelease(ctx context.Context, name string, minecrafts []string) (string, error) {
+	if name != model.LoaderNeoForge {
+		games, err := c.meta(ctx, name, "game")
+		if err != nil {
+			return "", err
+		}
+		for _, minecraft := range minecrafts {
+			if hasGame(games, minecraft) {
+				return minecraft, nil
+			}
+		}
+		return "", nil
+	}
 	fetched := map[string][]string{}
 	for _, minecraft := range minecrafts {
 		line, err := neoforgeLine(minecraft)
@@ -127,7 +231,7 @@ func (c *Client) NewestWithRelease(ctx context.Context, minecrafts []string) (st
 func (c *Client) fetch(ctx context.Context, artifact string) ([]string, error) {
 	parsed, err := httpx.DoJSON[struct {
 		Versions []string `json:"versions"`
-	}](ctx, c.http, httpx.Request{Method: http.MethodGet, URL: c.url(artifact)})
+	}](ctx, c.http, httpx.Request{Method: http.MethodGet, URL: c.base.NeoForge + artifact})
 	if err != nil {
 		return nil, lookupError(err, "cannot read the NeoForge version list")
 	}

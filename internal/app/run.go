@@ -49,6 +49,7 @@ type RunServerRequest struct {
 type RunServerResult struct {
 	Folder         string      `json:"folder"`
 	Minecraft      string      `json:"minecraft"`
+	Loader         string      `json:"loader"`
 	LoaderVersion  string      `json:"loader_version"`
 	Java           server.Java `json:"java"`
 	Ready          bool        `json:"ready"`
@@ -64,7 +65,7 @@ type RunServerResult struct {
 // server has ended.
 func (d *Deps) RunServer(ctx context.Context, q RunServerRequest) (RunServerResult, []model.Warning, error) {
 	res := RunServerResult{
-		Folder: "", Minecraft: "", LoaderVersion: "", Java: server.Java{Path: "", Major: 0, Version: ""},
+		Folder: "", Minecraft: "", Loader: "", LoaderVersion: "", Java: server.Java{Path: "", Major: 0, Version: ""},
 		Ready: false, StartupSeconds: 0, CrashReport: "", Reasons: []string{}, Started: false,
 	}
 	var warnings []model.Warning
@@ -76,7 +77,7 @@ func (d *Deps) RunServer(ctx context.Context, q RunServerRequest) (RunServerResu
 	if err != nil {
 		return res, nil, err
 	}
-	res.Minecraft, res.LoaderVersion = p.Manifest.Minecraft, p.Manifest.Loader.Version
+	res.Minecraft, res.Loader, res.LoaderVersion = p.Manifest.Minecraft, p.Manifest.Loader.Name, p.Manifest.Loader.Version
 	if res.Folder, err = serverFolder(packDir, q.Check); err != nil {
 		return res, nil, err
 	}
@@ -105,7 +106,7 @@ func (d *Deps) RunServer(ctx context.Context, q RunServerRequest) (RunServerResu
 	}
 	defer func() { _ = held.Close() }()
 	if q.Check {
-		if err := emptyCheckFolder(res.Folder); err != nil {
+		if err := emptyCheckFolder(res.Folder, serverFiles(p.Manifest)); err != nil {
 			return res, warnings, err
 		}
 	}
@@ -151,7 +152,7 @@ func (d *Deps) RunServer(ctx context.Context, q RunServerRequest) (RunServerResu
 	}
 	q.Progress.say("starting the server")
 	run, err := server.Run(ctx, server.RunQuery{
-		Dir: res.Folder, Java: java, Loader: p.Manifest.Loader.Name, ArgsFile: installed.ArgsFile, Args: args, Env: env, Stdin: q.Stdin,
+		Dir: res.Folder, Java: java, Loader: p.Manifest.Loader.Name, LaunchFile: installed.LaunchFile, Args: args, Env: env, Stdin: q.Stdin,
 		Console: q.Console, Check: q.Check, Timeout: q.Timeout, Grace: 0, Now: d.Now,
 	})
 	// An interrupted check is reported like any server that did not get ready.

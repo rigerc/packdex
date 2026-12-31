@@ -25,6 +25,29 @@ func jarred(key, version string, side model.Side, nested map[string]string, requ
 	return e
 }
 
+// TestCheckModsAnyCopy: NeoForge starts the newest copy of a mod, while Fabric and
+// Quilt look for one that suits everybody.
+func TestCheckModsAnyCopy(t *testing.T) {
+	for name, want := range map[string]int{model.LoaderNeoForge: 1, model.LoaderFabric: 0, model.LoaderQuilt: 0} {
+		rng := "^11.0"
+		if name == model.LoaderNeoForge {
+			rng = "[11,12)"
+		}
+		l := &lock.Lock{Loader: model.Loader{Name: name}, Entries: map[string]lock.Entry{
+			"a":     jarred("a", "1", model.SideBoth, nil, map[string][]model.Requirement{"cloth": needs(rng, model.SideBoth)}),
+			"cloth": jarred("cloth", "11.1", model.SideBoth, nil, nil),
+			"nests": jarred("nests", "1", model.SideBoth, map[string]string{"cloth": "13.0"}, nil),
+		}}
+		if got := CheckMods(l, nil, false); len(got) != want {
+			t.Errorf("%s: %v", name, got)
+		}
+		delete(l.Entries, "cloth")
+		if got := CheckMods(l, nil, false); len(got) != 1 || got[0].Have != "13.0" {
+			t.Errorf("%s without a fitting copy: %v", name, got)
+		}
+	}
+}
+
 func TestCheckMods(t *testing.T) {
 	const both, client, server = model.SideBoth, model.SideClient, model.SideServer
 	off := false

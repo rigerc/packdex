@@ -158,7 +158,7 @@ func (b *builder) warn(message string, entries ...string) {
 }
 
 // findLoader finds the loader that a pack names among its versions, by the key
-// that the format uses for it. Any other loader is an error; one without a
+// that the format uses for it. Any other loader is an error, and so are two; one without a
 // version has an empty Version.
 func findLoader(versions map[string]string, key func(loader.Loader) string) (model.Loader, error) {
 	found := model.Loader{Name: "", Version: ""}
@@ -168,11 +168,18 @@ func findLoader(versions map[string]string, key func(loader.Loader) string) (mod
 		}
 		i := slices.IndexFunc(loader.All(), func(l loader.Loader) bool { return key(l) == name })
 		if i < 0 {
-			return found, invalid("the pack needs %s; only %s is supported", strconv.Quote(name), loader.Supported())
+			return found, invalid("the pack needs %s; only %s are supported", strconv.Quote(name), loader.Supported())
+		}
+		if found.Name != "" {
+			return found, severalLoaders()
 		}
 		found = model.Loader{Name: loader.All()[i].Name(), Version: versions[name]}
 	}
 	return found, nil
+}
+
+func severalLoaders() error {
+	return invalid("the pack names several loaders; packdex packs have one")
 }
 
 // setVersions records Minecraft and the loader, and fills the pack identity.

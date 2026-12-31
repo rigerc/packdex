@@ -65,7 +65,7 @@ internal/httpx/             User-Agent, retry, Retry-After, rate limit, ETag cac
 internal/platform/          Platform interface; modrinth/, curseforge/, github/
 internal/catalog/           Catalog interface and auto (fallback); moddex/, direct/
 internal/resolve/           choose version, dependencies, pairing; no network code
-internal/loader/            loader registry and facts: names, version shape, file tags, version lines, server install; the maven version-list client
+internal/loader/            loader registry and facts: names, version shape, file tags, version lines and order, ranges, server install; the version-list client
 internal/jar/               mod IDs, sha1, sha512, fingerprint
 internal/fetch/             parallel verified downloads, shared cache
 internal/install/           plan, apply, transaction, state, local.toml, Git source
@@ -360,4 +360,4 @@ in CI with longer runs nightly.
 5. Loader version checking and init picking the latest NeoForge: [PLAN-loader-version.md](PLAN-loader-version.md).
 6. Checking dependencies between mods: [PLAN-dependencies.md](PLAN-dependencies.md) (done).
 7. Web pages for packs, `packdex site`: [PLAN-site.md](PLAN-site.md) (done).
-8. Fabric and Quilt packs: [PLAN-fabric-quilt.md](PLAN-fabric-quilt.md).
+8. Fabric and Quilt packs: [PLAN-fabric-quilt.md](PLAN-fabric-quilt.md) (done).

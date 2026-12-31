@@ -169,13 +169,15 @@
       "properties": {
         "name": {
           "enum": [
-            "neoforge"
+            "neoforge",
+            "fabric",
+            "quilt"
           ],
-          "description": "Only NeoForge in format 1."
+          "description": "The mod loader. A pack has one."
         },
         "version": {
           "type": "string",
-          "description": "Exact loader version. For Minecraft 1.20.1, without the '1.20.1-' prefix.",
+          "description": "Exact loader version. For NeoForge on Minecraft 1.20.1, without the '1.20.1-' prefix.",
           "minLength": 1
         }
       },

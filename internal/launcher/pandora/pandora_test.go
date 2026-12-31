@@ -726,3 +726,19 @@ func TestRunningLooksAtProcesses(t *testing.T) {
 		t.Errorf("stale marker, no processes = %v", got)
 	}
 }
+
+// TestQuilt: Pandora reads an unknown loader as none, so it must not get one.
+func TestQuilt(t *testing.T) {
+	data := t.TempDir()
+	l := New(launcher.Runtime{Options: launcher.Options{Dir: data}})
+	if _, err := l.Create(t.Context(), launcher.Spec{Name: "q", Minecraft: "1.21.1", Loader: "quilt", LoaderVersion: "0.30.2"}); model.CodeOf(err) != model.CodeUsage {
+		t.Errorf("create: %v", err)
+	}
+	inst, err := l.Create(t.Context(), launcher.Spec{Name: "f", Minecraft: "1.21.1", Loader: "fabric", LoaderVersion: "0.20.1"})
+	if err != nil || inst.Loader != "fabric" {
+		t.Fatal(inst, err)
+	}
+	if err := l.SetVersions(t.Context(), inst, launcher.Spec{Name: "f", Minecraft: "1.21.1", Loader: "quilt", LoaderVersion: "0.30.2"}); model.CodeOf(err) != model.CodeUsage {
+		t.Errorf("set: %v", err)
+	}
+}

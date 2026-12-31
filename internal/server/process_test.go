@@ -81,7 +81,7 @@ func fakeQuery(t *testing.T, mode string) (RunQuery, *recorder) {
 		"GORACE=atexit_sleep_ms=0")
 	console := newRecorder()
 	return RunQuery{
-		Dir: t.TempDir(), Java: Java{Path: self, Major: 21, Version: "21"}, Loader: "neoforge", ArgsFile: "libraries/args.txt",
+		Dir: t.TempDir(), Java: Java{Path: self, Major: 21, Version: "21"}, Loader: "neoforge", LaunchFile: "libraries/args.txt",
 		Args: nil, Env: env, Stdin: nil, Console: console, Check: true, Timeout: patience, Grace: patience, Now: nil,
 	}, console
 }

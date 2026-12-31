@@ -2,7 +2,7 @@
 
 Install and start a local test server
 
-Install the server side of this pack with NeoForge and start it, in run/server
+Install the server side of this pack with its loader and start it, in run/server
 or the server folder last given to install --to. With --check it starts a new
 server in run/check, waits until it is ready, stops it and exits.
 

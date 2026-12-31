@@ -332,7 +332,9 @@ func TestSetVersions(t *testing.T) {
   "components": [
     {"uid": "net.minecraft", "version": "1.20.1", "important": true},
     {"uid": "net.neoforged", "version": "21.1.1", "important": true},
-    {"uid": "net.fabricmc.fabric-loader", "version": "0.15", "custom": "x"}
+    {"uid": "net.fabricmc.fabric-loader", "version": "0.15"},
+    {"uid": "net.fabricmc.intermediary", "version": "1.20.1", "dependencyOnly": true},
+    {"uid": "org.lwjgl3", "version": "3.3.1", "custom": "x"}
   ]
 }`, "minecraft")
 	p := newTestPrism(data, nil)
@@ -349,6 +351,10 @@ func TestSetVersions(t *testing.T) {
 		t.Fatalf("other fields lost: %+v", doc)
 	}
 	components, _ := doc["components"].([]any)
+	// Prism refuses a second loader, and adds the mappings itself.
+	if len(components) != 3 || componentVersion(doc, "net.fabricmc.fabric-loader") != "" {
+		t.Fatalf("components = %+v", components)
+	}
 	// The kept component's own settings must survive the update.
 	third, ok := components[2].(map[string]any)
 	if !ok || third["custom"] != "x" {
@@ -537,6 +543,28 @@ func TestStart(t *testing.T) {
 	p = newPrism(rt, nil)
 	if err := p.Start(context.Background(), inst, launcher.Join{}); model.CodeOf(err) != model.CodeUsage {
 		t.Errorf("empty command: %v", err)
+	}
+}
+
+// TestLoaders: every supported loader has its own component, and an instance can
+// move from one to another.
+func TestLoaders(t *testing.T) {
+	p := newTestPrism(t.TempDir(), nil)
+	inst, err := p.Create(t.Context(), launcher.Spec{Name: "i", Minecraft: "1.21.1", Loader: "fabric", LoaderVersion: "0.20.1"})
+	if err != nil || inst.Loader != "fabric" {
+		t.Fatal(inst, err)
+	}
+	for name, version := range map[string]string{"quilt": "0.30.2", "neoforge": "21.1.200", "fabric": "0.19.5"} {
+		if err := p.SetVersions(t.Context(), inst, launcher.Spec{Name: "i", Minecraft: "1.21.1", Loader: name, LoaderVersion: version}); err != nil {
+			t.Fatal(err)
+		}
+		got, err := p.Instances(t.Context())
+		if err != nil || len(got) != 1 || got[0].Loader != name || got[0].LoaderVersion != version {
+			t.Errorf("%s: %+v, %v", name, got, err)
+		}
+	}
+	if err := p.SetVersions(t.Context(), inst, launcher.Spec{Name: "i", Minecraft: "1.21.1", Loader: "rift", LoaderVersion: "1"}); model.CodeOf(err) != model.CodeUsage {
+		t.Errorf("unknown loader: %v", err)
 	}
 }
 

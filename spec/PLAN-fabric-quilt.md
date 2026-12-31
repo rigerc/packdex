@@ -1,7 +1,7 @@
 # Fabric and Quilt support: plan
 
 Exact formats: [SPEC.md](SPEC.md). Tasks: [IMPLEMENTATION.md](IMPLEMENTATION.md). Where they differ
-from this document, they win. Status: step 1 is done; step 2 is next. Researched 2026-12-30 against the live
+from this document, they win. Status: done, except the checks by hand in section 5 that section 7 lists. Researched 2026-12-30 against the live
 Fabric and Quilt meta services, Modrinth, Prism's metadata and the launchers' sources, and by running
 real Minecraft 1.21.1 servers with Fabric Loader 0.20.1 and Quilt Loader 0.30.2.
 
@@ -158,9 +158,20 @@ steps 4 and 5.
 | A pinned installer stops working for a new Minecraft version | Its version is one constant; a live test compares it with the published list |
 | Quilt sees little use | It is step 5 alone and can be dropped without touching Fabric |
 
-## 7. Open
+## 7. As built
 
 Decided: Quilt ships too, and `init` keeps `neoforge` as its default.
 
-1. Moving a pack between loaders. Editing `packdex.toml` by hand resolves every entry again, but step 4
-   must also make it read each jar again, since a jar for several loaders says something else to each.
+- **Real packs.** 638 jars of Cobbleverse (1.21.1), Prominence II (1.20.1) and Fabulously Optimized (26.4.1) were all
+  read, as Fabric and as Quilt. The only report was right: a mod needs FTB Quests, which that pack leaves to the user.
+- **Any copy counts.** That test first gave a false alarm. NeoForge starts the newest copy of a mod, but Fabric and
+  Quilt solve for copies that fit together, so for them any copy that fits is enough.
+- **Servers.** Real servers with Fabric API started, got ready and stopped: Fabric for 1.20.1, 1.21.1 and 26.1, Quilt for
+  1.20.1 and 1.21.1. A mod with a missing dependency was reported by name within seconds.
+- **`provides`** is kept with the nested mods, so that two entries that provide the same ID are only a problem for the
+  loader, not a hard error.
+- **Changing the loader** in `packdex.toml` by hand resolves every entry again and reads each jar again.
+- **Search** for a NeoForge 1.20.1 pack now finds projects that are only tagged `forge`, as adding them already did.
+
+Not checked by hand yet: `play` in Prism and cmd-launcher with these loaders, exports in the Modrinth App and the
+CurseForge App, CurseForge search and loader IDs (no API key was at hand), and a Quilt server for 26.x.

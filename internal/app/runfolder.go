@@ -5,9 +5,12 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 
 	"github.com/rigerc/packdex/internal/install"
+	"github.com/rigerc/packdex/internal/loader"
+	"github.com/rigerc/packdex/internal/manifest"
 	"github.com/rigerc/packdex/internal/model"
 )
 
@@ -94,9 +97,24 @@ func ownedCheckFolder(dir string) (bool, error) {
 	return len(entries) == 1 && !slices.ContainsFunc(inside, only), nil
 }
 
-// emptyCheckFolder removes everything but libraries/ and the held lock. All
+// serverFiles names what a loader's server installation puts in the server folder
+// itself. The installer replaces what is of another version.
+func serverFiles(m *manifest.Manifest) []string {
+	installer, err := loader.Server(m.Loader.Name)
+	if err != nil {
+		return nil
+	}
+	spec, ok := installer.ServerInstall(m.Minecraft, m.Loader.Version, runtime.GOOS)
+	if !ok {
+		return nil
+	}
+	return []string{spec.LaunchFile, spec.Extra}
+}
+
+// emptyCheckFolder removes everything but libraries/, the files named in kept and
+// the held lock. All
 // removals go through os.Root, so a link inside is removed and not followed.
-func emptyCheckFolder(dir string) error {
+func emptyCheckFolder(dir string, kept []string) error {
 	root, err := os.OpenRoot(dir)
 	if err != nil {
 		return ioError("cannot open "+dir, err)
@@ -126,7 +144,7 @@ func emptyCheckFolder(dir string) error {
 		return nil
 	}
 	if err := empty(".", func(e fs.DirEntry) bool {
-		return e.Name() == metaName || e.Name() == "libraries" && e.IsDir()
+		return e.Name() == metaName || e.Name() == "libraries" && e.IsDir() || e.Type().IsRegular() && slices.Contains(kept, e.Name())
 	}); err != nil {
 		return err
 	}

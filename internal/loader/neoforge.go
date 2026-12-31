@@ -145,6 +145,8 @@ func (neoforgeLoader) ModSatisfies(version, rng string) (ok, readable bool) {
 
 func (neoforgeLoader) CompareMods(a, b string) int { return CompareModVersions(a, b) }
 
+func (neoforgeLoader) PicksNewest() bool { return true }
+
 func (neoforgeLoader) InstallArgs(_, _, dir string) []string {
 	return []string{"--install-server", dir}
 }
@@ -185,13 +187,17 @@ func (l neoforgeLoader) ServerInstall(minecraft, version, goos string) (ServerSp
 	if goos == "windows" {
 		args = "win_args.txt"
 	}
+	dir := path.Join("libraries", "net", "neoforged", artifact, artifactVersion)
 	return ServerSpec{
 		Repo:          "https://maven.neoforged.net/releases",
 		Group:         "net/neoforged",
 		Artifact:      artifact,
 		Version:       artifactVersion,
 		InstallerName: artifact + "-" + artifactVersion + "-installer.jar",
-		VersionDir:    path.Join("libraries", "net", "neoforged", artifact, artifactVersion),
-		ArgsFile:      args,
+		VersionDir:    dir,
+		LaunchFile:    path.Join(dir, args),
+		Marker:        path.Join(dir, ".packdex-installed"),
+		Installed:     artifactVersion,
+		Extra:         "",
 	}, true
 }

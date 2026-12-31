@@ -276,7 +276,7 @@ func (r *Resolver) fromPlatform(ctx context.Context, p pack, j job, c candidate,
 	out.hint = hintFrom(j.old, file)
 
 	needsHash := c.source == model.CurseForge && e.File().Hashes.SHA512 == ""
-	needsIDs := !unchanged && j.typ == model.TypeMod && r.Fetch != nil
+	needsIDs := (!unchanged || p.otherLoader) && j.typ == model.TypeMod && r.Fetch != nil
 	if !needsHash && !needsIDs {
 		return out, nil
 	}

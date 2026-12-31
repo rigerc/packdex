@@ -36,7 +36,7 @@ if ! "${GO:-go}" run github.com/yardenshoham/cobra-to-skills@v0.1.0 generate "$b
 	--output "$tmp/packdex" \
 	--name packdex \
 	--license MIT \
-	--description "Build and maintain NeoForge modpacks for Modrinth and CurseForge with the packdex CLI. Use when creating, importing, updating, auditing, installing, test-running or exporting a NeoForge modpack, when adding or removing mods, resource packs or shaders, or when a folder has packdex.toml or packdex.lock." \
+	--description "Build and maintain NeoForge, Fabric and Quilt modpacks for Modrinth and CurseForge with the packdex CLI. Use when creating, importing, updating, auditing, installing, test-running or exporting a NeoForge, Fabric or Quilt modpack, when adding or removing mods, resource packs or shaders, or when a folder has packdex.toml or packdex.lock." \
 	--notes '"Pass `--json` to get one JSON object on stdout: check `ok`, then read `data`, or `error.code` and `error.hint`. Progress goes to stderr."' \
 	--notes '"packdex prompts only in a terminal, and only what a flag, argument, environment variable or stdin can also supply. `--json`, `--yes`, `--no-input`, `PACKDEX_NO_INPUT` and `CI` hold prompts back; with prompts off a command fails fast and names what is missing. The EULA ask is never skipped by `--yes`."' \
 	--notes '"Use `-C <folder>` to work on a pack in another folder. Other relative paths in the command then start from that folder too."' \

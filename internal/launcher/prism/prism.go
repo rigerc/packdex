@@ -9,8 +9,10 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 
@@ -145,7 +147,11 @@ type packDocument map[string]any
 // components maps loader names to the uid of Prism's component. They are what
 // makes an instance a modded one.
 func components() map[string]string {
-	return map[string]string{model.LoaderNeoForge: "net.neoforged"}
+	return map[string]string{
+		model.LoaderNeoForge: "net.neoforged",
+		model.LoaderFabric:   "net.fabricmc.fabric-loader",
+		model.LoaderQuilt:    "org.quiltmc.quilt-loader",
+	}
 }
 
 // loaderUID is the component of a loader that Prism can install.
@@ -412,6 +418,13 @@ func (p *Prism) SetVersions(ctx context.Context, i launcher.Instance, s launcher
 		return fail(model.CodeStateInvalid, "Fix the instance in Prism Launcher", nil, "%s is not a JSON object", path)
 	}
 	list, _ := doc["components"].([]any)
+	// Prism allows one loader. It adds the mappings that Fabric and Quilt need
+	// again, for the right Minecraft version.
+	list = slices.DeleteFunc(list, func(entry any) bool {
+		comp, _ := entry.(map[string]any)
+		uid, _ := comp["uid"].(string)
+		return uid == "net.fabricmc.intermediary" || uid != loaderID && slices.Contains(slices.Collect(maps.Values(components())), uid)
+	})
 	foundMC, foundLoader := false, false
 	for _, entry := range list {
 		comp, ok := entry.(map[string]any)

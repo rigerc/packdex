@@ -22,7 +22,6 @@ import (
 )
 
 const (
-	loaderMarker         = ".packdex-installed"
 	loaderUserArgs       = "user_jvm_args.txt"
 	loaderInstallerLimit = 256 << 20
 	loaderTailLines      = 15
@@ -30,7 +29,7 @@ const (
 
 // InstallLoader makes sure this loader version is installed in q.Dir.
 func InstallLoader(ctx context.Context, q LoaderQuery) (Loader, error) {
-	none := Loader{ArgsFile: "", Installed: false}
+	none := Loader{LaunchFile: "", Installed: false}
 	if err := model.CheckMinecraft(q.Minecraft); err != nil {
 		return none, err
 	}
@@ -68,21 +67,22 @@ func InstallLoader(ctx context.Context, q LoaderQuery) (Loader, error) {
 	if err := os.MkdirAll(dir, 0o750); err != nil {
 		return none, loaderIOError(err, "cannot create the server folder")
 	}
-	versionDir := spec.VersionDir
-	argsFile := path.Join(versionDir, spec.ArgsFile)
-	if err := loaderCheckLinks(dir); err != nil {
+	if err := loaderCheckLinks(dir, spec); err != nil {
 		return none, err
 	}
-	args, err := model.SafeJoin(dir, argsFile)
+	launch, err := model.SafeJoin(dir, spec.LaunchFile)
 	if err != nil {
 		return none, err
 	}
-	marker, err := model.SafeJoin(dir, path.Join(versionDir, loaderMarker))
+	marker, err := model.SafeJoin(dir, spec.Marker)
 	if err != nil {
 		return none, err
 	}
-	if loaderIsFile(args) && loaderIsFile(marker) {
-		return Loader{ArgsFile: argsFile, Installed: false}, nil
+	// The marker tells what the launch file is for: Fabric's has the same name for
+	// every version.
+	if noted, err := os.ReadFile(marker); err == nil && loaderIsFile(launch) && //nolint:gosec // a checked path in the server folder
+		strings.TrimSpace(string(noted)) == spec.Installed {
+		return Loader{LaunchFile: spec.LaunchFile, Installed: false}, nil
 	}
 
 	installerURL := strings.Join([]string{spec.Repo, spec.Group, spec.Artifact, spec.Version, spec.InstallerName}, "/")
@@ -93,33 +93,33 @@ func InstallLoader(ctx context.Context, q LoaderQuery) (Loader, error) {
 	defer cleanup()
 
 	// From here on the old installation, if any, does not count.
-	for _, stale := range []string{marker, args} {
-		if err := os.Remove(stale); err != nil && !errors.Is(err, fs.ErrNotExist) {
+	for _, file := range []string{marker, launch} {
+		if err := os.Remove(file); err != nil && !errors.Is(err, fs.ErrNotExist) {
 			return none, loaderIOError(err, "cannot replace the old "+l.Display()+" installation")
 		}
 	}
 	if err := loaderRun(ctx, q, l, installer, serverInstall.InstallArgs(q.Minecraft, q.Version, dir), dir); err != nil {
 		return none, err
 	}
-	if args, err = model.SafeJoin(dir, argsFile); err != nil {
+	if launch, err = model.SafeJoin(dir, spec.LaunchFile); err != nil {
 		return none, err
 	}
-	if !loaderIsFile(args) {
+	if !loaderIsFile(launch) {
 		return none, &model.Error{
 			Code:    model.CodeServerFailed,
-			Message: "the " + l.Display() + " installer finished but did not create " + argsFile,
+			Message: "the " + l.Display() + " installer finished but did not create " + spec.LaunchFile,
 			Hint:    "Delete the server folder's libraries folder and try again",
 			Entries: nil,
 			Err:     nil,
 		}
 	}
-	if marker, err = model.SafeJoin(dir, path.Join(versionDir, loaderMarker)); err != nil {
+	if marker, err = model.SafeJoin(dir, spec.Marker); err != nil {
 		return none, err
 	}
-	if err := os.WriteFile(marker, []byte(spec.Version+"\n"), 0o600); err != nil {
+	if err := os.WriteFile(marker, []byte(spec.Installed+"\n"), 0o600); err != nil {
 		return none, loaderIOError(err, "cannot record the "+l.Display()+" installation")
 	}
-	return Loader{ArgsFile: argsFile, Installed: true}, nil
+	return Loader{LaunchFile: spec.LaunchFile, Installed: true}, nil
 }
 
 func loaderIOError(err error, message string) error {
@@ -133,8 +133,12 @@ func loaderIsFile(p string) bool {
 
 // loaderCheckLinks refuses links through which the installer, or the server
 // later, would reach outside dir.
-func loaderCheckLinks(dir string) error {
-	for _, rel := range []string{"libraries", "run.sh", "run.bat", loaderUserArgs} {
+func loaderCheckLinks(dir string, spec loader.ServerSpec) error {
+	names := []string{"libraries", "run.sh", "run.bat", loaderUserArgs, spec.LaunchFile}
+	if spec.Extra != "" {
+		names = append(names, spec.Extra)
+	}
+	for _, rel := range names {
 		if _, err := model.SafeJoin(dir, rel); err != nil {
 			return err
 		}

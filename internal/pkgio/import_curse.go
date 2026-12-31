@@ -62,7 +62,10 @@ func cfPackLoader(m cfManifest) (model.Loader, error) {
 	for _, l := range m.Minecraft.ModLoaders {
 		name, v, _ := strings.Cut(l.ID, "-")
 		if !loader.Valid(name) {
-			return found, invalid("the pack needs %s; only %s is supported", strconv.Quote(l.ID), loader.Supported())
+			return found, invalid("the pack needs %s; only %s are supported", strconv.Quote(l.ID), loader.Supported())
+		}
+		if found.Name != "" && found.Name != name {
+			return found, severalLoaders()
 		}
 		if found.Version == "" || l.Primary {
 			found = model.Loader{Name: name, Version: strings.TrimPrefix(v, m.Minecraft.Version+"-")}

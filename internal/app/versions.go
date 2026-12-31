@@ -1,6 +1,7 @@
 package app
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -54,30 +55,32 @@ func (d *Deps) MinecraftVersions(ctx context.Context) ([]string, error) {
 // DefaultMinecraft picks the version that init preselects from the list: the
 // newest that the given loader version is for, or that the loader has a release
 // for. When that cannot be told it is the newest one.
-func (d *Deps) DefaultMinecraft(ctx context.Context, versions []string, loaderVersion string) string {
+func (d *Deps) DefaultMinecraft(ctx context.Context, versions []string, loaderName, loaderVersion string) string {
 	if len(versions) == 0 {
 		return ""
 	}
-	if loaderVersion != "" {
+	loaderName = cmp.Or(loaderName, loader.Default)
+	// Only NeoForge's versions tell the Minecraft version.
+	if loaderVersion != "" && loaderName == model.LoaderNeoForge {
 		for _, v := range versions {
-			if loader.CheckLine(loader.Default, v, loaderVersion) == nil {
+			if loader.CheckLine(loaderName, v, loaderVersion) == nil {
 				return v
 			}
 		}
 		return versions[0]
 	}
 	if d.Loader != nil {
-		if v, err := d.Loader.NewestWithRelease(ctx, versions); err == nil && v != "" {
+		if v, err := d.Loader.NewestWithRelease(ctx, loaderName, versions); err == nil && v != "" {
 			return v
 		}
 	}
 	return versions[0]
 }
 
-// LoaderVersions lists the loader releases of the Minecraft version's line,
+// LoaderVersions lists the loader's releases for the Minecraft version,
 // newest first, as `init` offers them to pick from.
-func (d *Deps) LoaderVersions(ctx context.Context, minecraft string) ([]string, error) {
-	return d.Loader.List(ctx, minecraft)
+func (d *Deps) LoaderVersions(ctx context.Context, loaderName, minecraft string) ([]string, error) {
+	return d.Loader.List(ctx, cmp.Or(loaderName, loader.Default), minecraft)
 }
 
 // LatestLoader asks for the newest loader of the Minecraft version.
@@ -112,16 +115,18 @@ type Blocked struct {
 type VersionsResult struct {
 	Check     bool          `json:"check"`
 	Minecraft VersionChange `json:"minecraft"`
-	Loader    VersionChange `json:"loader"`
-	Changes   []Change      `json:"changes"`
-	Blocked   []Blocked     `json:"blocked"`
-	Dropped   []string      `json:"dropped"`
+	// LoaderName is the loader whose version Loader is about.
+	LoaderName string        `json:"loader_name"`
+	Loader     VersionChange `json:"loader"`
+	Changes    []Change      `json:"changes"`
+	Blocked    []Blocked     `json:"blocked"`
+	Dropped    []string      `json:"dropped"`
 }
 
 // UpdateVersions moves the pack to other versions and resolves every entry for
 // them. Without DropMissing it is all or nothing.
 func (d *Deps) UpdateVersions(ctx context.Context, q VersionsRequest) (VersionsResult, []model.Warning, error) {
-	out := VersionsResult{Check: q.Check, Minecraft: VersionChange{From: "", To: ""}, Loader: VersionChange{From: "", To: ""}, Changes: []Change{}, Blocked: []Blocked{}, Dropped: []string{}}
+	out := VersionsResult{Check: q.Check, LoaderName: "", Minecraft: VersionChange{From: "", To: ""}, Loader: VersionChange{From: "", To: ""}, Changes: []Change{}, Blocked: []Blocked{}, Dropped: []string{}}
 	pack, err := openFrom(q.WorkDir)
 	if err != nil {
 		return out, nil, err
@@ -140,7 +145,7 @@ func (d *Deps) UpdateVersions(ctx context.Context, q VersionsRequest) (VersionsR
 		return out, warnings, err
 	}
 	out.Changes = diffLocks(before, pack.Lock)
-	if err := out.blocked(pack.Manifest.Loader.Name, q.DropMissing); err != nil {
+	if err := out.blocked(q.DropMissing); err != nil {
 		return out, warnings, err
 	}
 	if q.Check {
@@ -179,6 +184,7 @@ func (d *Deps) setVersions(ctx context.Context, pack *Pack, q VersionsRequest, o
 		}
 	}
 	out.Minecraft = VersionChange{From: m.Minecraft, To: minecraft}
+	out.LoaderName = m.Loader.Name
 	out.Loader = VersionChange{From: m.Loader.Version, To: loaderVersion}
 	src, err := manifest.SetVersions(pack.Source, minecraft, loaderVersion)
 	if err != nil {
@@ -248,7 +254,7 @@ func blockers(pack *Pack, before *lock.Lock, e resolve.NoFile) []Blocked {
 }
 
 // blocked moves what may go to Dropped and fails for the rest.
-func (r *VersionsResult) blocked(loaderName string, drop bool) error {
+func (r *VersionsResult) blocked(drop bool) error {
 	slices.SortFunc(r.Blocked, func(a, b Blocked) int { return strings.Compare(a.Key, b.Key) })
 	var left []Blocked
 	var lines []string
@@ -280,7 +286,7 @@ func (r *VersionsResult) blocked(loaderName string, drop bool) error {
 	}
 	return &model.Error{
 		Code:    model.CodeNoVersion,
-		Message: fmt.Sprintf("cannot move to Minecraft %s with %s %s; entries in the way: %d", r.Minecraft.To, loader.Display(loaderName), r.Loader.To, len(left)),
+		Message: fmt.Sprintf("cannot move to Minecraft %s with %s %s; entries in the way: %d", r.Minecraft.To, loader.Display(r.LoaderName), r.Loader.To, len(left)),
 		Hint:    hint, Entries: lines, Err: nil,
 	}
 }

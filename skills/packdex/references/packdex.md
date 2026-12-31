@@ -1,6 +1,6 @@
 # packdex
 
-Build and maintain NeoForge modpacks for Modrinth and CurseForge
+Build and maintain NeoForge, Fabric and Quilt modpacks for Modrinth and CurseForge
 
 ```
 packdex [flags]

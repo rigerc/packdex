@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/rigerc/packdex/internal/catalog"
+	"github.com/rigerc/packdex/internal/loader"
 	"github.com/rigerc/packdex/internal/lock"
 	"github.com/rigerc/packdex/internal/manifest"
 	"github.com/rigerc/packdex/internal/model"
@@ -61,13 +62,14 @@ type wanted struct {
 func newSession(r *Resolver, m *manifest.Manifest, current *lock.Lock) *session {
 	s := &session{
 		resolver: r, manifest: m, current: current,
-		pack:        pack{minecraft: m.Minecraft, accept: m.AcceptMinecraft, loader: m.Loader.Name, loaderVersion: m.Loader.Version},
+		pack:        pack{minecraft: m.Minecraft, accept: m.AcceptMinecraft, loader: m.Loader.Name, loaderVersion: m.Loader.Version, otherLoader: false},
 		packChanged: false,
 		entries:     map[string]lock.Entry{}, stash: map[string]lock.Entry{},
 		found: map[string]resolved{}, edges: map[string]map[string]bool{},
 		pins: map[string][]pinned{}, excluded: nil, warnings: nil,
 	}
 	if current != nil {
+		s.pack.otherLoader = current.Loader.Name != m.Loader.Name
 		s.packChanged = current.Minecraft != m.Minecraft || current.Loader != m.Loader
 		for k, e := range current.Entries {
 			s.entries[k] = cloneEntry(e)
@@ -126,6 +128,33 @@ func (s *session) matchWanted(entries map[string]lock.Entry, w wanted) string {
 	}
 	other := w.source.Counterpart()
 	return s.match(entries, other, w.id.ID(other))
+}
+
+// quiltStandIns maps the libraries of Fabric to those of Quilt that contain them
+// and must not be loaded beside them: Fabric API to QSL, and Fabric Language Kotlin
+// to Quilt Kotlin Libraries.
+var quiltStandIns = map[model.Source]map[string]string{
+	model.Modrinth:   {"P7dR8mSH": "qvIfYCYJ", "Ha28R6CL": "lwVhp9o5"},
+	model.CurseForge: {"306612": "634179", "308769": "720410"},
+}
+
+// standIn finds the entry of a Quilt pack that contains a missing library, or "".
+func (s *session) standIn(w wanted) string {
+	if s.pack.loader != model.LoaderQuilt {
+		return ""
+	}
+	for _, source := range []model.Source{model.Modrinth, model.CurseForge} {
+		project := w.id.ID(source)
+		if source == w.source {
+			project = w.project
+		}
+		if other, ok := quiltStandIns[source][project]; ok {
+			if key := s.match(s.entries, source, other); key != "" {
+				return key
+			}
+		}
+	}
+	return ""
 }
 
 func matchModID(entries map[string]lock.Entry, mods map[string]string) string {
@@ -349,6 +378,12 @@ func (s *session) add(ctx context.Context, wants []wanted) ([]string, error) {
 		if slices.Contains(ignore, w.slug) || slices.Contains(ignore, key) || slices.Contains(ignore, s.matchWanted(s.stash, w)) {
 			continue
 		}
+		if key == "" {
+			// It stands in for any version of the other.
+			if key = s.standIn(w); key != "" {
+				w.version = ""
+			}
+		}
 		if key != "" {
 			s.link(w, key)
 			continue
@@ -542,7 +577,7 @@ func (s *session) applyPin(ctx context.Context, key string, p pinned) (bool, err
 		if err != nil {
 			return false, named(key, key, err)
 		}
-		drop := append(acceptedLoaders(s.pack.loader, s.pack.minecraft), s.pack.minecraft, "mc"+s.pack.minecraft)
+		drop := append(slices.Clone(loader.FileTags(s.pack.loader, s.pack.minecraft)), s.pack.minecraft, "mc"+s.pack.minecraft)
 		if slices.Equal(versionTokens(rel.Version, drop), versionTokens(e.Version, drop)) {
 			return false, nil
 		}

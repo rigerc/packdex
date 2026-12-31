@@ -8,7 +8,7 @@ packdex run server
 packdex run server --check
 ```
 
-`run server` installs the server side of the pack and NeoForge into `run/server`,
+`run server` installs the server side of the pack and its loader into `run/server`,
 then starts the server with the right Java version. The console is passed
 through; Ctrl+C stops the server cleanly.
 

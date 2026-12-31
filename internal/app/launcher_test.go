@@ -68,7 +68,7 @@ func (f *fakeLauncher) SetVersions(_ context.Context, i launcher.Instance, s lau
 	}
 	for n := range f.instances {
 		if f.instances[n].Name == i.Name {
-			f.instances[n].Minecraft, f.instances[n].LoaderVersion = s.Minecraft, s.LoaderVersion
+			f.instances[n].Minecraft, f.instances[n].Loader, f.instances[n].LoaderVersion = s.Minecraft, s.Loader, s.LoaderVersion
 		}
 	}
 	return nil
@@ -248,6 +248,15 @@ func TestPlayVersionMismatch(t *testing.T) {
 		}
 		if _, statErr := os.Stat(filepath.Join(s.game, "hello.txt")); !os.IsNotExist(statErr) {
 			t.Fatal("installed after version refusal")
+		}
+	})
+	t.Run("unmanaged with another loader", func(t *testing.T) {
+		s := newLauncherSetup(t, linked())
+		s.fake.instances[0].Loader = "fabric"
+		_, _, err := s.d.Play(context.Background(), PlayRequest{WorkDir: s.pack})
+		wantCode(t, err, model.CodeConflict)
+		if !strings.Contains(err.Error(), "Fabric 21.1.200") || !strings.Contains(err.Error(), "NeoForge 21.1.200") {
+			t.Fatalf("error = %v", err)
 		}
 	})
 	t.Run("unmanaged unknown versions", func(t *testing.T) {

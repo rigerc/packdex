@@ -62,7 +62,7 @@ type Metadata struct {
 	Mods map[string]string
 	// Nested is the same for the jars inside it; the highest version counts. It
 	// is nil when not everything could be read, so that what is missing here
-	// may still be there. The mod of a Fabric jar is listed here too: a bridge
+	// may still be there. For NeoForge the mod of a Fabric jar is listed too: a bridge
 	// may load it, but it is no reason to reject the pack's loader version.
 	Nested map[string]string
 	// Requires holds the required dependencies by mod ID, of the outer metadata
@@ -99,7 +99,7 @@ func read(path, loaderName string, lim limits) (Metadata, error) {
 	}
 
 	s := &scan{
-		lim: lim, rules: rules, name: "", own: map[string]string{}, nested: map[string]string{}, requires: map[string][]model.Requirement{},
+		lim: lim, rules: rules, formats: jsonFormats(loaderName), name: "", own: map[string]string{}, nested: map[string]string{}, requires: map[string][]model.Requirement{},
 		jars: 0, total: 0, errs: nil,
 	}
 	s.walk(zr, path, 0)
@@ -124,6 +124,7 @@ func badJar(message string, err error) error {
 type scan struct {
 	lim      limits
 	rules    loader.ModRules
+	formats  []string // the JSON files the loader reads, none for mods.toml
 	name     string
 	own      map[string]string
 	nested   map[string]string
@@ -140,8 +141,14 @@ func (s *scan) walk(zr *zip.Reader, name string, depth int) {
 	for _, f := range zr.File {
 		files[f.Name] = f
 	}
-	s.declared(files, name, depth)
-	for _, inner := range s.innerJars(files, name) {
+	var nested []string
+	if len(s.formats) > 0 {
+		nested = s.declaredJSON(files, name, depth)
+	} else {
+		s.declared(files, name, depth)
+		nested = s.innerJars(files, name)
+	}
+	for _, inner := range nested {
 		if depth >= s.lim.depth || s.jars >= s.lim.jars {
 			s.fail(name, errLimit)
 			return
@@ -176,7 +183,7 @@ func (s *scan) declared(files map[string]*zip.File, name string, depth int) {
 		entry, ok = files[forgeToml]
 	}
 	if !ok {
-		if fabric, ok := files["fabric.mod.json"]; ok {
+		if fabric, ok := files[fabricJSON]; ok {
 			s.fabric(fabric)
 		}
 		return

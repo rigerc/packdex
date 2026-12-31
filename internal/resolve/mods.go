@@ -203,8 +203,8 @@ func (c *modCheck) problems(l *lock.Lock) []ModProblem {
 	return out
 }
 
-// check compares one requirement with the newest copy of the mod, which is the
-// one the loader picks.
+// check compares one requirement with the copy of the mod that the loader picks:
+// the newest, or for some loaders any that will do.
 func (c *modCheck) check(id string, needs []model.Requirement) (ModProblem, bool) {
 	p := ModProblem{Key: "", Mod: id, Code: WarnModMissing, Side: c.side, Need: "", Have: "", From: "", Partly: false}
 	needs = slices.DeleteFunc(slices.Clone(needs), func(r model.Requirement) bool { return !r.AppliesTo(c.side) })
@@ -212,6 +212,15 @@ func (c *modCheck) check(id string, needs []model.Requirement) (ModProblem, bool
 		return p, false
 	}
 	have := c.mods[id]
+	fits := func(p provider) bool {
+		return !slices.ContainsFunc(needs, func(r model.Requirement) bool {
+			ok, readable := c.rules.ModSatisfies(p.version, r.Range)
+			return r.Range != "" && readable && !ok
+		})
+	}
+	if !c.rules.PicksNewest() && slices.ContainsFunc(have, fits) {
+		return p, false
+	}
 	if len(have) > 0 {
 		if slices.ContainsFunc(have, func(p provider) bool { return p.version == "" }) {
 			return p, false // it may be any version

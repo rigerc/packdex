@@ -33,6 +33,8 @@ type Endpoints struct {
 	CurseForge string
 	GitHub     string
 	NeoForge   string
+	Fabric     string
+	Quilt      string
 	Mojang     string
 	// Transport replaces the HTTP transport of every client; nil is the default.
 	Transport http.RoundTripper
@@ -52,7 +54,7 @@ type Deps struct {
 	CurseForge *curseforge.Client
 	GitHub     *github.Client
 	Catalog    *catalog.Auto
-	// Loader reads NeoForge version lists from the maven; nil uses the
+	// Loader reads the version lists of the loaders; nil uses the
 	// built-in table only.
 	Loader *loader.Client
 	Now    func() time.Time
@@ -113,7 +115,7 @@ func NewDeps(version string, cfg userconfig.Config, configPath string, ep Endpoi
 	return &Deps{
 		Version: version, Config: cfg, ConfigPath: configPath, Secrets: secrets.None{}, Platforms: platforms, CurseForge: cf,
 		GitHub: github.New(client("github", 0), ep.GitHub, cfg.Credentials.GitHubToken), Catalog: auto,
-		Loader: loader.New(client("", 0), ep.NeoForge), Now: time.Now,
+		Loader: loader.New(client("", 0), loader.Endpoints{NeoForge: ep.NeoForge, Fabric: ep.Fabric, Quilt: ep.Quilt}), Now: time.Now,
 		public: modrinth.New(mrClient, ep.Modrinth, ""),
 		files:  client("", 0), cacheDir: cache, endpoints: ep,
 	}, nil
