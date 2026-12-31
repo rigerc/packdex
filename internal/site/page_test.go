@@ -35,7 +35,11 @@ func pageOf(entries map[string]lock.Entry, details map[string]Details, files ...
 	forced.Side = model.SideBoth
 	m.Mods = map[string]manifest.Entry{"client": client, "optional": optional, "forced": forced}
 	l := &lock.Lock{Minecraft: m.Minecraft, Loader: m.Loader, Entries: entries}
-	return NewPage(Input{Manifest: &m, Lock: l, Details: details, Files: files})
+	list := make([]File, len(files))
+	for i, file := range files {
+		list[i] = File{Path: file, Side: model.SideBoth, Data: nil}
+	}
+	return NewPage(Input{Manifest: &m, Lock: l, Details: details, Files: list})
 }
 
 func find(t *testing.T, p Page, key string) Project {
@@ -176,17 +180,22 @@ func TestNeedsComeFromPlatformsAndJars(t *testing.T) {
 
 func TestConfigFiles(t *testing.T) {
 	p := pageOf(nil, nil,
-		"config/b.toml", "config/a/x.toml", "options.txt", "kubejs/server.js", "config/.secret/x", ".hidden", "config/.x",
+		"config/b.toml", "config/a/x.toml", "options.txt", "kubejs/server.js", "kubejs/server.js", "ops", "config/.secret/x", ".hidden", "config/.x",
 		"config/embersquesting/books/hidden.json", "Config/EmbersQuesting/x.json",
-		"mods/one.jar", "mods/deep/two.JAR", "mods/note.txt",
+		"mods/one.jar", "mods/one.jar", "mods/deep/two.JAR", "mods/note.txt",
 		"resourcepacks/pack.zip", "resourcepacks/open/pack.mcmeta", "resourcepacks/open/assets/x.png", "shaderpacks/s.zip.txt",
 	)
-	want := []ConfigGroup{
-		{Folder: "", Files: []string{"options.txt"}},
-		{Folder: "config", Files: []string{"a/x.toml", "b.toml"}},
-		{Folder: "kubejs", Files: []string{"server.js"}},
+	others := []FolderGroup{{Folder: "", Files: []string{"ops"}}, {Folder: "kubejs", Files: []string{"server.js"}}}
+	if !reflect.DeepEqual(p.Others, others) || p.Unnamed != 4 {
+		t.Fatalf("others = %+v, unnamed = %d", p.Others, p.Unnamed)
 	}
-	if !reflect.DeepEqual(p.Configs, want) || p.Unnamed != 4 {
-		t.Fatalf("configs = %+v, unnamed = %d", p.Configs, p.Unnamed)
+	var configs []string
+	for _, g := range p.Configs {
+		for _, f := range g.Files {
+			configs = append(configs, f.Path)
+		}
+	}
+	if want := []string{"options.txt", "config/b.toml", "config/a/x.toml"}; !slices.Equal(configs, want) {
+		t.Fatalf("configs = %v", configs)
 	}
 }

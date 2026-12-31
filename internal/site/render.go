@@ -24,22 +24,25 @@ const (
 	// minLettered is how long a list must be to get a heading for each letter and
 	// a strip to jump between them.
 	minLettered = 40
-	// minFolder is how many config files give a folder a heading of its own.
+	// minFolder is how many files give a folder a heading of its own.
 	minFolder = 3
 )
 
 type pageView struct {
-	Page      Page
-	InSite    bool // has a front page
-	Contents  string
-	Facts     string
-	Platforms string
-	Search    string
-	Source    string
-	Unknown   string
-	Mesh      []template.CSS
-	Themes    []themeView
-	Sections  []sectionView
+	Page   Page
+	InSite bool // has a front page
+	// Configured is whether some mod has config files, so that the list can be
+	// filtered by it.
+	Configured bool
+	Contents   string
+	Facts      string
+	Platforms  string
+	Search     string
+	Source     string
+	Unknown    string
+	Mesh       []template.CSS
+	Themes     []themeView
+	Sections   []sectionView
 	// Lines are what the script filters by: "" has the categories and "needs" the
 	// mods that others need.
 	Lines  map[string][]lineView
@@ -79,7 +82,8 @@ type sectionView struct {
 	Label   string
 	Count   int
 	Rows    []rowView
-	Configs []configView
+	Configs []configView // config files by mod
+	Others  []folderView // other files by folder
 }
 
 type rowView struct {
@@ -90,6 +94,7 @@ type rowView struct {
 	Optional    bool
 	Icon        iconView
 	Links       []Link
+	Configs     string // how many config files it has, "" for none
 	Side        string // for the script
 	Mark        string // "" when needed on both
 	IsMod       bool
@@ -108,10 +113,24 @@ type rowView struct {
 type categoryView struct{ Label, Class string }
 
 type configView struct {
+	Label string
+	Files []configFileView
+}
+
+type configFileView struct {
+	Path     string
+	Title    string // what the search finds it by
+	Side     string // for the script
+	Mark     string // "" when it is for both
+	Settings string
+	Long     bool
+}
+
+type folderView struct {
 	Label   string
 	Count   int
 	Loose   []string
-	Folders []ConfigGroup
+	Folders []FolderGroup
 }
 
 // Render returns the page of a pack as HTML. inSite is whether it belongs to a
@@ -156,7 +175,7 @@ func newPageView(p Page) pageView {
 	themes := MapThemes(p.Projects, needs)
 	categories := categoryOrder(p.Projects)
 	v := pageView{
-		Page: p, InSite: false, Contents: contents(p, themes), Facts: facts(p), Platforms: inARow(platformsOf(p)),
+		Page: p, InSite: false, Configured: false, Contents: contents(p, themes), Facts: facts(p), Platforms: inARow(platformsOf(p)),
 		Search: "Search " + count(len(p.Projects), "project"), Source: source(len(needs.Lines) > 0), Unknown: "",
 		Mesh: nil, Themes: nil, Sections: nil, Lines: map[string][]lineView{}, CSS: "", Script: "",
 	}
@@ -182,12 +201,15 @@ func newPageView(p Page) pageView {
 		v.Lines["needs"] = append(v.Lines["needs"], line)
 	}
 	for _, t := range model.Types() {
-		if s := projectSection(p.Projects, t, needs, categories); s.Count > 0 {
+		if s := projectSection(p, t, needs, categories); s.Count > 0 {
 			v.Sections = append(v.Sections, s)
 		}
 	}
-	if s := configSection(p.Configs); s.Count > 0 {
-		v.Sections = append(v.Sections, s)
+	v.Configured = slices.ContainsFunc(p.Configs, func(g ConfigGroup) bool { return g.Project != noProject })
+	for _, s := range []sectionView{configSection(p.Configs), otherSection(p.Others)} {
+		if s.Count > 0 {
+			v.Sections = append(v.Sections, s)
+		}
 	}
 	return v
 }
@@ -291,13 +313,21 @@ func categoryOrder(projects []Project) []string {
 	})
 }
 
-func projectSection(projects []Project, t model.Type, needs Needs, categories []string) sectionView {
-	s := sectionView{ID: string(t), Label: typeLabel(t), Count: 0, Rows: nil, Configs: nil}
+func projectSection(page Page, t model.Type, needs Needs, categories []string) sectionView {
+	projects := page.Projects
+	configs := map[int]int{}
+	for _, g := range page.Configs {
+		configs[g.Project] = len(g.Files)
+	}
+	s := sectionView{ID: string(t), Label: typeLabel(t), Count: 0, Rows: nil, Configs: nil, Others: nil}
 	for at, p := range projects {
 		if p.Type != t {
 			continue
 		}
 		row := newRowView(p)
+		if n := configs[at]; n > 0 {
+			row.Configs = count(n, "config file")
+		}
 		if t == model.TypeMod {
 			row.addCategories(p, categories)
 			if len(needs.Lines) > 0 {
@@ -321,19 +351,23 @@ func projectSection(projects []Project, t model.Type, needs Needs, categories []
 }
 
 func newRowView(p Project) rowView {
-	row := rowView{
-		Letter: "", Note: "", Name: p.Name, Description: p.Description, Optional: p.Optional, Icon: iconOf(p), Links: p.Links,
-		Side: strings.ToUpper(string(p.Side)), Mark: "", IsMod: false, Categories: nil, Lines: "",
+	return rowView{
+		Letter: "", Note: "", Name: p.Name, Description: p.Description, Optional: p.Optional, Icon: iconOf(p), Links: p.Links, Configs: "",
+		Side: strings.ToUpper(string(p.Side)), Mark: markOf(p.Side), IsMod: false, Categories: nil, Lines: "",
 		ID: "", NeedIDs: "", Under: "", Needs: nil, NeededBy: "",
 	}
-	switch p.Side {
+}
+
+// markOf is "" for what is on both sides.
+func markOf(side model.Side) string {
+	switch side {
 	case model.SideClient:
-		row.Mark = "Client"
+		return "Client"
 	case model.SideServer:
-		row.Mark = "Server"
-	case model.SideBoth:
+		return "Server"
+	default:
+		return ""
 	}
-	return row
 }
 
 func (r *rowView) addCategories(p Project, order []string) {
@@ -368,10 +402,29 @@ func (r *rowView) addNeeds(projects []Project, needs Needs, at int) {
 }
 
 func configSection(groups []ConfigGroup) sectionView {
-	s := sectionView{ID: "config", Label: "Config files", Count: 0, Rows: nil, Configs: nil}
+	s := sectionView{ID: "config", Label: "Config files", Count: 0, Rows: nil, Configs: nil, Others: nil}
 	for _, g := range groups {
 		s.Count += len(g.Files)
-		v := configView{Label: cmp.Or(g.Folder, "Game folder"), Count: len(g.Files), Loose: nil, Folders: nil}
+		v := configView{Label: g.Label, Files: nil}
+		for _, f := range g.Files {
+			title := f.Path
+			if g.Project != noProject {
+				title = g.Label + " " + title
+			}
+			v.Files = append(v.Files, configFileView{
+				Path: f.Path, Title: title, Side: strings.ToUpper(string(f.Side)), Mark: markOf(f.Side), Settings: f.Settings, Long: f.Long,
+			})
+		}
+		s.Configs = append(s.Configs, v)
+	}
+	return s
+}
+
+func otherSection(groups []FolderGroup) sectionView {
+	s := sectionView{ID: "other", Label: "Other files", Count: 0, Rows: nil, Configs: nil, Others: nil}
+	for _, g := range groups {
+		s.Count += len(g.Files)
+		v := folderView{Label: cmp.Or(g.Folder, "Game folder"), Count: len(g.Files), Loose: nil, Folders: nil}
 		folders := map[string][]string{}
 		for _, file := range g.Files {
 			if folder, rest, below := strings.Cut(file, "/"); below {
@@ -385,10 +438,10 @@ func configSection(groups []ConfigGroup) sectionView {
 		}
 		for _, folder := range slices.Sorted(maps.Keys(folders)) {
 			if files := folders[folder]; len(files) >= minFolder {
-				v.Folders = append(v.Folders, ConfigGroup{Folder: folder, Files: files})
+				v.Folders = append(v.Folders, FolderGroup{Folder: folder, Files: files})
 			}
 		}
-		s.Configs = append(s.Configs, v)
+		s.Others = append(s.Others, v)
 	}
 	return s
 }

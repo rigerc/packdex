@@ -37,8 +37,18 @@ func TestPackFiles(t *testing.T) {
 		"files/common/config/a": "x", "files/client/config/B": "x", "files/server/config/b": "x",
 		"files/server/ops": "x", "files/common/.gitkeep": "",
 	})
+	put(t, dir, map[string]string{
+		"files/common/config/c": "common", "files/server/config/c": "server",
+	})
 	got, err := PackFiles(dir)
-	if err != nil || !slices.Equal(got, []string{"config/B", "config/a", "ops"}) {
+	want := []SidedFile{
+		{Path: "config/B", Side: model.SideBoth, Local: filepath.Join(dir, "files", "client", "config", "B")},
+		{Path: "config/a", Side: model.SideBoth, Local: filepath.Join(dir, "files", "common", "config", "a")},
+		{Path: "config/c", Side: model.SideClient, Local: filepath.Join(dir, "files", "common", "config", "c")},
+		{Path: "config/c", Side: model.SideServer, Local: filepath.Join(dir, "files", "server", "config", "c")},
+		{Path: "ops", Side: model.SideServer, Local: filepath.Join(dir, "files", "server", "ops")},
+	}
+	if err != nil || !slices.Equal(got, want) {
 		t.Fatalf("files = %v, %v", got, err)
 	}
 	if err := os.Symlink("ops", filepath.Join(dir, "files", "server", "link")); err != nil {

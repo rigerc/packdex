@@ -32,7 +32,7 @@ type Input struct {
 	Manifest *manifest.Manifest
 	Lock     *lock.Lock
 	Details  map[string]Details // by entry key
-	Files    []string           // game folder paths of the files in files/
+	Files    []File             // the files in files/, sorted by path
 }
 
 // Labels of links.
@@ -68,8 +68,8 @@ type Project struct {
 	Downloads int64
 }
 
-// ConfigGroup is the config files of one folder in the game folder.
-type ConfigGroup struct {
+// FolderGroup is the files of one folder in the game folder.
+type FolderGroup struct {
 	Folder string   // "" is the game folder itself
 	Files  []string // below Folder, sorted
 }
@@ -84,6 +84,7 @@ type Page struct {
 	Loader    model.Loader
 	Projects  []Project // in the order of their names
 	Configs   []ConfigGroup
+	Others    []FolderGroup // scripts and whatever else is no config file
 	// Unnamed counts the jars and packs in files/, which nothing gives a name to.
 	Unnamed int
 }
@@ -92,7 +93,7 @@ type Page struct {
 func NewPage(in Input) Page {
 	page := Page{
 		Slug: "", Name: in.Manifest.Name, Version: in.Manifest.Version, Summary: strings.TrimSpace(in.Manifest.Summary),
-		Minecraft: in.Manifest.Minecraft, Loader: in.Manifest.Loader, Projects: nil, Configs: nil, Unnamed: 0,
+		Minecraft: in.Manifest.Minecraft, Loader: in.Manifest.Loader, Projects: nil, Configs: nil, Others: nil, Unnamed: 0,
 	}
 	for _, key := range slices.Sorted(maps.Keys(in.Lock.Entries)) {
 		page.Projects = append(page.Projects, newProject(in, key))
@@ -110,7 +111,8 @@ func NewPage(in Input) Page {
 		slices.Sort(needs)
 		page.Projects[places[key]].Needs = needs
 	}
-	page.Configs, page.Unnamed = sortFiles(in.Files)
+	configs, others, unnamed := sortFiles(in.Files)
+	page.Configs, page.Others, page.Unnamed = groupConfigs(configs, in.Lock, page.Projects, places), others, unnamed
 	return page
 }
 
@@ -265,39 +267,43 @@ func providerOf(key string, own, nested []string) (string, bool) {
 // hidden chapters away.
 const questFolder = "config/embersquesting/"
 
-// sortFiles groups the files that a pack brings itself and counts the jars and
-// packs among them. An unpacked pack is a folder and counts once.
-func sortFiles(files []string) ([]ConfigGroup, int) {
+// sortFiles takes the config files out of what a pack brings itself, groups the
+// other files by folder, and counts the jars and packs among them. An unpacked
+// pack is a folder and counts once.
+func sortFiles(files []File) ([]File, []FolderGroup, int) {
+	var configs []File
 	groups := map[string][]string{}
 	unnamed := map[string]bool{}
-	for _, file := range files {
+	for _, f := range files {
+		file := f.Path
 		folder, rest, below := strings.Cut(file, "/")
 		if !below {
 			folder, rest = "", file
 		}
 		switch {
 		case strings.HasPrefix(model.FoldPath(file), questFolder), hidden(file):
-		case !below:
-			groups[folder] = append(groups[folder], rest)
+		case isConfig(file):
+			configs = append(configs, f)
 		case folder == model.TypeMod.Folder():
 			if strings.EqualFold(path.Ext(file), ".jar") {
-				unnamed[file] = true
+				unnamed[model.FoldPath(file)] = true
 			}
 		case folder == model.TypeResourcePack.Folder(), folder == model.TypeShader.Folder():
 			name, _, unpacked := strings.Cut(rest, "/")
 			if unpacked || strings.EqualFold(path.Ext(name), ".zip") {
-				unnamed[folder+"/"+name] = true
+				unnamed[model.FoldPath(folder+"/"+name)] = true
 			}
 		default:
 			groups[folder] = append(groups[folder], rest)
 		}
 	}
-	out := make([]ConfigGroup, 0, len(groups))
+	out := make([]FolderGroup, 0, len(groups))
 	for _, folder := range slices.Sorted(maps.Keys(groups)) {
 		slices.Sort(groups[folder])
-		out = append(out, ConfigGroup{Folder: folder, Files: groups[folder]})
+		// Each side can have its own file with this name.
+		out = append(out, FolderGroup{Folder: folder, Files: slices.Compact(groups[folder])})
 	}
-	return out, len(unnamed)
+	return configs, out, len(unnamed)
 }
 
 func hidden(file string) bool {

@@ -15,10 +15,21 @@
 {{- if .NeededBy}}<span><a class="by">Needed by {{.NeededBy}}</a></span>{{end}}</p>{{end}}</div>
 {{- if .Categories}}<p class="cats">{{range .Categories}}<span class="{{.Class}}">{{.Label}}</span>{{end}}</p>{{end -}}
 <span class="side"><span class="vh">Needed on: {{if not .Mark}}Both{{end}}</span>{{.Mark}}</span><span class="links">
-{{- $name := .Name}}{{range .Links}}<a href="{{.URL}}" aria-label="{{$name}} on {{.Label}}">{{.Label}}</a>{{else}}<span class="nolink">No page</span>{{end}}</span></li>
+{{- $name := .Name}}{{range .Links}}<a href="{{.URL}}" aria-label="{{$name}} on {{.Label}}">{{.Label}}</a>{{else}}<span class="nolink">No page</span>{{end}}
+{{- if .Configs}}<a class="configured" href="#tab=config&amp;q={{.Name}}" target="_self" aria-label="{{.Configs}} for {{.Name}}">{{.Configs}}</a>{{end}}</span></li>
 {{end -}}
 
 {{define "configs"}}<div class="configs">
+{{- range .}}<div class="files" data-group><h3>{{.Label}} <span class="n">{{len .Files}}</span></h3><ul class="settings">
+{{- range .Files}}
+<li data-item data-counted data-side="{{.Side}}" data-title="{{.Title}}">
+{{- if .Settings}}<details><summary>{{.Path}}{{template "mark" .Mark}}</summary><pre tabindex="0">{{.Settings}}</pre></details>
+{{- else}}<p>{{.Path}}{{template "mark" .Mark}}{{if .Long}} <span class="mark">Too long to show</span>{{end}}</p>{{end}}</li>{{end}}</ul></div>
+{{end}}</div>{{end -}}
+
+{{define "mark"}}{{if .}} <span class="mark">{{.}}</span>{{end}}{{end -}}
+
+{{define "others"}}<div class="configs">
 {{- range .}}<div class="files" data-group><h3>{{.Label}} <span class="n">{{.Count}}</span></h3>
 {{- if .Loose}}<ul>{{range .Loose}}<li data-item data-counted>{{.}}</li>{{end}}</ul>{{end}}
 {{- /* Each file keeps its path for the search and for screen readers. */ -}}
@@ -74,11 +85,12 @@
 {{if index .Lines ""}}<select id="line" class="pick" aria-label="Category"><option value="">All mods</option></select>{{end -}}
 <select id="side" class="pick" aria-label="Needed on"><option value="">Any side</option><option value="CLIENT">Needed on client</option><option value="SERVER">Needed on server</option><option value="BOTH">Needed on both</option></select>
 {{- if index .Lines "needs"}}<div class="views" role="group" aria-label="Group mods by"><button type="button" data-view="" aria-pressed="true">Categories</button><button type="button" data-view="needs" aria-pressed="false">Dependencies</button></div>{{end -}}
+{{if .Configured}}<label class="switch" id="configuredSwitch"><input id="configured" type="checkbox" autocomplete="off">Configured by the pack</label>{{end -}}
 <label class="switch"><input id="compact" type="checkbox" autocomplete="off">Compact</label></div>
 <div class="strip" id="strip" role="group" aria-label="Jump to letter" hidden></div>
 {{range .Sections}}<section class="section" data-section="{{.ID}}" aria-label="{{.Label}} in {{$.Page.Name}}"><h2>{{.Label}} <span class="n">{{.Count}}</span></h2>
 {{if .Rows}}<div class="list"><ul>
-{{range .Rows}}{{template "row" .}}{{end}}</ul></div>{{else}}{{template "configs" .Configs}}{{end}}</section>
+{{range .Rows}}{{template "row" .}}{{end}}</ul></div>{{else if .Configs}}{{template "configs" .Configs}}{{else}}{{template "others" .Others}}{{end}}</section>
 {{else}}<p class="nothing">This pack has no projects yet.</p>
 {{end -}}
 <div class="empty" id="empty" hidden>
