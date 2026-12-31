@@ -40,6 +40,28 @@ jobs:
       - name: Fuzz briefly
         run: make fuzz FUZZTIME=20s
 
+  desktop:
+    name: Desktop app checks
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: desktop/go.mod
+      - name: Install golangci-lint builder for anti-slop-go
+        uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a # v9
+        with:
+          version: v2.15.0
+          install-only: true
+      - name: Verify desktop checks
+        run: make check-desktop
+
   portability:
     name: Vet and test on ${{ matrix.os }}
     # Only after a merge: pushes trigger this workflow on main alone.
@@ -150,12 +172,13 @@ jobs:
   ci_result:
     name: CI result
     if: always()
-    needs: [quality, portability, dependency_review, vulnerability_report, workflow_security, secrets]
+    needs: [quality, desktop, portability, dependency_review, vulnerability_report, workflow_security, secrets]
     runs-on: ubuntu-latest
     steps:
       - name: Require successful applicable checks
         env:
           QUALITY: ${{ needs.quality.result }}
+          DESKTOP: ${{ needs.desktop.result }}
           PORTABILITY: ${{ needs.portability.result }}
           DEPENDENCY: ${{ needs.dependency_review.result }}
           VULNERABILITY: ${{ needs.vulnerability_report.result }}
@@ -164,7 +187,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          for result in "$QUALITY" "$PORTABILITY" "$DEPENDENCY" "$VULNERABILITY" "$WORKFLOWS" "$SECRETS"; do
+          for result in "$QUALITY" "$DESKTOP" "$PORTABILITY" "$DEPENDENCY" "$VULNERABILITY" "$WORKFLOWS" "$SECRETS"; do
             case "$result" in
               success|skipped) ;;
               *) echo "::error::Applicable CI job finished with $result"; exit 1 ;;

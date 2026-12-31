@@ -22,6 +22,11 @@ explicit requirement.
   `go vet ./...`, pinned custom golangci-lint / anti-slop on all packages,
   race tests across the repository, 80% coverage for each gated package, the
   secret scan, the agent skill check, and the `dist/packdex` build. The parts run in parallel (`JOBS`, default 3).
+- The desktop app in `desktop/` is its own Go module with MyGo 1.0 pinned
+  (`go tool mygo`). `make check-desktop` runs its format, vet, lint, race
+  tests, `mygo vet` and host and cross builds; it is part of `make check`.
+  GTK 4.6 or later on Linux is needed only to run the window: builds need no
+  cgo.
 - A new package under `internal/` goes in `COVERED_PACKAGES` in the Makefile.
 - `just lint` builds `custom-gcl` via golangci-lint v2.15.0 as needed.
   A plain `golangci-lint run` does **not** load the anti-slop module plugin.
@@ -42,6 +47,8 @@ explicit requirement.
 
 ## Structure
 
+- `desktop/`: the desktop app, a separate Go module on MyGo 1.0 (pinned);
+  `main.go` starts the window, `mygo.json` has its name, identifier and icon.
 - `cmd/packdex/`: entry point: signals, terminal detection, exit code, version.
 - `internal/cli/`: commands, flags, prompts, text and JSON output, exit codes.
 - `internal/app/`: one function per command; no printing, no `os.Exit`.

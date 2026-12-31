@@ -19,7 +19,8 @@ Read [AGENTS.md](AGENTS.md) for the rules and the layout, and
 ```sh
 just build          # bin/packdex, and updates the agent skill
 just test           # fast tests
-make check          # format, vet, lint, race tests, coverage, build, secrets, agent skill
+make check          # format, vet, lint, race tests, coverage, build, secrets, agent skill, desktop
+make check-desktop  # desktop module: format, vet, lint, race tests, mygo vet, builds
 make skill          # update the agent skill
 make fuzz           # every fuzz target, briefly
 go test -tags live ./tests/live   # read-only calls to the real services

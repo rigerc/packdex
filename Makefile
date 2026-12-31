@@ -28,16 +28,35 @@ COVERED_PACKAGES := ./internal/app/... ./internal/cli/... ./internal/model/... \
 	./internal/java ./internal/installer ./internal/crash ./internal/game
 GO_DIRS := cmd internal scripts skills tests
 
-.PHONY: check fix format format-check vet lint lint-custom test test-coverage fuzz build run audit secrets secrets-staged secrets-selftest skill skill-check hooks-install clean
+.PHONY: check check-desktop fix format format-check vet lint lint-custom test test-coverage fuzz build run audit secrets secrets-staged secrets-selftest skill skill-check hooks-install clean
 
 # The parts are independent. Tests run once: test-coverage is the race run.
 check:
-	@$(MAKE) --no-print-directory -j$(JOBS) $(SYNC) format-check vet lint-custom test-coverage build secrets skill-check
+	@$(MAKE) --no-print-directory -j$(JOBS) $(SYNC) format-check vet lint-custom test-coverage build secrets skill-check check-desktop
+
+# The desktop app is its own Go module, which the root ./... does not reach.
+check-desktop: $(LINTER_BIN)
+	@unformatted="$$(cd desktop && find . -type f -name '*.go' -exec gofmt -l {} +)"; \
+	if [ -n "$$unformatted" ]; then \
+	  printf 'Desktop files need gofmt:\n%s\n' "$$unformatted"; exit 1; \
+	fi
+	cd desktop && $(GO) vet ./...
+	cd desktop && $(abspath $(LINTER_BIN)) run --config $(abspath .golangci.yml) --concurrency $(LINT_PROCS) ./...
+	cd desktop && $(GO) test -race ./...
+	cd desktop && $(GO) tool mygo vet .
+	@set -eu; tmp="$$(mktemp -d)"; trap 'rm -rf "$$tmp"' EXIT; \
+	cd desktop; \
+	$(GO) build -trimpath -o "$$tmp/packdex" .; \
+	CGO_ENABLED=0 GOOS=linux GOARCH=amd64 $(GO) build -trimpath -o "$$tmp/packdex-linux-amd64" .; \
+	CGO_ENABLED=0 GOOS=darwin GOARCH=amd64 $(GO) build -trimpath -o "$$tmp/packdex-darwin-amd64" .; \
+	CGO_ENABLED=0 GOOS=darwin GOARCH=arm64 $(GO) build -trimpath -o "$$tmp/packdex-darwin-arm64" .; \
+	CGO_ENABLED=0 GOOS=windows GOARCH=amd64 $(GO) build -trimpath -o "$$tmp/packdex-windows-amd64.exe" .
 
 fix: format
 
 format:
 	@find $(GO_DIRS) -type f -name '*.go' -exec gofmt -w {} +
+	@cd desktop && find . -type f -name '*.go' -exec gofmt -w {} +
 
 format-check:
 	@unformatted="$$(find $(GO_DIRS) -type f -name '*.go' -exec gofmt -l {} +)"; \
