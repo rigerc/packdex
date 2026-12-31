@@ -10,6 +10,7 @@ packdex ls [flags]
 
 ```
   -h, --help[=true|false]   help for ls
+      --pack string         use this pack of the workspace, by its folder name in packs/
       --side string         only entries of this side: client or server
       --type string         only this type: mod, resourcepack or shader
 ```

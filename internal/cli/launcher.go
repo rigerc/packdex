@@ -84,6 +84,9 @@ func (r *runner) launcherLink() *cobra.Command {
 	}
 	cmd.RunE = func(cmd *cobra.Command, args []string) error {
 		return r.doLocal(cmd, func(ctx context.Context, d *app.Deps) (Output, error) {
+			if err := d.UsePack(r.env.Dir); err != nil {
+				return Output{Data: nil, Text: nil, Warnings: nil}, err
+			}
 			launcher, instance, err := r.askLauncherInstance(ctx, d, args, false)
 			if err != nil {
 				return Output{Data: nil, Text: nil, Warnings: nil}, err
@@ -120,6 +123,9 @@ func (r *runner) launcherCreate() *cobra.Command {
 	}
 	cmd.RunE = func(cmd *cobra.Command, args []string) error {
 		return r.doLocal(cmd, func(ctx context.Context, d *app.Deps) (Output, error) {
+			if err := d.UsePack(r.env.Dir); err != nil {
+				return Output{Data: nil, Text: nil, Warnings: nil}, err
+			}
 			launcher, instance, err := r.askLauncherInstance(ctx, d, args, true)
 			if err != nil {
 				return Output{Data: nil, Text: nil, Warnings: nil}, err

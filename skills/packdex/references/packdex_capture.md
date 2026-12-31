@@ -17,6 +17,7 @@ packdex capture [path...] [flags]
 ```
   -h, --help[=true|false]    help for capture
       --option stringArray   also copy these settings of options.txt, such as 'key_key.jei.*'
+      --pack string          use this pack of the workspace, by its folder name in packs/
       --side string          client (default) or server
 ```
 

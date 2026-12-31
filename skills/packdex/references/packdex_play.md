@@ -21,6 +21,7 @@ packdex play [flags]
       --frozen[=true|false]                fail instead of updating a stale lock
   -h, --help[=true|false]                  help for play
       --ignore-missing-mods[=true|false]   start although a jar needs a mod that the pack lacks
+      --pack string                        use this pack of the workspace, by its folder name in packs/
       --server string                      join this server address
       --world string                       start in this world
 ```

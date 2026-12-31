@@ -14,7 +14,7 @@ There is no list of packs to maintain: each folder in `packs/` that holds a `pac
 
 ## Commands
 
-Run packdex in the folder of a pack, or use `-C` from the workspace root:
+Run packdex in the folder of a pack, or name the pack from anywhere in the workspace: `--pack <name>` keeps other relative paths as they are, `-C packs/<name>` makes them start in the pack. Always name it, since a command without a name uses the only pack or fails when there are several:
 
 ```bash
 packdex init packs/<name> --minecraft <version>   # a new pack

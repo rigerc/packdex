@@ -48,6 +48,9 @@ validates them all, and with instructions and a skill for coding agents:
 packdex repo my-workspace     # then: packdex init my-workspace/packs/<name> --minecraft <version>
 ```
 
+In a workspace, commands find the packs in `packs/` themselves. With several,
+name one with `--pack <name>`, or packdex asks.
+
 Or start from a pack you already have:
 
 ```sh

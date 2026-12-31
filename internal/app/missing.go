@@ -47,7 +47,7 @@ func (d *Deps) AddMissing(ctx context.Context, dir string, o AddOptions) (AddRes
 	if len(o.Refs) > 0 || o.Pin != "" || o.Tag != "" || o.Asset != "" || o.Source != "" || o.Type != "" || o.Side != "" || o.Optional {
 		return out, nil, usage("--missing takes no projects and no per-project options", "Use --channel and --force, or add a project by name")
 	}
-	pack, err := openFrom(dir)
+	pack, err := d.openFrom(dir)
 	if err != nil {
 		return out, nil, err
 	}
@@ -57,7 +57,7 @@ func (d *Deps) AddMissing(ctx context.Context, dir string, o AddOptions) (AddRes
 	tried := map[string]bool{}
 	for round := 0; round < missingRounds; round++ {
 		if round > 0 {
-			if pack, err = openFrom(dir); err != nil {
+			if pack, err = d.openFrom(dir); err != nil {
 				return out, warnings, err
 			}
 		}
@@ -90,7 +90,7 @@ func (d *Deps) AddMissing(ctx context.Context, dir string, o AddOptions) (AddRes
 			break
 		}
 	}
-	if pack, err = openFrom(dir); err != nil {
+	if pack, err = d.openFrom(dir); err != nil {
 		return out, warnings, err
 	}
 	out.Changes = diffLocks(before, pack.Lock)

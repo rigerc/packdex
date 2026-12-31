@@ -139,7 +139,7 @@ func (d *Deps) createMemory(p *Pack, minMemory int) (int, []model.Warning) {
 // warn, and one is not read when the memory is set. The pack is read again,
 // since the install can change its lock.
 func (d *Deps) playMemory(ctx context.Context, adapter launcher.Launcher, inst launcher.Instance, packDir string) []model.Warning {
-	p, local, err := openJava(packDir)
+	p, local, err := d.openJava(packDir)
 	if err != nil || local.Launcher == nil {
 		return nil
 	}
@@ -180,7 +180,7 @@ func (d *Deps) lowMemory(p *Pack, local install.Local, instance string, now laun
 // Memory shows how much memory the pack needs and has (SPEC section 2.5).
 func (d *Deps) Memory(ctx context.Context, q MemoryRequest) (MemoryResult, []model.Warning, error) {
 	var res MemoryResult
-	p, local, err := openJava(q.WorkDir)
+	p, local, err := d.openJava(q.WorkDir)
 	if err != nil {
 		return res, nil, err
 	}

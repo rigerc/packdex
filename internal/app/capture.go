@@ -53,7 +53,7 @@ func (d *Deps) Capture(q CaptureRequest) (CaptureResult, error) {
 			q.Paths = append(slices.Clone(q.Paths), gameopts.Filename)
 		}
 	}
-	root, err := FindPack(q.WorkDir)
+	root, err := d.findPack(q.WorkDir)
 	if err != nil {
 		return res, err
 	}

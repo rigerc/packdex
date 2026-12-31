@@ -23,7 +23,7 @@ type RemoveResult struct {
 // Remove takes entries out of the pack, with the dependencies nothing else needs.
 func (d *Deps) Remove(ctx context.Context, dir string, keys []string) (RemoveResult, []model.Warning, error) {
 	out := RemoveResult{Removed: []string{}, Kept: []Kept{}, Changes: []Change{}}
-	pack, err := openFrom(dir)
+	pack, err := d.openFrom(dir)
 	if err != nil {
 		return out, nil, err
 	}

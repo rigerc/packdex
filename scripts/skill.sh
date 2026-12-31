@@ -40,6 +40,7 @@ if ! "${GO:-go}" run github.com/yardenshoham/cobra-to-skills@v0.1.0 generate "$b
 	--notes '"Pass `--json` to get one JSON object on stdout: check `ok`, then read `data`, or `error.code` and `error.hint`. Progress goes to stderr."' \
 	--notes '"packdex prompts only in a terminal, and only what a flag, argument, environment variable or stdin can also supply. `--json`, `--yes`, `--no-input`, `PACKDEX_NO_INPUT` and `CI` hold prompts back; with prompts off a command fails fast and names what is missing. The EULA ask is never skipped by `--yes`."' \
 	--notes '"Use `-C <folder>` to work on a pack in another folder. Other relative paths in the command then start from that folder too."' \
+	--notes '"In a workspace, which has its packs in `packs/<name>/`, name the pack with `--pack <name>`; other relative paths stay as they are. Outside of a pack, a command without it uses the only pack, and fails with `pack_ambiguous` when there are several."' \
 	--notes '"Pass `--accept-eula` to `run server` only when the user has said that they accept the Minecraft EULA."' \
 	--notes '"Preview a change where the command allows it: `add --dry-run`, `install --dry-run`, `update --check`, `export --check`."' \
 	--notes '"Use `--force` and `--overwrite` only when the user agrees: they accept incompatibilities and replace edited files."' \

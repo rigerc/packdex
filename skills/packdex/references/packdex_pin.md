@@ -10,6 +10,7 @@ packdex pin [key] [version] [flags]
 
 ```
   -h, --help[=true|false]     help for pin
+      --pack string           use this pack of the workspace, by its folder name in packs/
       --remove[=true|false]   release the pin without changing the version
 ```
 

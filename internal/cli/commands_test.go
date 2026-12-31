@@ -93,7 +93,7 @@ func TestExitCodes(t *testing.T) {
 	// SPEC section 8.
 	for want, codes := range map[int][]model.Code{
 		1: {model.CodeInternal},
-		2: {model.CodeUsage},
+		2: {model.CodeUsage, model.CodePackAmbiguous},
 		3: {model.CodePackNotFound, model.CodeManifestInvalid, model.CodeLockInvalid, model.CodeLockStale, model.CodeStateInvalid, model.CodeFormatTooNew, model.CodeImportInvalid},
 		4: {model.CodeNoVersion, model.CodeConflict, model.CodeAmbiguous, model.CodeNotFound, model.CodeLoaderUnsatisfied},
 		5: {model.CodeNetwork, model.CodePlatform, model.CodeUnauthorized, model.CodeRateLimited, model.CodeKeyMissing, model.CodeManualDownload},

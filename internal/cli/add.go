@@ -38,6 +38,10 @@ func (r *runner) addCommand() *cobra.Command {
 	cmd.RunE = func(cmd *cobra.Command, args []string) error {
 		return r.do(cmd, func(ctx context.Context, d *app.Deps) (Output, error) {
 			if len(args) == 0 && !missing && r.mayAsk() {
+				// The search is for what fits the pack, so that comes first.
+				if err := d.UsePack(r.env.Dir); err != nil {
+					return Output{Data: nil, Text: nil, Warnings: nil}, err
+				}
 				picked, err := r.searchPick(ctx, d, model.Type(typ), model.Source(source))
 				if err != nil {
 					return Output{Data: nil, Text: nil, Warnings: nil}, err

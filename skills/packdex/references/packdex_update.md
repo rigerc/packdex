@@ -15,6 +15,7 @@ packdex update [key...] [flags]
   -h, --help[=true|false]           help for update
       --loader-version string       move the pack to this loader version, or latest
       --minecraft string            move the pack to this Minecraft version, with the newest loader for it
+      --pack string                 use this pack of the workspace, by its folder name in packs/
 ```
 
 ### Options inherited from parent commands

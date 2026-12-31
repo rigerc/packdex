@@ -50,7 +50,7 @@ type SiteResult struct {
 // It changes nothing in the packs themselves.
 func (d *Deps) Site(ctx context.Context, q SiteRequest) (SiteResult, []model.Warning, error) {
 	out := SiteResult{Output: "", Front: "", Pages: []SitePage{}}
-	packs, err := openSitePacks(q)
+	packs, err := d.openSitePacks(q)
 	if err != nil {
 		return out, nil, err
 	}
@@ -163,10 +163,13 @@ func (d *Deps) jarNames(ctx context.Context, p *Pack, details map[string]site.De
 	return nil
 }
 
-func openSitePacks(q SiteRequest) ([]*Pack, error) {
+func (d *Deps) openSitePacks(q SiteRequest) ([]*Pack, error) {
 	if len(q.Packs) == 0 {
-		p, err := openFrom(q.WorkDir)
+		p, err := d.openFrom(q.WorkDir)
 		return []*Pack{p}, err
+	}
+	if d.selected != "" {
+		return nil, usage("--pack and pack folders do not go together", "Drop one of the two")
 	}
 	out := make([]*Pack, len(q.Packs))
 	for i, dir := range q.Packs {

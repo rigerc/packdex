@@ -75,7 +75,7 @@ func (d *Deps) RunServer(ctx context.Context, q RunServerRequest) (RunServerResu
 		Ready:        false, StartupSeconds: 0, CrashReport: "", Reasons: []string{}, Started: false,
 	}
 	var warnings []model.Warning
-	packDir, err := FindPack(q.WorkDir)
+	packDir, err := d.findPack(q.WorkDir)
 	if err != nil {
 		return res, nil, err
 	}
