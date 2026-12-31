@@ -156,7 +156,8 @@ func (d *Deps) fetcher(packDir string, other *fallback) *fetch.Fetcher {
 	})
 }
 
-// fallbackOpener tries the other platform's file when one platform is down.
+// fallbackOpener tries the other platform's file when one platform is down or
+// does not give the file to this user.
 type fallbackOpener struct {
 	primary  fetch.Opener
 	others   map[model.Source]fetch.Opener
@@ -172,7 +173,8 @@ func (o fallbackOpener) Prepare(ctx context.Context, files []model.FileRef) {
 
 func (o fallbackOpener) Open(ctx context.Context, f model.FileRef) (io.ReadCloser, error) {
 	body, err := o.primary.Open(ctx, f)
-	if err == nil || !platformDown(err) {
+	reason := fallbackReason(err)
+	if err == nil || reason == "" {
 		return body, err
 	}
 	other, ok := o.fallback.others[f.Hashes.SHA512]
@@ -190,7 +192,7 @@ func (o fallbackOpener) Open(ctx context.Context, f model.FileRef) (io.ReadClose
 	}
 	o.fallback.mu.Lock()
 	defer o.fallback.mu.Unlock()
-	o.fallback.used = append(o.fallback.used, other.key)
+	o.fallback.used[reason] = append(o.fallback.used[reason], other.key)
 	return body, nil
 }
 

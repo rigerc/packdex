@@ -373,7 +373,7 @@ type fallback struct {
 	others map[string]otherFile // by the sha512 of the locked file
 
 	mu   sync.Mutex
-	used []string
+	used map[string][]string // entry keys by reason
 }
 
 type otherFile struct {
@@ -382,7 +382,7 @@ type otherFile struct {
 }
 
 func newFallback(l *lock.Lock) *fallback {
-	f := &fallback{others: map[string]otherFile{}, mu: sync.Mutex{}, used: nil}
+	f := &fallback{others: map[string]otherFile{}, mu: sync.Mutex{}, used: map[string][]string{}}
 	for key, e := range l.Entries {
 		ref, ok := e.Files[e.Source.Counterpart()]
 		if !ok || !e.Pairing.Exact() || e.File().Hashes.SHA512 == "" {
@@ -397,15 +397,30 @@ func newFallback(l *lock.Lock) *fallback {
 func (f *fallback) warnings() []model.Warning {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	if len(f.used) == 0 {
-		return nil
+	var out []model.Warning
+	for _, reason := range slices.Sorted(maps.Keys(f.used)) {
+		keys := slices.Sorted(slices.Values(f.used[reason]))
+		out = append(out, model.Warning{
+			Code:    WarnFallback,
+			Message: reason + "; downloaded the identical file from the other platform for " + strings.Join(keys, ", "),
+			Entries: keys,
+		})
 	}
-	slices.Sort(f.used)
-	return []model.Warning{{
-		Code:    WarnFallback,
-		Message: "a platform is down; downloaded the identical file from the other one for " + strings.Join(f.used, ", "),
-		Entries: slices.Clone(f.used),
-	}}
+	return out
+}
+
+// fallbackReason says why the other platform's identical file may be used after
+// err, or "" when it may not.
+func fallbackReason(err error) string {
+	switch {
+	case platformDown(err):
+		return "a platform is down"
+	case model.CodeOf(err) == model.CodeKeyMissing:
+		return "there is no CurseForge API key"
+	case model.CodeOf(err) == model.CodeManualDownload:
+		return "CurseForge does not give these files to other tools"
+	}
+	return ""
 }
 
 // platformDown reports failures that the other platform may not share.

@@ -14,6 +14,10 @@ Inside a pack folder the target is `run/<side>`, or the folder last given with
 folder installed that way updates with no argument. In your own pack, changed
 entries are resolved first. The loader itself is not installed.
 
+A mod from CurseForge needs your own [key](/packdex/configuration/), unless the
+lock proves that Modrinth has the identical file (`packdex ls` shows the pairing
+`sha1` or `fingerprint`). packdex then downloads that one and says so.
+
 | Flag | Meaning |
 |---|---|
 | `--side` | `client` or `server`. Default: as installed, else `client` |

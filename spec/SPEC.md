@@ -272,6 +272,10 @@ verified download. **[code]**
 The first four require both platform records. The last two forbid having both. A lookup MAY replace a
 weaker value with a stronger one. It MUST NOT weaken or remove one while the file is unchanged.
 
+With an exact pairing, `install` downloads the other platform's file when the source is down, when it needs a
+CurseForge key that is not set, and when CurseForge does not give the file to other tools. The file is checked against the
+locked `sha512`, the lock does not change, and the warning `download_fallback` says why.
+
 ### 3.5 Validity and staleness
 
 The lock is **invalid** (error) if a dependency key is missing, an entry has no `request` and nothing
