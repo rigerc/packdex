@@ -4,10 +4,17 @@ package main
 
 import (
 	"log"
+	"os"
+	"path/filepath"
 
 	"github.com/egoist/mygo"
-	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+
+	"github.com/rigerc/packdex/desktop/internal/engine"
+	"github.com/rigerc/packdex/desktop/internal/library"
+	"github.com/rigerc/packdex/desktop/internal/view"
+	"github.com/rigerc/packdex/internal/manifest"
+	"github.com/rigerc/packdex/internal/workspace"
 )
 
 const (
@@ -23,22 +30,9 @@ const (
 )
 
 // app holds what the window and the app's callbacks share.
-type app struct {
-	window *mygo.Window
-}
-
-var (
-	page  = s.Of(s.Width(s.Fill), s.Height(s.Fill), s.Align(s.Center), s.Justify(s.Center), s.Gap(12), s.Padding(24))
-	title = s.Of(s.FontSize(32), s.FontWeight(s.Bold))
-	muted = s.Of(s.FontSize(16), s.TextColor(s.Palette.TextMuted))
-)
-
-// view makes the window's content once, when the window opens.
-func (a *app) view() {
-	ui.Column().Style(page).Children(func() {
-		ui.Text(appName).Style(title)
-		ui.Text("The pack library comes next.").Style(muted)
-	})
+type desktopApp struct {
+	window  *mygo.Window
+	library *library.Model
 }
 
 func main() {
@@ -49,7 +43,7 @@ func main() {
 		return // the running instance takes the launch over
 	}
 
-	a := &app{}
+	a := &desktopApp{}
 	mygo.App.OnSecondInstance(func(_ []string, _ string) {
 		if a.window != nil {
 			a.window.Restore()
@@ -58,6 +52,19 @@ func main() {
 	})
 
 	mygo.App.WhenReady(func() {
+		dataDir, err := mygo.App.Path(mygo.PathUserData)
+		if err != nil {
+			log.Printf("packdex desktop: data dir: %v", err)
+			dataDir = fallbackDataDir()
+		}
+		storePath := library.FilePath(dataDir)
+		seedDefaultRoot(storePath)
+
+		eng := engine.NewDefault(appVersion)
+		a.library = library.NewModel(eng, storePath)
+
+		v := view.New(a.library)
+
 		a.window = mygo.NewWindow(mygo.WindowOptions{
 			Title:     appName,
 			Width:     defaultWidth,
@@ -65,11 +72,64 @@ func main() {
 			MinWidth:  minWidth,
 			MinHeight: minHeight,
 			StateKey:  "main",
-			Content:   ui.View(a.view),
+			Content:   ui.View(v.View),
+		})
+
+		a.library.Start(func(fn func()) {
+			a.window.Update(fn)
 		})
 	})
 
 	if err := mygo.App.Run(); err != nil {
 		log.Fatal(err)
 	}
+	if a.library != nil {
+		a.library.Stop()
+	}
+}
+
+func fallbackDataDir() string {
+	dir, err := os.UserConfigDir()
+	if err != nil {
+		return filepath.Join(os.TempDir(), "packdex-desktop")
+	}
+	return filepath.Join(dir, appName)
+}
+
+func seedDefaultRoot(storePath string) {
+	f, err := library.Load(storePath)
+	if err != nil || len(f.Roots) > 0 {
+		return
+	}
+	cwd, err := os.Getwd()
+	if err != nil || cwd == "" {
+		return
+	}
+	if !looksLikePackRoot(cwd) {
+		return
+	}
+	f.Roots = []string{cwd}
+	_ = library.Save(storePath, f)
+}
+
+func looksLikePackRoot(dir string) bool {
+	if info, err := os.Stat(filepath.Join(dir, manifest.Filename)); err == nil && !info.IsDir() {
+		return true
+	}
+	if names := workspace.Packs(dir); len(names) > 0 {
+		return true
+	}
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return false
+	}
+	for _, e := range entries {
+		if !e.IsDir() {
+			continue
+		}
+		if info, err := os.Stat(filepath.Join(dir, e.Name(), manifest.Filename)); err == nil && !info.IsDir() {
+			return true
+		}
+	}
+	return false
 }
