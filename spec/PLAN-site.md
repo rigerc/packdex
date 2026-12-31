@@ -70,8 +70,8 @@ results have no categories, since Modrinth mixes the loaders into them.
 
 ## 3. Rules kept from packsite
 
-- The page never shows jar names, hashes, internal IDs, download counts or the contents of config
-  files. Paths of config files are shown, except those in
+- The page never shows jar names, hashes, internal IDs or download counts. (Since then it shows the settings in
+  config files; see SPEC 6.6.) Paths of config files are shown, except those in
   `config/embersquesting/`, which name hidden quest chapters.
 - No requests to an API from the page, and no timestamps. The same pack and the same metadata give the
   same bytes. Icons load from Modrinth's and CurseForge's image hosts.

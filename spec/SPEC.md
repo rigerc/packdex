@@ -743,9 +743,18 @@ differ.
 | Categories, and the order of well-known mods | Modrinth |
 | Side | Effective side; where that is `both`, the detected side |
 | What a mod needs | `dependencies`, and `requirements` that exactly one other entry meets |
-| Config files | Paths in `files/` |
+| Config files | Paths, sides and settings of the files in `files/` |
 
-- The page MUST NOT show jar names, hashes, download counts or the contents of files. Files in `mods/`,
+- **Config files** are those in `config/`, `defaultconfigs/` and `serverconfig/`, `options.txt`, and settings files at
+  the top of the game folder. A file is listed under the one mod whose ID, else whose key, is the name of a folder or file in
+  its path, ignoring case, punctuation and endings such as `-client`. If no mod or several fit, the page MUST say that the
+  file is not matched. A path is listed once for each side if the sides get different files.
+- The page shows the lines of config files in known text formats, without empty lines and lines that only hold a
+  comment. Comments stay in YAML, in `options.txt` and in files with values over several lines. Files over 256 KiB, or
+  over 32 KiB without comments, are only named, and so are the files of quest mods. packdex does not look for
+  credentials in them: a pack gives these files to every player anyway.
+- All other files in `files/` are listed by path only.
+- The page MUST NOT show the names of downloaded jars, hashes, download counts or the contents of files that are not config files. Files in `mods/`,
   `resourcepacks/` and `shaderpacks/` below `files/` are only counted. Hidden files and
   `config/embersquesting/`, whose names give away hidden quests, are left out.
 - Modrinth MUST be asked without the user's token, and the keyring is not opened.

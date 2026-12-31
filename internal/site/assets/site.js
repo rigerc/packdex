@@ -11,6 +11,8 @@
   const search = byId('q');
   const lineSelect = byId('line');
   const sideSelect = byId('side');
+  // Only if the pack brings config files for some of its mods.
+  const configured = byId('configured');
   // Only the front page compares, and only if it has several packs.
   const withSelect = byId('with');
   const swap = byId('swap');
@@ -33,7 +35,8 @@
       id: element.dataset.section,
       list: element.querySelector('[data-lines]') !== null,
       items: all('[data-item]', element).map((item) => {
-        const title = (item.querySelector('.name') || item).textContent;
+        // A config file is found by its path and its mod, not by what is in it.
+        const title = item.dataset.title || (item.querySelector('.name') || item).textContent;
         const name = fold(title);
         return {
           element: item,
@@ -44,6 +47,7 @@
           // The name without spaces, from each word on: "refinedstorage" is found, but "emi" is not in "Held Item Info".
           tails: name.split(' ').map((_, index, words) => words.slice(index).join('')),
           side: item.dataset.side,
+          configured: item.querySelector('.configured') !== null,
           lines: { '': (item.dataset.lines || '').split(' '), needs: [...(item.dataset.needs || '').split(' '), item.dataset.id] },
           id: item.dataset.id,
           copies: item.dataset.copies && JSON.parse(item.dataset.copies),
@@ -62,7 +66,7 @@
   });
   if (!sections.length) return;
 
-  const state = { q: '', tab: sections[0].id, view: '', line: '', with: '', side: '' };
+  const state = { q: '', tab: sections[0].id, view: '', line: '', with: '', side: '', configured: '' };
   // The line that was chosen on each map, for when the reader comes back to it.
   const remembered = {};
   // Only the mods have lines.
@@ -208,7 +212,8 @@
         const found = terms.every((term) => item.name.includes(term)) || item.tails.some((tail) => tail.startsWith(joined));
         if (found && item.counts) section.free += 1;
         // Client and Server each include what is needed on both.
-        const base = found && (!state.side || !item.side || item.side === state.side || item.side === 'BOTH');
+        const base = found && (!state.side || !item.side || item.side === state.side || item.side === 'BOTH')
+          && (!state.configured || !onMap || item.configured);
         const lines = item.lines[map];
         // A mod does not count as built on itself.
         if (base && onMap) for (const id of lines) if (id !== item.id) lineCounts[id] = (lineCounts[id] || 0) + 1;
@@ -236,7 +241,7 @@
       tab.setAttribute('aria-pressed', String(tab.dataset.tab === state.tab));
     }
     // The network introduces the pack, so it makes way as soon as the reader looks for something.
-    if (network) network.hidden = Boolean(state.q || state.line || state.side || state.view || state.tab !== sections[0].id);
+    if (network) network.hidden = Boolean(state.q || state.line || state.side || state.configured || state.view || state.tab !== sections[0].id);
     // The chosen line runs on above the list. Mods that others need have headings of their own.
     const chosen = onMap && !map && lines.find((line) => line.id === state.line);
     chosenLine.hidden = !chosen;
@@ -268,6 +273,10 @@
     if (sideSelect) {
       sideSelect.value = state.side;
       sideSelect.hidden = !current.sided;
+    }
+    if (configured) {
+      configured.checked = Boolean(state.configured);
+      byId('configuredSwitch').hidden = !onMap;
     }
     if (search.value !== state.q) search.value = state.q;
 
@@ -415,7 +424,7 @@
     offer(byId('also'), !empty && query ? others.filter((section) => section.named) : [], 'Also');
     if (!empty) return '';
     const onLine = state.line && current.list;
-    const onSide = state.side && current.sided;
+    const onSide = (state.side && current.sided) || (state.configured && current.list);
     const missing = query && current.named && !current.free;
     // The pack may still have it, if some of its files have no name.
     const unknown = byId('unknown');
@@ -513,6 +522,7 @@
     state.line = allowed(values.get('line'), state.view === 'needs' ? [...needed.keys()] : names);
     state.with = withSelect && state.line ? allowed(values.get('with'), names.filter((name) => name !== state.line)) : '';
     state.side = sideSelect ? allowed(values.get('side'), [...sideSelect.options].map((option) => option.value)) : '';
+    state.configured = configured ? allowed(values.get('configured'), ['yes']) : '';
     apply();
   }
 
@@ -567,6 +577,7 @@
   swap?.addEventListener('click', () => change({ line: state.with }));
   byId('other')?.querySelector('button').addEventListener('click', () => { change({ with: '' }); withSelect.focus(); });
   sideSelect?.addEventListener('change', () => change({ side: sideSelect.value }));
+  configured?.addEventListener('change', () => change({ configured: configured.checked ? 'yes' : '' }));
   search.addEventListener('input', () => change({ q: search.value }));
   search.addEventListener('keydown', (event) => {
     if ((event.key !== 'Enter' && event.key !== 'ArrowDown') || event.isComposing) return;
@@ -583,7 +594,7 @@
     window.scrollTo(0, byId('main').getBoundingClientRect().top + window.scrollY - zone);
   });
   byId('clearSearch').addEventListener('click', () => { change({ q: '' }); search.focus(); });
-  byId('clearFilters').addEventListener('click', () => { change({ line: '', side: '' }); search.focus(); });
+  byId('clearFilters').addEventListener('click', () => { change({ line: '', side: '', configured: '' }); search.focus(); });
   // On wide screens descriptions keep to one line; the pointer shows the rest.
   byId('main').addEventListener('mouseover', (event) => {
     const text = event.target.closest('.desc');

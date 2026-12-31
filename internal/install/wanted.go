@@ -1,6 +1,7 @@
 package install
 
 import (
+	"cmp"
 	"errors"
 	"io/fs"
 	"maps"
@@ -146,23 +147,63 @@ func packFiles(packDir string, side model.Side) (map[string]packFile, error) {
 	return out, nil
 }
 
-// PackFiles lists the game folder paths of the files in files/, for both sides
-// and once each, sorted. It refuses what an install would refuse.
-func PackFiles(packDir string) ([]string, error) {
-	paths := map[string]string{}
-	for _, side := range []model.Side{model.SideClient, model.SideServer} {
-		files, err := packFiles(packDir, side)
-		if err != nil {
-			return nil, err
-		}
-		for fold, f := range files {
-			// The sides may spell a path differently. The client's spelling wins.
-			if _, ok := paths[fold]; !ok {
-				paths[fold] = f.path
+// SidedFile is a file in files/ and the side it is installed on.
+type SidedFile struct {
+	Path  string // in the game folder
+	Side  model.Side
+	Local string // where it is now
+}
+
+// PackFiles lists the files in files/ for both sides, sorted by path. A path is
+// there twice if the sides get different files. It refuses what an install would
+// refuse.
+func PackFiles(packDir string) ([]SidedFile, error) {
+	client, err := packFiles(packDir, model.SideClient)
+	if err != nil {
+		return nil, err
+	}
+	server, err := packFiles(packDir, model.SideServer)
+	if err != nil {
+		return nil, err
+	}
+	var out []SidedFile
+	for fold, f := range client {
+		side := model.SideClient
+		if other, ok := server[fold]; ok {
+			same, err := sameContent(f, other)
+			if err != nil {
+				return nil, err
+			}
+			if same {
+				// The sides may spell a path differently. The client's spelling wins.
+				side = model.SideBoth
+				delete(server, fold)
 			}
 		}
+		out = append(out, SidedFile{Path: f.path, Side: side, Local: f.local})
 	}
-	return slices.Sorted(maps.Values(paths)), nil
+	for _, f := range server {
+		out = append(out, SidedFile{Path: f.path, Side: model.SideServer, Local: f.local})
+	}
+	slices.SortFunc(out, func(a, b SidedFile) int {
+		return cmp.Or(cmp.Compare(a.Path, b.Path), cmp.Compare(a.Side, b.Side))
+	})
+	return out, nil
+}
+
+func sameContent(a, b packFile) (bool, error) {
+	if a.local == b.local {
+		return true, nil
+	}
+	first, _, err := hashFile(a.local)
+	if err != nil {
+		return false, ioFail(err, "cannot read %s", a.from)
+	}
+	second, _, err := hashFile(b.local)
+	if err != nil {
+		return false, ioFail(err, "cannot read %s", b.from)
+	}
+	return first == second, nil
 }
 
 // SideFiles gives the size of each file in files/ that one side installs, by game

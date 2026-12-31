@@ -52,7 +52,8 @@ func siteWorld(t *testing.T) *world {
 		t.Fatal(err)
 	}
 	w.write(lock.Filename, data)
-	w.write("files/common/config/rules.toml", []byte("secret content"))
+	w.write("files/common/config/rules.toml", []byte("# secret comment\nrule = '<b>'\n"))
+	w.write("files/client/kubejs/x.js", []byte("secret script"))
 	var create platform.Project
 	create.ID, create.Slug, create.Name, create.Type, create.Summary = "CCCCCCCC", "create", "Create", model.TypeMod, "Cogs & belts"
 	create.PageURL, create.IconURL = "https://modrinth.com/mod/create", "https://cdn.modrinth.com/create.webp"
@@ -100,13 +101,13 @@ func TestSite(t *testing.T) {
 		t.Fatal(err)
 	}
 	page := string(data)
-	for _, part := range []string{"Cogs &amp; belts", "https://cdn.modrinth.com/create.webp", "Technology", "rules.toml", "https://www.curseforge.com/projects/238222"} {
+	for _, part := range []string{"Cogs &amp; belts", "https://cdn.modrinth.com/create.webp", "Technology", "rules.toml", "rule = &#39;&lt;b&gt;&#39;", "x.js", "https://www.curseforge.com/projects/238222"} {
 		if !strings.Contains(page, part) {
 			t.Errorf("the page lacks %s", part)
 		}
 	}
 	if strings.Contains(page, "secret") {
-		t.Error("the page shows a jar name or the content of a file")
+		t.Error("the page shows a jar name, a comment or the content of a script")
 	}
 	first := snapshot(t, dir)
 	if _, _, err := w.d.Site(context.Background(), request); err != nil || snapshot(t, dir) != first {
