@@ -1,4 +1,4 @@
-package server
+package installer
 
 import (
 	"os"
@@ -7,8 +7,8 @@ import (
 	"strconv"
 )
 
-// loaderKillWhole makes cancelling cmd end everything it started.
-func loaderKillWhole(cmd *exec.Cmd) {
+// killWhole makes cancelling cmd end everything it started.
+func killWhole(cmd *exec.Cmd) {
 	cmd.Cancel = func() error {
 		taskkill := filepath.Join(os.Getenv("SystemRoot"), "System32", "taskkill.exe")
 		err := exec.Command(taskkill, "/T", "/F", "/PID", strconv.Itoa(cmd.Process.Pid)).Run() //nolint:gosec // fixed program

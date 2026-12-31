@@ -24,7 +24,8 @@ COVERED_PACKAGES := ./internal/app/... ./internal/cli/... ./internal/model/... \
 	./internal/loader/... ./internal/resolve/... ./internal/install/... ./internal/pkgio/... ./internal/userconfig/... \
 	./internal/secrets/... ./internal/site/... ./internal/workspace/... \
 	./internal/launcher ./internal/launcher/prism ./internal/launcher/pandora \
-	./internal/launcher/cmdlauncher ./internal/gameopts ./internal/server/... ./internal/memory ./internal/sysmem
+	./internal/launcher/cmdlauncher ./internal/gameopts ./internal/server/... ./internal/memory ./internal/sysmem \
+	./internal/java ./internal/installer ./internal/crash
 GO_DIRS := cmd internal scripts skills tests
 
 .PHONY: check fix format format-check vet lint lint-custom test test-coverage fuzz build run audit secrets secrets-staged secrets-selftest skill skill-check hooks-install clean

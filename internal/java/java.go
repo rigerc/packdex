@@ -1,4 +1,6 @@
-package server
+// Package java chooses the Java that Minecraft needs: it asks Mojang's data for
+// the major version, and looks for such a Java on this computer. It never prints.
+package java
 
 import (
 	"context"
@@ -27,6 +29,25 @@ const (
 	javaWarnNewer model.Code = "java_newer"
 	javaWarnPath  model.Code = "java_path"
 )
+
+// Source reads Mojang's data over HTTPS. Bodies are not trusted.
+type Source interface {
+	// Get reads a small file of at most limit bytes.
+	Get(ctx context.Context, url string, limit int64) ([]byte, error)
+}
+
+// Java is a Java program that was started once to learn its version.
+type Java struct {
+	Path    string `json:"path"`
+	Major   int    `json:"major"`
+	Version string `json:"version"`
+}
+
+// Query says which Java is wanted and where to look.
+type Query struct {
+	Major int
+	Paths []string // java_paths of config.toml, tried first
+}
 
 // RequiredJava returns the major Java version Mojang names for a Minecraft version.
 func RequiredJava(ctx context.Context, src Source, minecraft string) (int, error) {
@@ -109,11 +130,11 @@ type javaLookup struct {
 }
 
 // FindJava returns the best Java for q, with a warning when only a newer one exists.
-func FindJava(ctx context.Context, q JavaQuery) (Java, []model.Warning, error) {
+func FindJava(ctx context.Context, q Query) (Java, []model.Warning, error) {
 	return findJava(ctx, q, javaLookup{configured: probeConfiguredJava, discover: discoverJava})
 }
 
-func findJava(ctx context.Context, q JavaQuery, look javaLookup) (Java, []model.Warning, error) {
+func findJava(ctx context.Context, q Query, look javaLookup) (Java, []model.Warning, error) {
 	none := Java{Path: "", Major: 0, Version: ""}
 	if q.Major <= 0 {
 		return none, nil, &model.Error{Code: model.CodeInternal, Message: "no Java version was asked for", Hint: "", Entries: nil, Err: nil}

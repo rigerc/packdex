@@ -18,6 +18,7 @@ import (
 	"github.com/magiconair/properties"
 
 	"github.com/rigerc/packdex/internal/install"
+	"github.com/rigerc/packdex/internal/java"
 	"github.com/rigerc/packdex/internal/loader"
 	"github.com/rigerc/packdex/internal/model"
 	"github.com/rigerc/packdex/internal/server"
@@ -48,11 +49,11 @@ type RunServerRequest struct {
 // RunServerResult says what became of the server. Text from the server has no
 // control characters.
 type RunServerResult struct {
-	Folder        string      `json:"folder"`
-	Minecraft     string      `json:"minecraft"`
-	Loader        string      `json:"loader"`
-	LoaderVersion string      `json:"loader_version"`
-	Java          server.Java `json:"java"`
+	Folder        string    `json:"folder"`
+	Minecraft     string    `json:"minecraft"`
+	Loader        string    `json:"loader"`
+	LoaderVersion string    `json:"loader_version"`
+	Java          java.Java `json:"java"`
 	// JavaSettings are the server settings of the pack and local.toml, with the
 	// estimate where no memory is set. The folder's user_jvm_args.txt can still
 	// override them.
@@ -70,7 +71,7 @@ type RunServerResult struct {
 // server has ended.
 func (d *Deps) RunServer(ctx context.Context, q RunServerRequest) (RunServerResult, []model.Warning, error) {
 	res := RunServerResult{
-		Folder: "", Minecraft: "", Loader: "", LoaderVersion: "", Java: server.Java{Path: "", Major: 0, Version: ""},
+		Folder: "", Minecraft: "", Loader: "", LoaderVersion: "", Java: java.Java{Path: "", Major: 0, Version: ""},
 		JavaSettings: JavaView{},
 		Ready:        false, StartupSeconds: 0, CrashReport: "", Reasons: []string{}, Started: false,
 	}
@@ -104,17 +105,17 @@ func (d *Deps) RunServer(ctx context.Context, q RunServerRequest) (RunServerResu
 		return res, nil, err
 	}
 	source := serverSource{d.files}
-	major, err := server.RequiredJava(ctx, source, res.Minecraft)
+	major, err := java.RequiredJava(ctx, source, res.Minecraft)
 	if err != nil {
 		return res, nil, err
 	}
-	java, warnings, err := server.FindJava(ctx, server.JavaQuery{
+	chosen, warnings, err := java.FindJava(ctx, java.Query{
 		Major: major, Paths: d.Config.JavaPaths,
 	})
 	if err != nil {
 		return res, warnings, err
 	}
-	res.Java = java
+	res.Java = chosen
 
 	held, err := install.Acquire(res.Folder)
 	if err != nil {
@@ -157,7 +158,7 @@ func (d *Deps) RunServer(ctx context.Context, q RunServerRequest) (RunServerResu
 	q.Progress.say(StageLoader, "preparing %s %s", loader.Display(p.Manifest.Loader.Name), res.LoaderVersion)
 	installed, err := server.InstallLoader(ctx, server.LoaderQuery{
 		Dir: res.Folder, Minecraft: res.Minecraft, Loader: p.Manifest.Loader.Name, Version: res.LoaderVersion,
-		Java: java, CacheDir: d.cacheDir, Source: source, Env: env, Log: q.Console,
+		Java: chosen, CacheDir: d.cacheDir, Source: source, Env: env, Log: q.Console,
 	})
 	if err != nil {
 		return res, warnings, err
@@ -181,7 +182,7 @@ func (d *Deps) RunServer(ctx context.Context, q RunServerRequest) (RunServerResu
 	}
 	q.Progress.say(StageStart, "starting the server%s", withSettings(res.JavaSettings))
 	run, err := server.Run(ctx, server.RunQuery{
-		Dir: res.Folder, Java: java, Settings: settings, Loader: p.Manifest.Loader.Name, LaunchFile: installed.LaunchFile, Args: args, Env: env, Stdin: q.Stdin,
+		Dir: res.Folder, Java: chosen, Settings: settings, Loader: p.Manifest.Loader.Name, LaunchFile: installed.LaunchFile, Args: args, Env: env, Stdin: q.Stdin,
 		Console: q.Console, Check: q.Check, Timeout: q.Timeout, Grace: 0, Now: d.Now,
 	})
 	// An interrupted check is reported like any server that did not get ready.

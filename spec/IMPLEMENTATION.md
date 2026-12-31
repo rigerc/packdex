@@ -73,7 +73,10 @@ internal/pkgio/             importers and exporters
 internal/license/           bundling decision
 internal/site/              web page of a pack: projects, needs, themes, config files; no network code
 internal/launcher/          Launcher interface, registry and helpers; prism/ (1.16); pandora/ and cmdlauncher/ (1.17-1.18)
-internal/server/            Java choice, loader install, EULA, start and watch
+internal/java/              Java version of a Minecraft version, and finding that Java
+internal/installer/         verified download and run of a loader installer
+internal/crash/             crash reports and loader refusals: find, read, extract reasons
+internal/server/            loader install, EULA, start and watch
 ```
 
 Imports point downwards only: `cli` → `app` → the rest → `model`. No global state and no `init`

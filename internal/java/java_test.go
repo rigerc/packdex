@@ -1,10 +1,11 @@
-package server
+package java
 
 import (
 	"context"
 	"crypto/sha1" //nolint:gosec // as Mojang publishes it
 	"encoding/hex"
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -81,6 +82,29 @@ func javaTestWrite(t *testing.T, path, content string) {
 	}
 }
 
+// fakeJava answers a version probe, as the file "behaviour" next to it says.
+func fakeJava(args []string) int {
+	self, err := os.Executable()
+	if err != nil {
+		return 70
+	}
+	data, err := os.ReadFile(filepath.Join(filepath.Dir(self), "behaviour"))
+	if err != nil {
+		return 70
+	}
+	does := map[string]string{}
+	for line := range strings.SplitSeq(string(data), "\n") {
+		key, value, _ := strings.Cut(line, "=")
+		does[key] = value
+	}
+	if _, fail := does["fail"]; fail || !slices.Contains(args, "-version") {
+		return 1
+	}
+	fmt.Fprintf(os.Stderr, "Property settings:\n    java.home = %s\n    java.version = %s\n",
+		filepath.Dir(filepath.Dir(self)), does["version"])
+	return 0
+}
+
 // javaTestSource serves fixed answers.
 type javaTestSource struct {
 	files map[string]string
@@ -98,14 +122,6 @@ func (s *javaTestSource) Get(_ context.Context, url string, _ int64) ([]byte, er
 		return nil, &model.Error{Code: model.CodeNotFound, Message: "no " + url, Hint: "", Entries: nil, Err: nil}
 	}
 	return []byte(body), nil
-}
-
-func (s *javaTestSource) Open(ctx context.Context, url string) (io.ReadCloser, error) {
-	body, err := s.Get(ctx, url, 0)
-	if err != nil {
-		return nil, err
-	}
-	return io.NopCloser(strings.NewReader(string(body))), nil
 }
 
 func TestRequiredJava(t *testing.T) {
@@ -196,7 +212,7 @@ func TestFindJavaSelection(t *testing.T) {
 				},
 				discover: func(context.Context) ([]javaruntime.Runtime, error) { return discovered, nil },
 			}
-			got, warnings, err := findJava(t.Context(), JavaQuery{Major: 21, Paths: paths}, look)
+			got, warnings, err := findJava(t.Context(), Query{Major: 21, Paths: paths}, look)
 			if (tt.code == "") != (err == nil) || err != nil && model.CodeOf(err) != tt.code {
 				t.Fatalf("error %v", err)
 			}
@@ -220,10 +236,10 @@ func TestFindJavaFailures(t *testing.T) {
 		configured: probeConfiguredJava,
 		discover:   func(context.Context) ([]javaruntime.Runtime, error) { return nil, boom },
 	}
-	if _, _, err := findJava(t.Context(), JavaQuery{Major: 21, Paths: nil}, look); !errors.Is(err, boom) {
+	if _, _, err := findJava(t.Context(), Query{Major: 21, Paths: nil}, look); !errors.Is(err, boom) {
 		t.Fatal(err)
 	}
-	if _, _, err := findJava(t.Context(), JavaQuery{Major: 0, Paths: nil}, look); model.CodeOf(err) != model.CodeInternal {
+	if _, _, err := findJava(t.Context(), Query{Major: 0, Paths: nil}, look); model.CodeOf(err) != model.CodeInternal {
 		t.Fatal(err)
 	}
 }
@@ -249,7 +265,7 @@ func TestFindJavaConfiguredPaths(t *testing.T) {
 	program := javaTestInstall(t, good, "version=21.0.3")
 	javaTestInstall(t, broken, "fail")
 	for _, entry := range []string{good, program} {
-		query := JavaQuery{Major: 21, Paths: []string{"bin", broken, filepath.Join(home, "missing"), entry}}
+		query := Query{Major: 21, Paths: []string{"bin", broken, filepath.Join(home, "missing"), entry}}
 		got, warnings, err := FindJava(t.Context(), query)
 		if err != nil || got != (Java{Path: program, Major: 21, Version: "21.0.3"}) || len(warnings) != 3 {
 			t.Fatal(got, warnings, err)
@@ -257,7 +273,7 @@ func TestFindJavaConfiguredPaths(t *testing.T) {
 	}
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
-	if _, _, err := FindJava(ctx, JavaQuery{Major: 21, Paths: []string{good}}); !errors.Is(err, context.Canceled) {
+	if _, _, err := FindJava(ctx, Query{Major: 21, Paths: []string{good}}); !errors.Is(err, context.Canceled) {
 		t.Fatal(err)
 	}
 }
@@ -277,7 +293,7 @@ func TestDiscoverJavaPrefersJavaHome(t *testing.T) {
 	t.Setenv("SDKMAN_DIR", "")
 	t.Setenv("JAVA_HOME", filepath.Join(home, "b"))
 	t.Setenv("PATH", filepath.Join(home, "a", "bin"))
-	got, _, err := FindJava(t.Context(), JavaQuery{Major: 99, Paths: nil})
+	got, _, err := FindJava(t.Context(), Query{Major: 99, Paths: nil})
 	if err != nil || got.Path != chosen {
 		t.Fatal(got, err)
 	}

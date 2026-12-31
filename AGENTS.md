@@ -62,8 +62,11 @@ explicit requirement.
 - `internal/secrets/`: credentials in the system keyring.
 - `internal/launcher/`: launcher adapters (`prism`, `pandora`, `cmdlauncher`)
   and the logic behind `launcher` and `play`.
-- `internal/server/`: `run server` support: loader install, Java, EULA,
-  readiness and crash reports.
+- `internal/java/`: the Java version Mojang names for Minecraft, and finding it.
+- `internal/installer/`: verified download and run of a loader's installer.
+- `internal/crash/`: crash reports and loader refusals, and their reasons.
+- `internal/server/`: `run server` support: loader install, EULA, start and
+  readiness.
 - `internal/memory/`, `internal/sysmem/`: the memory estimate of a pack, and the
   memory of this computer.
 - `scripts/`: coverage gate, fuzzing, completions, agent skill, `paircheck`.

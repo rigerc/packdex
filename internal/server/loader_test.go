@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -17,11 +18,99 @@ import (
 	"testing"
 	"time"
 
+	"github.com/rigerc/packdex/internal/java"
 	"github.com/rigerc/packdex/internal/model"
 )
 
-// fakeJava answers a version probe, or acts as the installer, as the file
-// "behaviour" next to it says.
+// javaTestEnv turns the test binary into a fake java. An init function rather
+// than TestMain leaves TestMain to other tests of the package.
+const javaTestEnv = "PACKDEX_FAKE_JAVA"
+
+func init() {
+	if os.Getenv(javaTestEnv) != "" {
+		os.Exit(fakeJava(os.Args[1:]))
+	}
+}
+
+func javaName() string {
+	if runtime.GOOS == "windows" {
+		return "java.exe"
+	}
+	return "java"
+}
+
+// javaTestInstall puts a fake java into home/bin, behaving as the lines say.
+func javaTestInstall(t *testing.T, home string, behaviour ...string) string {
+	t.Helper()
+	bin := filepath.Join(home, "bin")
+	if err := os.MkdirAll(bin, 0o750); err != nil {
+		t.Fatal(err)
+	}
+	program := filepath.Join(bin, javaName())
+	self, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	// A link, not a symlink, so that the fake finds its own folder.
+	if err := os.Link(self, program); err != nil {
+		in, err := os.Open(self) //nolint:gosec // the test binary
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer func() { _ = in.Close() }()
+		out, err := os.OpenFile(program, os.O_CREATE|os.O_WRONLY, 0o700) //nolint:gosec // a test program
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := io.Copy(out, in); err != nil {
+			t.Fatal(err)
+		}
+		if err := out.Close(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	javaTestWrite(t, filepath.Join(bin, "behaviour"), strings.Join(behaviour, "\n"))
+	return program
+}
+
+func javaTestWrite(t *testing.T, path, content string) {
+	t.Helper()
+	if err := os.MkdirAll(filepath.Dir(path), 0o750); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// javaTestSource serves fixed answers.
+type javaTestSource struct {
+	files map[string]string
+	fail  map[string]error
+	calls []string
+}
+
+func (s *javaTestSource) Get(_ context.Context, url string, _ int64) ([]byte, error) {
+	s.calls = append(s.calls, url)
+	if err := s.fail[url]; err != nil {
+		return nil, err
+	}
+	body, ok := s.files[url]
+	if !ok {
+		return nil, &model.Error{Code: model.CodeNotFound, Message: "no " + url, Hint: "", Entries: nil, Err: nil}
+	}
+	return []byte(body), nil
+}
+
+func (s *javaTestSource) Open(ctx context.Context, url string) (io.ReadCloser, error) {
+	body, err := s.Get(ctx, url, 0)
+	if err != nil {
+		return nil, err
+	}
+	return io.NopCloser(strings.NewReader(string(body))), nil
+}
+
+// fakeJava acts as the installer, as the file "behaviour" next to it says.
 func fakeJava(args []string) int {
 	self, err := os.Executable()
 	if err != nil {
@@ -39,15 +128,6 @@ func fakeJava(args []string) int {
 	}
 	has := func(key string) bool { _, ok := does[key]; return ok }
 	switch {
-	case has("hang"):
-		time.Sleep(time.Minute)
-		return 0
-	case has("fail"):
-		return 1
-	case slices.Contains(args, "-version"):
-		fmt.Fprintf(os.Stderr, "Property settings:\n    java.home = %s\n    java.version = %s\n",
-			filepath.Dir(filepath.Dir(self)), does["version"])
-		return 0
 	case slices.Contains(args, "-downloadMinecraft") && !has("noargs"):
 		_ = os.MkdirAll(filepath.Join(args[4], "libraries"), 0o750)                                                      //nolint:gosec // test path
 		_ = os.WriteFile(filepath.Join(args[4], "fabric-server-launch.jar"), []byte(strings.Join(args[5:], " ")), 0o600) //nolint:gosec // test path
@@ -108,7 +188,7 @@ func loaderTestQuery(t *testing.T, behaviour ...string) (LoaderQuery, *javaTestS
 	log := &bytes.Buffer{}
 	return LoaderQuery{
 		Dir: filepath.Join(t.TempDir(), "server"), Minecraft: "1.21.1", Loader: "neoforge", Version: "21.1.269",
-		Java: Java{Path: program, Major: 21, Version: "21"}, CacheDir: t.TempDir(), Source: src,
+		Java: java.Java{Path: program, Major: 21, Version: "21"}, CacheDir: t.TempDir(), Source: src,
 		Env: []string{javaTestEnv + "=1"}, Log: log,
 	}, src, log
 }
