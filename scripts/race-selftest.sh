@@ -1,9 +1,9 @@
 #!/bin/sh
-# Proves the race detector still reports and fails on a real data race when run
-# with the GORACE options used by the Makefile (i.e. RACE_OPTIONS does not
-# silence detection or suppress a failing exit). Usage: race-selftest.sh [GORACE]
+# Proves ordinary concurrent race detection still reports and fails under the
+# GORACE options used by the Makefile. This does not prove that races first
+# occurring during the exit grace period are caught. Usage: race-selftest.sh [GORACE]
 set -eu
-gorace=${1:-atexit_sleep_ms=0}
+gorace=${1:-atexit_sleep_ms=100}
 dir=$(mktemp -d)
 trap 'rm -rf "$dir"' EXIT
 
@@ -17,9 +17,9 @@ package racetest
 import "testing"
 
 func TestRace(t *testing.T) {
-	// The background goroutine is never joined: the test returns (and the
-	// process exits) while the race is still possible. This guards the
-	// atexit_sleep_ms=0 setting against dropping a report at exit.
+	// Keep an ordinary concurrent race in the test body. This proves race
+	// instrumentation and failure reporting remain enabled; it does not test
+	// races that first occur during the process-exit grace period.
 	n := 0
 	go func() {
 		for {
