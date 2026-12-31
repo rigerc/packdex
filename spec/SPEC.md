@@ -189,6 +189,27 @@ A refused flag makes the file invalid. Users can still set any flag in their lau
 `packdex.toml`, or in `local.toml` with `--local`. `java set` raises `format` to 3 when it adds the table;
 `java unset` leaves it.
 
+### 2.5 Memory estimate
+
+Where neither file sets `memory`, packdex estimates it for each side, in MiB, from the lock:
+
+| Side | Estimate | At least |
+|---|---|---|
+| Client | 2048 + 12 for each mod + 3 for each MiB of jars + MiB of resource packs (at most 1024) + 512 with shaders | 3072 |
+| Server | 1536 + 8 for each mod + 2 for each MiB of jars | 2048 |
+
+The result is rounded up to a multiple of 512. What counts is what the side installs (4.3), including jars directly in
+`files/*/mods/`. The constants are chosen by hand and not measured ([PLAN-memory.md](PLAN-memory.md)).
+
+- The estimate MUST NOT be written to `packdex.toml` or the lock. It does not depend on the computer.
+- On a computer it is used up to a limit: the total memory less the larger of 3072 and a quarter, but at least half of
+  it, rounded down to a multiple of 512. The total is that of the control groups on Linux when it is lower. If the
+  limit is below the estimate, the command warns with `memory_low` and goes on. An unknown total is no limit.
+- `min_memory` above that raises the maximum to it.
+- `launcher create` (4.4), `run server` (4.5) and the CurseForge export (6.2) use it. `play` only compares.
+- `packdex memory` shows the estimate, what applies on this computer, the limit, and what the linked instance has. It
+  changes nothing. A stale lock is an error.
+
 ## 3. `packdex.lock`
 
 ### 3.1 Encoding
@@ -355,7 +376,14 @@ the maximum is then left out.
 - The user's value also stays when the pack's other size does not fit it, and when the user switched off an
   override that both sizes share.
 - Without a record, a size equal to the pack's is not recorded while the other size is the user's.
-- With nothing set and no record, the instance is not read.
+- With nothing set and no record, no setting is compared.
+- **Estimate.** If no memory is set, `create` writes the estimate of 2.5, unless the lock is stale or the pack has no
+  mods, and records it with `estimated = true` in `[launcher]`. While the instance still has that value, `play` neither switches
+  it off nor updates it, except that a higher `min_memory` raises it. The mark goes when the memory is set or was
+  changed in the launcher.
+- If no memory is set, `play` compares the instance's maximum with the estimate after the install and warns with
+  `memory_low` when it is less. This MUST NOT change the instance. Where the instance sets none, the launcher's
+  own default counts: `MaxMemAlloc` of `prismlauncher.cfg`, or 4096 for Pandora. An unknown one gives no warning.
 - An instance that packdex did not create is never written. `play` and `launcher link` only warn when it differs.
   `link` never writes Java settings. Linking another instance drops the record.
 - If the settings cannot be read or written, for example because Prism is open, `play` and `create` warn with
@@ -404,8 +432,10 @@ Rules:
 
 Java also gets the effective server settings of 2.4, in both modes: `-Xms<min_memory>`, `-Xmx<memory>` and the
 flags, in this order. They are separate arguments, before `@user_jvm_args.txt`, which packdex does not change;
-Java uses the last value of a repeated option, so that file wins. A field that is not set adds nothing. With only
-`min_memory`, Java raises its default maximum to it when needed. Settings that do not fit together fail before
+Java uses the last value of a repeated option, so that file wins. If `memory` is not set, it is the estimate of 2.5,
+from the lock as the install left it. The estimate is not used when `user_jvm_args.txt`, `JAVA_TOOL_OPTIONS`,
+`JDK_JAVA_OPTIONS` or `_JAVA_OPTIONS` sets a heap size in any form: beside `-Xmx` a percentage has no effect, and Java
+refuses a higher starting heap. Any other field that is not set adds nothing. Settings that do not fit together fail before
 anything is downloaded or installed. Java refuses to start when the file selects another garbage collector than
 the flags, or a maximum below `min_memory`; the error then names both places. The settings and their origins are
 in the progress line and in `java_settings` of the result.
@@ -564,6 +594,7 @@ Bundled entries go in the matching overrides folder.
 | Manifest field | From |
 |---|---|
 | `minecraft.version`, `modLoaders[0]` | `minecraft`; `neoforge-<loader.version>`, `primary: true` |
+| `minecraft.recommendedRam` | `java.client.memory` of the manifest, else the estimate of 2.5 without the limit of this computer; in MiB. CurseForge does not document the field, and whether its app uses it is unverified |
 | `files[]` | `projectID`, `fileID`; `required` is false only for optional entries that start off |
 | `overrides` | `"overrides"`: `common` + `client` + bundled |
 
@@ -604,7 +635,7 @@ contain NeoForge. Every jar in it is redistributed, so 6.3 applies to all of the
 | From | Mapping |
 |---|---|
 | `.mrpack` | Look up files by `sha1` on Modrinth. Unknown GitHub URLs become `github`, others `url`. Overrides map to `files/`; jars in overrides are looked up by hash, else become `local` |
-| CurseForge zip | `files[]` become `curseforge` entries pinned in the lock; overrides as above |
+| CurseForge zip | `files[]` become `curseforge` entries pinned in the lock; overrides as above. `recommendedRam` becomes `java.client.memory`, with `format = 3`; `0` is none, and a value that is no size is dropped with a warning |
 | packwiz | `pack.toml` versions; each `.pw.toml` by its `[update]` table; `side`, `pin` and `option` map directly; `acceptable-game-versions` becomes `accept_minecraft`, in reverse, since packwiz puts the preferred one last; other indexed files go to `files/common/`. Without a CurseForge key, see below |
 
 Import keeps exact versions in the lock without writing `pin`, except for packwiz `pin = true`.
@@ -684,7 +715,7 @@ the rules of 2.4. **[code]**
 - The repository's configuration MUST NOT be able to run a program during this check.
 
 `launcher link` and `launcher create` write `[launcher]`: `name`, `instance`, and `managed`, which is
-true when packdex created it. `play` and `create` also write `[launcher.java]`, the record of 4.4: the same
+true when packdex created it. `estimated` is true when the memory of its record is an estimate (4.4). `play` and `create` also write `[launcher.java]`, the record of 4.4: the same
 fields as `[java.client]`, but `min_memory` may be more than `memory`. The [local schema](schemas/local.schema.json) includes the table. Commands that
 write `local.toml` keep the tables and fields they do not change.
 

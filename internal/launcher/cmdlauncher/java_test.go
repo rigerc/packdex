@@ -101,3 +101,12 @@ func TestSetJavaRefusals(t *testing.T) {
 		t.Error(err)
 	}
 }
+
+func TestJavaMaximum(t *testing.T) {
+	for file, want := range map[string]int{"a = 1\n": 0, "[config]\nmax_memory = 8192\n": 8192} {
+		l, inst, _ := javaSetup(t, file)
+		if got, err := l.Java(context.Background(), inst); err != nil || got.Maximum != want {
+			t.Errorf("%s: %+v %v", file, got, err)
+		}
+	}
+}

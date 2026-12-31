@@ -52,6 +52,8 @@ type ExportOptions struct {
 	OutDir   string // default <PackDir>/dist
 	Strict   bool   // license and pairing warnings stop the export
 	Check    bool   // report only: nothing is fetched or written
+	// ClientMemory is the heap in MiB that a CurseForge zip recommends; 0 is none.
+	ClientMemory int
 }
 
 // Bundled is a file that is redistributed inside an export.

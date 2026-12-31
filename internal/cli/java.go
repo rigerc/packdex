@@ -19,7 +19,9 @@ func (r *runner) javaCommand() *cobra.Command {
 			"server, and where each value comes from.\n\n" +
 			"The pack's settings are in packdex.toml and go to everyone who uses the pack.\n" +
 			".packdex/local.toml overrides them on this computer, one field at a time; its\n" +
-			"flags replace the pack's list.",
+			"flags replace the pack's list.\n\n" +
+			"Where no memory is set, launcher create and run server use the estimate of\n" +
+			"packdex memory.",
 		Args: cobra.NoArgs,
 	}
 	cmd.RunE = func(cmd *cobra.Command, _ []string) error {

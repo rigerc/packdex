@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"io/fs"
+	"os"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -28,14 +29,33 @@ func (p *Prism) Java(ctx context.Context, i launcher.Instance) (launcher.JavaSta
 	if err != nil {
 		return launcher.JavaState{}, err
 	}
+	var state launcher.JavaState // without the file Prism uses its defaults
 	data, _, err := launcher.ReadSettings(path)
-	if errors.Is(err, fs.ErrNotExist) {
-		return launcher.JavaState{}, nil // Prism uses its defaults then
+	switch {
+	case err == nil:
+		state = javaState(parseConfig(data))
+	case !errors.Is(err, fs.ErrNotExist):
+		return state, err
 	}
+	state.Maximum = state.Settings.Memory
+	if state.Maximum == 0 {
+		state.Maximum = p.globalMemory()
+	}
+	return state, nil
+}
+
+// globalMemory is the maximum heap in Prism's own settings, or 0. The default
+// that Prism uses without one depends on the computer.
+func (p *Prism) globalMemory() int {
+	dir, err := p.dataDir()
 	if err != nil {
-		return launcher.JavaState{}, err
+		return 0
 	}
-	return javaState(parseConfig(data)), nil
+	data, err := os.ReadFile(filepath.Join(dir, configName)) //nolint:gosec // a launcher file inside the configured data folder
+	if err != nil {
+		return 0
+	}
+	return parseConfig(data).size(keyMaxMemory)
 }
 
 func (p *Prism) cfgPath(ctx context.Context, i launcher.Instance) (string, error) {

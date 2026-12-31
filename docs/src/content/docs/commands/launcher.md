@@ -25,7 +25,8 @@ a managed instance's versions when the pack changes; an unmanaged instance must
 match the pack.
 
 `create` also writes the pack's memory and JVM flags for the client into the
-instance. `link` does not, and says when the instance differs from the pack. See
+instance. If no memory is set, it writes the
+[estimate](/packdex/commands/memory/), once the pack has mods. `link` does not, and says when the instance differs from the pack. See
 [packdex play](/packdex/commands/play/#memory-and-jvm-flags).
 
 The configured command runs with an argument list, never through a shell, and

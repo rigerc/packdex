@@ -9,6 +9,9 @@ The pack's settings are in packdex.toml and go to everyone who uses the pack.
 .packdex/local.toml overrides them on this computer, one field at a time; its
 flags replace the pack's list.
 
+Where no memory is set, launcher create and run server use the estimate of
+packdex memory.
+
 ```
 packdex java [flags]
 ```

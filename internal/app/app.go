@@ -23,6 +23,7 @@ import (
 	"github.com/rigerc/packdex/internal/platform/github"
 	"github.com/rigerc/packdex/internal/platform/modrinth"
 	"github.com/rigerc/packdex/internal/secrets"
+	"github.com/rigerc/packdex/internal/sysmem"
 	"github.com/rigerc/packdex/internal/userconfig"
 )
 
@@ -61,6 +62,8 @@ type Deps struct {
 
 	files    *httpx.Client
 	cacheDir string
+	// totalMemory is the memory of this computer in MiB, 0 when unknown.
+	totalMemory func() int
 	// launchers overrides the launcher registry in tests; nil uses the real
 	// adapters.
 	launchers *launcher.Registry
@@ -111,7 +114,7 @@ func NewDeps(version string, cfg userconfig.Config, configPath string, ep Endpoi
 		GitHub: github.New(client("github", 0), ep.GitHub, cfg.Credentials.GitHubToken), Catalog: auto,
 		Loader: loader.New(client("", 0), ep.NeoForge), Now: time.Now,
 		public: modrinth.New(mrClient, ep.Modrinth, ""),
-		files:  client("", 0), cacheDir: cache,
+		files:  client("", 0), cacheDir: cache, totalMemory: sysmem.Total,
 	}, nil
 }
 

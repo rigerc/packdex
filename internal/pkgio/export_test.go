@@ -426,3 +426,17 @@ func TestEncodeURL(t *testing.T) {
 		}
 	}
 }
+
+func TestExportRecommendsMemory(t *testing.T) {
+	o := tablePack(t)
+	o.Target, o.ClientMemory = TargetCurseForge, 8192
+	_, files, _ := export(t, o)
+	if text := files["manifest.json"]; !strings.Contains(text, `"recommendedRam": 8192`) {
+		t.Error(text)
+	}
+	o.ClientMemory = 0
+	_, files, _ = export(t, o)
+	if text := files["manifest.json"]; strings.Contains(text, "recommendedRam") {
+		t.Error(text)
+	}
+}

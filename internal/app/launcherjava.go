@@ -26,6 +26,8 @@ type LauncherJava struct {
 	Memory    string    `json:"memory,omitempty"`
 	MinMemory string    `json:"min_memory,omitempty"`
 	Flags     *[]string `json:"flags,omitempty"`
+	// Estimated means that Memory is packdex's estimate, since no file sets it.
+	Estimated bool `json:"estimated,omitempty"`
 	// Updated is true when this command changed the instance.
 	Updated bool `json:"updated"`
 	// Removed names settings that were switched off because the pack no longer has
@@ -34,7 +36,7 @@ type LauncherJava struct {
 }
 
 func newLauncherJava(s model.JavaSettings, updated bool, removed []string) LauncherJava {
-	out := LauncherJava{Memory: "", MinMemory: "", Flags: s.Table().Flags, Updated: updated, Removed: removed}
+	out := LauncherJava{Memory: "", MinMemory: "", Flags: s.Table().Flags, Estimated: false, Updated: updated, Removed: removed}
 	if s.Memory != 0 {
 		out.Memory = model.FormatMemory(s.Memory)
 	}
@@ -178,8 +180,13 @@ func besideUsers(f javaField, want, last model.JavaSettings, now launcher.JavaSt
 // applyJava brings the Java settings that apply to the client into a linked
 // instance. local.toml is written right after the instance, so its record holds
 // whatever happens next. The error is only set when the command cannot go on.
-func applyJava(ctx context.Context, adapter launcher.Launcher, inst launcher.Instance, packDir string, local install.Local, want model.JavaSettings) (LauncherJava, []model.Warning, error) {
+// estimate is the memory for a new instance when want has none, else 0.
+func applyJava(ctx context.Context, adapter launcher.Launcher, inst launcher.Instance, packDir string, local install.Local, want model.JavaSettings, estimate int) (LauncherJava, []model.Warning, error) {
 	last := local.Launcher.GetJava()
+	estimated := want.Memory == 0 && estimate != 0
+	if estimated {
+		want.Memory = estimate
+	}
 	none := newLauncherJava(model.JavaSettings{Memory: 0, MinMemory: 0, Flags: nil}, false, nil)
 	if want.IsZero() && last.IsZero() {
 		return none, nil, nil
@@ -192,6 +199,10 @@ func applyJava(ctx context.Context, adapter launcher.Launcher, inst launcher.Ins
 		java, warnings := compareJava(inst, local.Launcher, want, now)
 		return java, warnings, nil
 	}
+	if want.Memory == 0 && local.Launcher.Estimated && javaMemory.isSet(last) && javaMemory.same(last, now.Settings) {
+		// Keep the estimate of launcher create; only a higher minimum moves it.
+		want.Memory, estimated = max(last.Memory, want.MinMemory), true
+	}
 	plan := planJava(want, last, now)
 	var warnings []model.Warning
 	if len(plan.kept) > 0 {
@@ -202,14 +213,18 @@ func applyJava(ctx context.Context, adapter launcher.Launcher, inst launcher.Ins
 			return inEffect(want, now.Settings, false, nil), append(warnings, javaNotApplied(inst, "change", err)), ctx.Err()
 		}
 	}
-	if !plan.record.Equal(last) {
+	estimated = estimated && javaMemory.same(plan.record, want)
+	if !plan.record.Equal(last) || estimated != local.Launcher.Estimated {
 		link := local.Launcher.WithJava(plan.record)
+		link.Estimated = estimated
 		local.Launcher = &link
 		if err := install.WriteLocal(packDir, local); err != nil {
 			return none, warnings, err
 		}
 	}
-	return inEffect(want, plan.target, plan.changes(), plan.removed), warnings, nil
+	out := inEffect(want, plan.target, plan.changes(), plan.removed)
+	out.Estimated = estimated
+	return out, warnings, nil
 }
 
 // compareJava warns when an instance that packdex must not write differs.

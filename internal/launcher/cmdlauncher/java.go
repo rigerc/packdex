@@ -66,7 +66,7 @@ func javaState(c javaConfig) launcher.JavaState {
 	}
 	defaults := launcher.MemoryDefaults(settings)
 	defaults.Flags = len(settings.Flags) == 0
-	return launcher.JavaState{Settings: settings, Default: defaults, Shared: false}
+	return launcher.JavaState{Settings: settings, Maximum: settings.Memory, Default: defaults, Shared: false}
 }
 
 // SetJava changes the Java settings in instance.toml and keeps everything else,

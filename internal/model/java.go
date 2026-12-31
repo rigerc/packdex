@@ -238,6 +238,11 @@ func heapOption(flag string) bool {
 		slices.ContainsFunc(heapFlags(), func(name string) bool { return strings.HasPrefix(flag, "-XX:"+name+"=") })
 }
 
+// IsHeapOption reports whether a JVM option sets a heap size, in any form.
+func IsHeapOption(option string) bool {
+	return heapOption(option) || option == "-XX:+AggressiveHeap"
+}
+
 // heapFlags would fight with memory and min_memory.
 func heapFlags() []string {
 	return []string{

@@ -56,6 +56,14 @@ packdex java set --local --memory 6G          # only here
 `play` applies the client's settings to the launcher instance. `run server` starts
 the server with the settings made with `--server`.
 
+See how much memory a pack needs, estimated from its mods. `launcher create` and
+`run server` use the estimate when no memory is set; `play` warns when the
+instance has less:
+
+```sh
+packdex memory
+```
+
 Play a pack through a supported launcher (Prism, Pandora or cmd-launcher):
 
 ```sh

@@ -4,7 +4,8 @@ Create a launcher instance for this pack
 
 Create an instance with the pack's Minecraft and NeoForge versions, without
 overwriting anything, and link it to this pack for packdex play. The client
-settings of packdex java are written into it.
+settings of packdex java are written into it, with the estimate of packdex memory
+when the pack sets no memory.
 
 ```
 packdex launcher create <launcher> <instance> [flags]

@@ -2,6 +2,7 @@ package app
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"errors"
 	"os"
@@ -30,6 +31,7 @@ type fakeLauncher struct {
 	createPath   string
 	startCheck   func(launcher.Instance)
 	java         launcher.JavaState
+	global       int // the launcher's own maximum heap, 0 when unknown
 	javaErr      error
 	setJavaErr   error
 	onSetJava    func()
@@ -80,7 +82,9 @@ func (f *fakeLauncher) SetVersions(_ context.Context, i launcher.Instance, s lau
 
 func (f *fakeLauncher) Java(context.Context, launcher.Instance) (launcher.JavaState, error) {
 	f.calls = append(f.calls, "java")
-	return f.java, f.javaErr
+	state := f.java
+	state.Maximum = cmp.Or(state.Settings.Memory, f.global)
+	return state, f.javaErr
 }
 
 // SetJava behaves like Pandora: both sizes share a switch.
@@ -228,7 +232,7 @@ func TestPlayRunning(t *testing.T) {
 		if data, err := os.ReadFile(filepath.Join(s.game, "hello.txt")); err != nil || string(data) != "hello" {
 			t.Fatalf("game folder: %q %v", data, err)
 		}
-		if want := []string{"instances", "running", "start"}; !slices.Equal(s.fake.calls, want) {
+		if want := []string{"instances", "running", "java", "start"}; !slices.Equal(s.fake.calls, want) {
 			t.Fatalf("calls = %v, want %v", s.fake.calls, want)
 		}
 		if !slices.ContainsFunc(s.fake.calls, func(c string) bool { return c == "start" }) {

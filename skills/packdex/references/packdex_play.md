@@ -7,7 +7,8 @@ create, then ask the launcher to start it. The launcher owns the account,
 Java and the game process.
 
 An instance that packdex created also gets the client settings of packdex java,
-except where you changed them in the launcher.
+except where you changed them in the launcher. When no memory is set and the
+instance has less than packdex memory estimates, play warns and changes nothing.
 
 ```
 packdex play [flags]

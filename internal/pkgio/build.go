@@ -162,6 +162,9 @@ type cfManifest struct {
 type cfMinecraft struct {
 	Version    string     `json:"version"`
 	ModLoaders []cfLoader `json:"modLoaders"`
+	// RecommendedRAM is a number of MiB. CurseForge does not document it, so any
+	// value must be readable.
+	RecommendedRAM json.RawMessage `json:"recommendedRam,omitempty"`
 }
 
 type cfLoader struct {
@@ -182,8 +185,9 @@ func buildCurseForge(ctx context.Context, o ExportOptions, p plan) ([]zipEntry, 
 	}
 	m := cfManifest{
 		Minecraft: cfMinecraft{
-			Version:    o.Manifest.Minecraft,
-			ModLoaders: []cfLoader{{ID: o.Manifest.Loader.Name + "-" + o.Manifest.Loader.Version, Primary: true}},
+			Version:        o.Manifest.Minecraft,
+			ModLoaders:     []cfLoader{{ID: o.Manifest.Loader.Name + "-" + o.Manifest.Loader.Version, Primary: true}},
+			RecommendedRAM: nil,
 		},
 		ManifestType:    "minecraftModpack",
 		ManifestVersion: 1,
@@ -192,6 +196,9 @@ func buildCurseForge(ctx context.Context, o ExportOptions, p plan) ([]zipEntry, 
 		Author:          strings.Join(o.Manifest.Authors, ", "),
 		Files:           []cfFile{},
 		Overrides:       "overrides",
+	}
+	if o.ClientMemory != 0 {
+		m.Minecraft.RecommendedRAM = strconv.AppendInt(nil, int64(o.ClientMemory), 10)
 	}
 	entries := overlay(p, "client", "overrides/")
 	var list bytes.Buffer

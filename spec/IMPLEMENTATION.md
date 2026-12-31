@@ -359,3 +359,4 @@ in CI with longer runs nightly.
 5. Loader version checking and init picking the latest NeoForge: [PLAN-loader-version.md](PLAN-loader-version.md).
 6. Checking dependencies between mods: [PLAN-dependencies.md](PLAN-dependencies.md) (done).
 7. Web pages for packs, `packdex site`: [PLAN-site.md](PLAN-site.md) (done).
+8. Memory estimate for packs, `packdex memory`: [PLAN-memory.md](PLAN-memory.md) (built, constants not measured).

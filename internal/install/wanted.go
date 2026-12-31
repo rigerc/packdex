@@ -165,6 +165,24 @@ func PackFiles(packDir string) ([]string, error) {
 	return slices.Sorted(maps.Values(paths)), nil
 }
 
+// SideFiles gives the size of each file in files/ that one side installs, by game
+// folder path.
+func SideFiles(packDir string, side model.Side) (map[string]int64, error) {
+	files, err := packFiles(packDir, side)
+	if err != nil {
+		return nil, err
+	}
+	sizes := make(map[string]int64, len(files))
+	for _, f := range files {
+		info, err := os.Lstat(f.local)
+		if err != nil {
+			return nil, ioFail(err, "cannot read %s", f.from)
+		}
+		sizes[f.path] = info.Size()
+	}
+	return sizes, nil
+}
+
 func addLayer(out map[string]packFile, root, layer string) error {
 	seen := map[string]bool{}
 	err := filepath.WalkDir(root, func(full string, d fs.DirEntry, err error) error {

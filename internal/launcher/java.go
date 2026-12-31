@@ -21,6 +21,9 @@ const (
 // switched off counts as not set.
 type JavaState struct {
 	Settings model.JavaSettings
+	// Maximum is the heap in MB that the game gets, also when it is the launcher's
+	// own default. 0 is unknown.
+	Maximum int
 	// Default marks set fields that hold the launcher's own default, so nobody
 	// needs to have chosen them.
 	Default JavaDefaults

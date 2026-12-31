@@ -5,6 +5,7 @@ import (
 
 	"github.com/rigerc/packdex/internal/install"
 	"github.com/rigerc/packdex/internal/lock"
+	"github.com/rigerc/packdex/internal/model"
 	"github.com/rigerc/packdex/internal/pkgio"
 )
 
@@ -36,10 +37,26 @@ func (d *Deps) Export(ctx context.Context, q ExportRequest) (pkgio.Report, error
 	opts := pkgio.ExportOptions{
 		Manifest: p.Manifest, Lock: p.Lock, PackDir: p.Dir,
 		Fetcher: reportingFetcher{inner: d.Fetcher(p.Dir), progress: q.Progress},
-		Target:  q.Target, OutDir: "", Strict: q.Strict, Check: q.Check,
+		Target:  q.Target, OutDir: "", Strict: q.Strict, Check: q.Check, ClientMemory: 0,
+	}
+	if q.Target == pkgio.TargetCurseForge {
+		if opts.ClientMemory, err = d.exportMemory(p); err != nil {
+			return none, err
+		}
 	}
 	opts.Lock = d.withLicenses(ctx, opts)
 	return pkgio.Export(ctx, opts)
+}
+
+// exportMemory is the memory in MiB to recommend to players: what the pack sets,
+// else the estimate. This computer and its local.toml have no say in it.
+func (d *Deps) exportMemory(p *Pack) (int, error) {
+	set := p.Manifest.Java.Client
+	if set.Memory != 0 {
+		return set.Memory, nil
+	}
+	need, err := d.memoryNeed(p, model.SideClient)
+	return max(need.needed, set.MinMemory), err
 }
 
 // withLicenses returns the lock with the missing licenses of the files to be

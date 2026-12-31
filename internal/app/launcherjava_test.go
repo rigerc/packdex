@@ -219,9 +219,8 @@ func TestPlayAppliesJava(t *testing.T) {
 	if len(warnings) != 0 || !slices.Equal(res.Java.Removed, []string{"memory", "flags"}) || !s.fake.java.Settings.IsZero() || !javaRecord(t, s).IsZero() {
 		t.Fatalf("%+v %+v %+v", res.Java, warnings, s.fake.java)
 	}
-	play(t, s)
-	if slices.Contains(s.fake.calls, "java") {
-		t.Fatal("looked at an instance that has nothing to do with the pack")
+	if play(t, s); slices.Contains(s.fake.calls, "setjava") {
+		t.Fatal("changed an instance that has nothing to do with the pack")
 	}
 }
 

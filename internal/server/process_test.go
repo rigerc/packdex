@@ -553,3 +553,38 @@ func write(t *testing.T, name, text string) {
 		t.Fatal(err)
 	}
 }
+
+func TestSetsHeap(t *testing.T) {
+	for name, c := range map[string]struct {
+		file string
+		env  []string
+		want bool
+	}{
+		"nothing":          {},
+		"comments":         {file: "# -Xmx4G\n# a word\n-XX:+UseZGC # -Xms1G\n"},
+		"maximum":          {file: "# text\n-XX:+UseZGC -Xmx4G\n", want: true},
+		"start, CRLF":      {file: "-Xms4G\r\n", want: true},
+		"quoted":           {file: "\"-Xmx4G\"", want: true},
+		"percentage":       {file: "-XX:MaxRAMPercentage=50", want: true},
+		"aggressive":       {file: "-XX:+AggressiveHeap", want: true},
+		"variable":         {env: []string{"A=-Xmx1G", "JDK_JAVA_OPTIONS=-Dx=y -Xmx1G"}, want: true},
+		"variable without": {env: []string{"JAVA_TOOL_OPTIONS=-Dx=y"}},
+	} {
+		dir := t.TempDir()
+		if c.file != "" {
+			if err := os.WriteFile(filepath.Join(dir, "user_jvm_args.txt"), []byte(c.file), 0o600); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if got := SetsHeap(dir, c.env); got != c.want {
+			t.Errorf("%s: %v", name, got)
+		}
+	}
+	dir := t.TempDir()
+	if err := os.Mkdir(filepath.Join(dir, "user_jvm_args.txt"), 0o750); err != nil {
+		t.Fatal(err)
+	}
+	if !SetsHeap(dir, nil) {
+		t.Error("an unreadable file counts as unset")
+	}
+}

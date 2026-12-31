@@ -108,7 +108,8 @@ func (r *runner) launcherCreate() *cobra.Command {
 		Short: "Create a launcher instance for this pack",
 		Long: "Create an instance with the pack's Minecraft and NeoForge versions, without\n" +
 			"overwriting anything, and link it to this pack for packdex play. The client\n" +
-			"settings of packdex java are written into it.",
+			"settings of packdex java are written into it, with the estimate of packdex memory\n" +
+			"when the pack sets no memory.",
 		Args: cobra.ExactArgs(2),
 	}
 	cmd.RunE = func(cmd *cobra.Command, args []string) error {
@@ -144,7 +145,8 @@ func (r *runner) playCommand() *cobra.Command {
 			"create, then ask the launcher to start it. The launcher owns the account,\n" +
 			"Java and the game process.\n\n" +
 			"An instance that packdex created also gets the client settings of packdex java,\n" +
-			"except where you changed them in the launcher.",
+			"except where you changed them in the launcher. When no memory is set and the\n" +
+			"instance has less than packdex memory estimates, play warns and changes nothing.",
 		Args: cobra.NoArgs,
 	}
 	cmd.RunE = func(cmd *cobra.Command, _ []string) error {
@@ -190,7 +192,11 @@ func javaApplied(p *printer, instance string, j app.LauncherJava) {
 	}
 	var parts []string
 	if j.Memory != "" {
-		parts = append(parts, "memory "+j.Memory)
+		memory := "memory " + j.Memory
+		if j.Estimated {
+			memory += " (estimate)"
+		}
+		parts = append(parts, memory)
 	}
 	if j.MinMemory != "" {
 		parts = append(parts, "min_memory "+j.MinMemory)
