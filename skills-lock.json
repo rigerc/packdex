@@ -84,13 +84,6 @@
       "source": "newbpydev/skills-charmbracelet",
       "sourceType": "github"
     },
-    "mygo": {
-      "commit": "ab6b7beab43fd163558f39525d9da4361eba5f80",
-      "computedHash": "22df0e5272fa3180699cac329c890c04dd179e9bd7897abbb853f5edbc1fa60a",
-      "skillPath": "cmd/mygo/skills/mygo/SKILL.md",
-      "source": "egoist/mygo",
-      "sourceType": "github"
-    },
     "mygo-automation": {
       "commit": "ab6b7beab43fd163558f39525d9da4361eba5f80",
       "computedHash": "7dbfdf098b30b9177a88b1348dbedc7d421a5aedb64b0671fb4fde5e203010e2",
