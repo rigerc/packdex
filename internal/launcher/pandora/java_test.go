@@ -139,3 +139,14 @@ func TestSetJavaWaitsForPandora(t *testing.T) {
 		t.Fatalf("%+v %v", got, err)
 	}
 }
+
+func TestJavaMaximum(t *testing.T) {
+	for file, want := range map[string]int{
+		`{}`: 4096, `{"memory":{"enabled":false,"min":512,"max":8192}}`: 4096, `{"memory":{"enabled":true,"min":512,"max":8192}}`: 8192,
+	} {
+		l, inst, _ := javaSetup(t, file)
+		if got, err := l.Java(context.Background(), inst); err != nil || got.Maximum != want {
+			t.Errorf("%s: %+v %v", file, got, err)
+		}
+	}
+}

@@ -41,6 +41,9 @@ type Launcher struct {
 	Name     string `toml:"name"`
 	Instance string `toml:"instance"`
 	Managed  bool   `toml:"managed,omitempty"`
+	// Estimated means that the memory in Java is packdex's estimate. No file sets
+	// it, so play neither updates it nor switches it off.
+	Estimated bool `toml:"estimated,omitempty"`
 	// Java is what packdex last wrote into the instance's Java settings; nil is
 	// nothing. A field that differs in the instance was changed by the user.
 	Java *model.JavaTable `toml:"java,omitempty"`

@@ -494,6 +494,22 @@ func FuzzImport(f *testing.F) {
 	})
 }
 
+func TestCurseForgeMemory(t *testing.T) {
+	for value, want := range map[string]struct {
+		memory   int
+		warnings int
+	}{
+		"8196": {memory: 8196}, "0": {}, "null": {}, `"lots"`: {warnings: 1}, "-5": {warnings: 1}, "1.5": {warnings: 1}, "{}": {warnings: 1}, "99999999": {warnings: 1},
+	} {
+		text := strings.Replace(cfManifestJSON("neoforge-21.1.1", "1.21.1", "overrides"), `"modLoaders"`, `"recommendedRam":`+value+`,"modLoaders"`, 1)
+		im := imported(t, makeZip(t, file("manifest.json", text)), newFixtures(t).options(t))
+		source, m, _ := written(t, im)
+		if m.Java.Client.Memory != want.memory || len(im.Warnings) != want.warnings || (m.Format == 3) != (want.memory != 0) {
+			t.Errorf("%s: %+v, warnings %+v\n%s", value, m.Java, im.Warnings, source)
+		}
+	}
+}
+
 // TestLoadersInAndOut: a pack keeps its loader through both formats.
 func TestLoadersInAndOut(t *testing.T) {
 	for name, version := range map[string]string{"fabric": "0.20.1", "quilt": "0.30.2"} {

@@ -38,8 +38,9 @@ func (r *runner) runServer() *cobra.Command {
 		Long: "Install the server side of this pack with its loader and start it, in run/server\n" +
 			"or the server folder last given to install --to. With --check it starts a new\n" +
 			"server in run/check, waits until it is ready, stops it and exits.\n\n" +
-			"Java gets the memory and JVM flags of packdex java for the server. The server\n" +
-			"folder's user_jvm_args.txt comes after them, so its values win.",
+			"Java gets the memory and JVM flags of packdex java for the server, and the\n" +
+			"estimate of packdex memory when no memory is set. The server folder's\n" +
+			"user_jvm_args.txt comes after them, so its values win.",
 		Args: cobra.NoArgs,
 	}
 	cmd.RunE = func(cmd *cobra.Command, _ []string) error {

@@ -282,6 +282,30 @@ func TestRunServerJavaSettings(t *testing.T) {
 	}
 }
 
+// TestRunServerEstimate needs a computer with 4 GiB: the pack is so small that
+// its estimate is the least, 2 GiB.
+func TestRunServerEstimate(t *testing.T) {
+	p := runPack(t, "accept_eula = true\n", nil).fake("ready-exit")
+	p.env.Interactive = true // progress lines
+	run := func(want, progress string) {
+		t.Helper()
+		for folder, args := range map[string][]string{"server": {"run", "server"}, "check": {"run", "server", "--check"}} {
+			code, stdout, stderr := p.run(args...)
+			if got := javaArgs(t, filepath.Join(p.dir, "run", folder)); code != 0 || got != want || !strings.Contains(stderr, progress) {
+				t.Errorf("%v: exit %d, arguments %q, want %q: %s%s", args, code, got, want, stdout, stderr)
+			}
+		}
+	}
+	run("-Xmx2048M ", "starting the server with memory 2G (estimate)")
+	if code, _, stderr := p.run("java", "set", "--server", "--min-memory", "3G"); code != 0 {
+		t.Fatal(stderr)
+	}
+	run("-Xms3072M -Xmx3072M ", "memory 3G (estimate), min_memory 3G (pack)")
+	// A variable that sets the heap is the user's choice.
+	p.env.Environ = append(p.env.Environ, "JDK_JAVA_OPTIONS=-Xmx5G")
+	run("-Xms3072M ", "starting the server with min_memory 3G (pack)")
+}
+
 func TestRunServerJavaSettingsDoNotFit(t *testing.T) {
 	p := runPack(t, "accept_eula = true\n", nil).fake("ready-exit")
 	for _, args := range [][]string{

@@ -254,7 +254,7 @@ func (d *Deps) LauncherLink(ctx context.Context, q LauncherLinkRequest) (Launche
 			Hint: "Run packdex launcher list " + string(parsed), Entries: nil, Err: nil,
 		}
 	}
-	link := install.Launcher{Name: string(parsed), Instance: inst.Name, Managed: false, Java: nil}
+	link := install.Launcher{Name: string(parsed), Instance: inst.Name, Managed: false, Estimated: false, Java: nil}
 	if old := local.Launcher; old != nil && old.Name == link.Name && old.Instance == link.Instance {
 		link = *old // the same instance keeps its record
 	}
@@ -302,11 +302,16 @@ func (d *Deps) LauncherCreate(ctx context.Context, q LauncherCreateRequest) (Lau
 	if err != nil {
 		return res, nil, err
 	}
-	local.Launcher = &install.Launcher{Name: string(parsed), Instance: inst.Name, Managed: true, Java: nil}
+	local.Launcher = &install.Launcher{Name: string(parsed), Instance: inst.Name, Managed: true, Estimated: false, Java: nil}
 	if err := install.WriteLocal(packDir, local); err != nil {
 		return res, nil, err
 	}
-	applied, warnings, err := applyJava(ctx, adapter, inst, packDir, local, java)
+	estimate, warnings := 0, []model.Warning(nil)
+	if java.Memory == 0 {
+		estimate, warnings = d.createMemory(p, java.MinMemory)
+	}
+	applied, found, err := applyJava(ctx, adapter, inst, packDir, local, java, estimate)
+	warnings = append(warnings, found...)
 	if err != nil {
 		return res, warnings, err
 	}
@@ -413,7 +418,7 @@ func (d *Deps) Play(ctx context.Context, q PlayRequest) (PlayResult, []model.War
 		res.Updated = true
 	}
 	// The Java settings are policy, not part of the lock, so --frozen has no say.
-	applied, jwarnings, err := applyJava(ctx, adapter, inst, packDir, local, java)
+	applied, jwarnings, err := applyJava(ctx, adapter, inst, packDir, local, java, 0)
 	warnings = append(warnings, jwarnings...)
 	if err != nil {
 		return res, warnings, err
@@ -445,6 +450,12 @@ func (d *Deps) Play(ctx context.Context, q PlayRequest) (PlayResult, []model.War
 			return res, warnings, missingModsError(missing)
 		}
 		warnings = append(warnings, modWarnings(missing)...)
+	}
+
+	// The memory of an estimate is the user's to change, so this only warns.
+	warnings = append(warnings, d.playMemory(ctx, adapter, inst, packDir)...)
+	if err := ctx.Err(); err != nil {
+		return res, warnings, err
 	}
 
 	// 6. Start.

@@ -133,38 +133,38 @@ func (r *runner) pickLauncher(ctx context.Context) (string, error) {
 }
 
 // linkInstance links an instance to a pack that has none, for play: one that the
-// launcher has, or a new one.
-func (r *runner) linkInstance(ctx context.Context, d *app.Deps) error {
+// launcher has, or a new one. It leaves out the warnings that play, which follows,
+// gives itself: those about the Java settings.
+func (r *runner) linkInstance(ctx context.Context, d *app.Deps) ([]model.Warning, error) {
 	name, err := r.pickLauncher(ctx)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	res, err := d.LauncherList(ctx, app.LauncherListRequest{
 		WorkDir: r.env.Dir, Launcher: name, Streams: r.launcherStreams(), Environ: r.env.Environ,
 	})
 	if err != nil {
-		return err
+		return nil, err
 	}
 	choices := append([]string{"Create a new instance"}, instanceChoices(res.Instances)...)
 	i, err := r.prompts().Select(ctx, "This pack has no linked instance. Instance of "+name+":", choices)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	if i > 0 {
-		// play follows and warns about the same Java settings.
 		_, _, err = d.LauncherLink(ctx, app.LauncherLinkRequest{
 			WorkDir: r.env.Dir, Launcher: name, Instance: res.Instances[i-1].Name, Streams: r.launcherStreams(), Environ: r.env.Environ,
 		})
-		return err
+		return nil, err
 	}
 	instance, err := r.pickNewInstance(ctx)
 	if err != nil {
-		return err
+		return nil, err
 	}
-	_, _, err = d.LauncherCreate(ctx, app.LauncherCreateRequest{
+	_, warnings, err := d.LauncherCreate(ctx, app.LauncherCreateRequest{
 		WorkDir: r.env.Dir, Launcher: name, Instance: instance, Streams: r.launcherStreams(), Environ: r.env.Environ,
 	})
-	return err
+	return slices.DeleteFunc(warnings, func(w model.Warning) bool { return w.Code != app.WarnMemoryLow }), err
 }
 
 func instanceChoices(instances []app.LauncherInstance) []string {

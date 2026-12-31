@@ -11,6 +11,7 @@ import (
 	"sync"
 
 	"github.com/rigerc/packdex/internal/loader"
+	"github.com/rigerc/packdex/internal/manifest"
 	"github.com/rigerc/packdex/internal/model"
 	"github.com/rigerc/packdex/internal/platform"
 )
@@ -42,6 +43,7 @@ func (b *builder) curseForge(ctx context.Context) error {
 	if m.Author != "" {
 		b.out.Manifest.Authors = []string{m.Author}
 	}
+	b.curseMemory(m.Minecraft.RecommendedRAM)
 	if len(m.Files) > 0 {
 		if err := b.curseFiles(ctx, m.Files); err != nil {
 			return err
@@ -72,6 +74,22 @@ func cfPackLoader(m cfManifest) (model.Loader, error) {
 		}
 	}
 	return found, nil
+}
+
+// curseMemory takes over the recommended memory. A value that is no memory size
+// is dropped: the pack works without it. 0 is what some tools write for none.
+func (b *builder) curseMemory(raw json.RawMessage) {
+	text := string(raw)
+	if text == "" || text == "null" || text == "0" {
+		return
+	}
+	size, err := model.ParseMemory(text + "M")
+	if err != nil {
+		b.warn("recommendedRam is not a memory size in MB, so it was dropped")
+		return
+	}
+	b.out.Manifest.Java.Client.Memory = size
+	b.out.Manifest.Format = manifest.FormatJava
 }
 
 func (b *builder) curseFiles(ctx context.Context, files []cfFile) error {

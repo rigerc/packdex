@@ -17,6 +17,8 @@ const (
 	JavaUnset JavaOrigin = "unset"
 	JavaPack  JavaOrigin = "pack"  // packdex.toml
 	JavaLocal JavaOrigin = "local" // .packdex/local.toml, which wins
+	// JavaEstimate is the memory packdex worked out because neither file sets it.
+	JavaEstimate JavaOrigin = "estimate"
 )
 
 const localFilename = ".packdex/local.toml"

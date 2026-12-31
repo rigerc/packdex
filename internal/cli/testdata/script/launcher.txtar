@@ -96,6 +96,28 @@ grep 'managed = true' .packdex/local.toml
 exists $WORK/prism/instances/fresh/mmc-pack.json $WORK/prism/instances/fresh/minecraft
 grep 'net.neoforged' $WORK/prism/instances/fresh/mmc-pack.json
 
+# The pack is not empty, so the instance got the estimate. play keeps it.
+grep 'estimated = true' .packdex/local.toml
+grep 'MaxMemAlloc=3072' $WORK/prism/instances/fresh/instance.cfg
+exec packdex memory
+stdout '^client  about 3 GiB for [1-9][0-9]* mods with [0-9]+ MiB of jars'
+stdout '^The prism instance fresh has 3 GiB$'
+! stderr warning
+exec packdex memory --json
+stdout '"estimate": "3G"'
+stdout '"from": "estimate"'
+fails 2 packdex memory extra
+exec packdex play
+! stdout 'Switched off'
+grep 'MaxMemAlloc=3072' $WORK/prism/instances/fresh/instance.cfg
+
+# An instance with less is only warned about.
+replace $WORK/prism/instances/fresh/instance.cfg 'MaxMemAlloc=3072' 'MaxMemAlloc=1024'
+exec packdex play
+stderr 'warning: .*has 1G of memory.*needs about 3G.*Raise it in prism'
+grep 'MaxMemAlloc=1024' $WORK/prism/instances/fresh/instance.cfg
+replace $WORK/prism/instances/fresh/instance.cfg 'OverrideMemory=true' 'OverrideMemory=false'
+
 # The client's Java settings go into the managed instance, once.
 exec packdex java set --memory 10G -- -XX:+UseZGC
 exec packdex play --json

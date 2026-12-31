@@ -63,6 +63,8 @@ explicit requirement.
   and the logic behind `launcher` and `play`.
 - `internal/server/`: `run server` support: loader install, Java, EULA,
   readiness and crash reports.
+- `internal/memory/`, `internal/sysmem/`: the memory estimate of a pack, and the
+  memory of this computer.
 - `scripts/`: coverage gate, fuzzing, completions, agent skill, `paircheck`.
 - `skills/packdex/`: generated agent skill for packdex users.
 - `tests/live/`: live contract tests behind the `live` build tag.

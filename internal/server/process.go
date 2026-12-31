@@ -191,6 +191,34 @@ func jvmArgs(s model.JavaSettings) []string {
 	return append(args, s.Flags...)
 }
 
+// SetsHeap reports whether the server's user_jvm_args.txt or a variable that Java
+// reads sets a heap size. An -Xmx beside it could defeat a percentage, or be
+// below a starting heap, and then Java does not start.
+func SetsHeap(dir string, env []string) bool {
+	sets := func(text string) bool {
+		return slices.ContainsFunc(strings.Fields(text), func(option string) bool {
+			return model.IsHeapOption(strings.Trim(option, `"'`))
+		})
+	}
+	for _, entry := range env {
+		name, value, _ := strings.Cut(entry, "=")
+		if slices.Contains([]string{"JAVA_TOOL_OPTIONS", "JDK_JAVA_OPTIONS", "_JAVA_OPTIONS"}, strings.ToUpper(name)) && sets(value) {
+			return true
+		}
+	}
+	data, err := os.ReadFile(filepath.Join(dir, userArgs)) //nolint:gosec // a file of the server folder
+	if err != nil {
+		return !errors.Is(err, fs.ErrNotExist) // Java will say what is wrong with it
+	}
+	for line := range strings.Lines(string(data)) {
+		line, _, _ = strings.Cut(line, "#")
+		if sets(line) {
+			return true
+		}
+	}
+	return false
+}
+
 // JVMRefused reports whether the last lines of a server say that Java itself did
 // not start, as with two garbage collectors or a heap that does not fit.
 func JVMRefused(tail []string) bool {

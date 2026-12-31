@@ -113,6 +113,7 @@ func TestLocalLauncher(t *testing.T) {
 		"format = 1\n[launcher]\nname = \"prism\"\ninstance = \"x\"\n",
 		"format = 1\n[launcher]\nname = \"pandora\"\ninstance = \"x\"\nmanaged = true\n",
 		"format = 1\n[launcher]\nname = \"cmd-launcher\"\ninstance = \"x\"\nmanaged = false\n",
+		"format = 1\n[launcher]\nname = \"prism\"\ninstance = \"x\"\nmanaged = true\nestimated = true\n[launcher.java]\nmemory = \"3584M\"\n",
 	}
 	for _, doc := range valid {
 		if !localSchemaAccepts(t, schema, doc) {

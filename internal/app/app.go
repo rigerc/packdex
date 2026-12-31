@@ -23,6 +23,7 @@ import (
 	"github.com/rigerc/packdex/internal/platform/github"
 	"github.com/rigerc/packdex/internal/platform/modrinth"
 	"github.com/rigerc/packdex/internal/secrets"
+	"github.com/rigerc/packdex/internal/sysmem"
 	"github.com/rigerc/packdex/internal/userconfig"
 )
 
@@ -64,6 +65,8 @@ type Deps struct {
 
 	files    *httpx.Client
 	cacheDir string
+	// totalMemory is the memory of this computer in MiB, 0 when unknown.
+	totalMemory func() int
 	// endpoints keeps the test base URLs; only the ones the app reads later
 	// are kept here.
 	endpoints Endpoints
@@ -123,7 +126,7 @@ func NewDeps(version string, cfg userconfig.Config, configPath string, ep Endpoi
 		GitHub: github.New(client("github", 0), ep.GitHub, cfg.Credentials.GitHubToken), Catalog: auto,
 		Loader: loader.New(client("", 0), loader.Endpoints{NeoForge: ep.NeoForge, Fabric: ep.Fabric, Quilt: ep.Quilt}), Now: time.Now,
 		public: modrinth.New(mrClient, ep.Modrinth, ""),
-		files:  client("", 0), cacheDir: cache, endpoints: ep,
+		files:  client("", 0), cacheDir: cache, endpoints: ep, totalMemory: sysmem.Total,
 	}, nil
 }
 

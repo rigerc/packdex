@@ -121,3 +121,31 @@ func TestSetJavaRefusals(t *testing.T) {
 		t.Error(err)
 	}
 }
+
+func TestJavaMaximum(t *testing.T) {
+	const global = "[General]\nMaxMemAlloc=10240\n[UI]\nMaxMemAlloc=1\n"
+	for name, c := range map[string]struct {
+		instance, global string
+		want             int
+	}{
+		"its own":             {"OverrideMemory=true\nMaxMemAlloc=6144\n", global, 6144},
+		"switched off":        {"OverrideMemory=false\nMaxMemAlloc=6144\n", global, 10240},
+		"only a minimum":      {"OverrideMemory=true\nMinMemAlloc=512\n", global, 10240},
+		"nobody chose one":    {"name=x\n", "[General]\nname=x\n", 0},
+		"no Prism settings":   {"name=x\n", "", 0},
+		"no instance.cfg yet": {"", global, 10240},
+	} {
+		p, inst, path := javaSetup(t, c.instance, nil)
+		if c.instance == "" {
+			if err := os.Remove(path); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if c.global != "" {
+			write(t, filepath.Join(p.rt.Options.Dir, "prismlauncher.cfg"), c.global)
+		}
+		if got, err := p.Java(context.Background(), inst); err != nil || got.Maximum != c.want {
+			t.Errorf("%s: %+v %v", name, got, err)
+		}
+	}
+}

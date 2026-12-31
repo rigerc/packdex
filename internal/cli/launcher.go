@@ -8,6 +8,7 @@ import (
 
 	"github.com/rigerc/packdex/internal/app"
 	"github.com/rigerc/packdex/internal/loader"
+	"github.com/rigerc/packdex/internal/model"
 )
 
 func (r *runner) launcherStreams() app.LauncherStreams {
@@ -113,7 +114,8 @@ func (r *runner) launcherCreate() *cobra.Command {
 		Short: "Create a launcher instance for this pack",
 		Long: "Create an instance with the pack's Minecraft and loader versions, without\n" +
 			"overwriting anything, and link it to this pack for packdex play. The client\n" +
-			"settings of packdex java are written into it.",
+			"settings of packdex java are written into it, with the estimate of packdex memory\n" +
+			"when the pack sets no memory.",
 		Args: r.exactArgsOrAsk(2),
 	}
 	cmd.RunE = func(cmd *cobra.Command, args []string) error {
@@ -154,24 +156,27 @@ func (r *runner) playCommand() *cobra.Command {
 			"Java and the game process. Without a link and with prompts allowed, packdex asks\n" +
 			"which instance to link, or creates one.\n\n" +
 			"An instance that packdex created also gets the client settings of packdex java,\n" +
-			"except where you changed them in the launcher.",
+			"except where you changed them in the launcher. When no memory is set and the\n" +
+			"instance has less than packdex memory estimates, play warns and changes nothing.",
 		Args: cobra.NoArgs,
 	}
 	cmd.RunE = func(cmd *cobra.Command, _ []string) error {
 		return r.do(cmd, func(ctx context.Context, d *app.Deps) (Output, error) {
 			q.WorkDir, q.Environ, q.Streams = r.env.Dir, r.env.Environ, r.launcherStreams()
 			q.Progress = r.progress()
+			var created []model.Warning
 			// Flags that contradict each other fail before anything is asked.
 			if r.mayAsk() && (q.World == "" || q.Server == "") {
 				linked, err := d.LauncherLinked(r.env.Dir)
 				if err == nil && !linked {
-					err = r.linkInstance(ctx, d)
+					created, err = r.linkInstance(ctx, d)
 				}
 				if err != nil {
 					return Output{Data: nil, Text: nil, Warnings: nil}, err
 				}
 			}
 			res, warnings, err := d.Play(ctx, q)
+			warnings = append(created, warnings...)
 			out := Output{Data: nil, Text: nil, Warnings: warnings}
 			if err != nil {
 				return out, err
@@ -210,7 +215,11 @@ func javaApplied(p *printer, instance string, j app.LauncherJava) {
 	}
 	var parts []string
 	if j.Memory != "" {
-		parts = append(parts, "memory "+j.Memory)
+		memory := "memory " + j.Memory
+		if j.Estimated {
+			memory += " (estimate)"
+		}
+		parts = append(parts, memory)
 	}
 	if j.MinMemory != "" {
 		parts = append(parts, "min_memory "+j.MinMemory)

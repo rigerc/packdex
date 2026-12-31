@@ -29,14 +29,18 @@ Minecraft's EULA; set `accept_eula = true` in your own `config.toml` or use
 
 The server starts with the memory and JVM flags that
 [`packdex java`](/packdex/commands/java/) shows for the server, with and without
-`--check`. Nothing set means Java's own defaults.
+`--check`. If no memory is set, it is the [estimate](/packdex/commands/memory/) for
+the server. Other settings that are missing mean Java's own defaults.
+
+packdex does not use the estimate when `user_jvm_args.txt`, `JAVA_TOOL_OPTIONS`,
+`JDK_JAVA_OPTIONS` or `_JAVA_OPTIONS` sets a heap size, in any form.
 
 `user_jvm_args.txt` in the server folder comes after them, so a value there wins.
 That includes one the pack ships in `files/server`. packdex does not write
 settings into this file.
 
-With only `--min-memory` set, Java chooses the maximum itself and never makes it
-lower than the minimum.
+With only `--min-memory` set, the maximum is the estimate, or the minimum when that
+is higher.
 
 Java does not start when `user_jvm_args.txt` selects another garbage collector
 than the pack ("Multiple garbage collectors selected"), or a maximum below the

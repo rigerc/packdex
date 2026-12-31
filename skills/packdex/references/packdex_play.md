@@ -8,7 +8,8 @@ Java and the game process. Without a link and with prompts allowed, packdex asks
 which instance to link, or creates one.
 
 An instance that packdex created also gets the client settings of packdex java,
-except where you changed them in the launcher.
+except where you changed them in the launcher. When no memory is set and the
+instance has less than packdex memory estimates, play warns and changes nothing.
 
 ```
 packdex play [flags]

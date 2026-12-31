@@ -52,6 +52,12 @@ pack sets one, the other gets the launcher's default.
 Pandora adds its global JVM flags to those of the instance, so an empty list of
 flags does not switch the global ones off.
 
+### When no memory is set
+
+`play` never changes the memory by itself then. It warns (`memory_low`) when the
+instance has less than the [estimate](/packdex/commands/memory/) for the pack,
+and shows how to change it.
+
 ## Account
 
 The launcher keeps the account, Java and the game process. packdex never reads

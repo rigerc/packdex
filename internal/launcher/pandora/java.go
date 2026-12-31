@@ -1,6 +1,7 @@
 package pandora
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -71,6 +72,7 @@ func javaState(doc object) launcher.JavaState {
 		state.Default = launcher.MemoryDefaults(state.Settings)
 		state.Shared = true
 	}
+	state.Maximum = cmp.Or(state.Settings.Memory, launcher.DefaultMaxMemory)
 	var flags flagsConfig
 	if json.Unmarshal(doc["jvm_flags"], &flags) == nil && flags.Enabled {
 		state.Settings.Flags = append([]string{}, strings.Fields(flags.Flags)...)

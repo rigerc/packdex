@@ -53,8 +53,9 @@ type RunServerResult struct {
 	Loader        string      `json:"loader"`
 	LoaderVersion string      `json:"loader_version"`
 	Java          server.Java `json:"java"`
-	// JavaSettings are the server settings of the pack and local.toml. The
-	// folder's user_jvm_args.txt can still override them.
+	// JavaSettings are the server settings of the pack and local.toml, with the
+	// estimate where no memory is set. The folder's user_jvm_args.txt can still
+	// override them.
 	JavaSettings   JavaView `json:"java_settings"`
 	Ready          bool     `json:"ready"`
 	StartupSeconds float64  `json:"startup_seconds"`
@@ -164,6 +165,19 @@ func (d *Deps) RunServer(ctx context.Context, q RunServerRequest) (RunServerResu
 	var args []string
 	if port != 0 {
 		args = []string{"--port", strconv.Itoa(port)}
+	}
+	if settings.Memory == 0 && !server.SetsHeap(res.Folder, env) {
+		// The install can have changed the lock.
+		if p, err = OpenPack(packDir); err != nil {
+			return res, warnings, err
+		}
+		need, err := d.memoryNeed(p, model.SideServer)
+		if err != nil {
+			return res, warnings, err
+		}
+		settings.Memory = need.atLeast(settings.MinMemory)
+		res.JavaSettings.Memory = estimated(settings.Memory)
+		warnings = append(warnings, need.warnings()...)
 	}
 	q.Progress.say("starting the server%s", withSettings(res.JavaSettings))
 	run, err := server.Run(ctx, server.RunQuery{
