@@ -46,6 +46,12 @@ type Game struct {
 	result  *Result
 }
 
+// PID is the process ID of the game.
+func (g *Game) PID() int { return g.pid }
+
+// LogPath is where the game of a game folder writes its output.
+func LogPath(dir string) string { return filepath.Join(dir, metaDir, logName) }
+
 // Result is how a game ended.
 type Result struct {
 	ExitCode int // 128 plus the signal for a game that a signal ended

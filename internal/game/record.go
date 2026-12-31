@@ -63,7 +63,7 @@ func StatusOf(dir string) (Status, error) {
 	if err != nil || !ok {
 		return notRunning, err
 	}
-	return Status{Running: true, PID: r.PID, Started: r.Started, Log: filepath.Join(dir, metaDir, logName)}, nil
+	return Status{Running: true, PID: r.PID, Started: r.Started, Log: LogPath(dir)}, nil
 }
 
 // running reads the record and checks that its process is still the game.

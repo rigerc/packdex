@@ -12,6 +12,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -37,6 +38,10 @@ func fakeJava(args []string) int {
 	switch {
 	case len(args) > 0 && args[len(args)-1] == "-version":
 		fmt.Printf("    java.version = 21.0.2\n    java.home = %s\n", filepath.Dir(filepath.Dir(self)))
+	case len(args) == 4 && args[0] == "-jar" && args[2] == "--install-client":
+		return fakeClientInstaller(args[3])
+	case slices.Contains(args, "--fakeGame"):
+		return fakeGame(args)
 	case len(args) == 4 && args[0] == "-jar":
 		libraries := filepath.Join(args[3], "libraries", "net", "neoforged", "neoforge", "21.1.200")
 		if os.MkdirAll(libraries, 0o750) != nil || // #nosec G703 -- a test program

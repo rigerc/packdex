@@ -12,6 +12,7 @@ import (
 	"github.com/rigerc/packdex/internal/catalog"
 	"github.com/rigerc/packdex/internal/fetch"
 	"github.com/rigerc/packdex/internal/httpx"
+	"github.com/rigerc/packdex/internal/java"
 	"github.com/rigerc/packdex/internal/launcher"
 	"github.com/rigerc/packdex/internal/loader"
 	"github.com/rigerc/packdex/internal/model"
@@ -79,6 +80,13 @@ type Deps struct {
 	// endpoints keeps the test base URLs; only the ones the app reads later
 	// are kept here.
 	endpoints Endpoints
+	// GameDir is the folder of the game files that packdex's own launcher shares
+	// between packs; "" when it cannot be found.
+	GameDir string
+	// gameOS and gameArch are the system the game would run on, and findJava
+	// finds its Java. Tests replace them.
+	gameOS, gameArch string
+	findJava         func(context.Context, java.Query) (java.Java, []model.Warning, error)
 	// launchers overrides the launcher registry in tests; nil uses the real
 	// adapters.
 	launchers *launcher.Registry

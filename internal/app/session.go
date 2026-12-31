@@ -4,6 +4,7 @@ import (
 	"crypto/sha256"
 	"os"
 	"path/filepath"
+	"runtime"
 	"sync"
 	"time"
 
@@ -11,6 +12,7 @@ import (
 	"github.com/rigerc/packdex/internal/catalog/direct"
 	"github.com/rigerc/packdex/internal/catalog/moddex"
 	"github.com/rigerc/packdex/internal/httpx"
+	"github.com/rigerc/packdex/internal/java"
 	"github.com/rigerc/packdex/internal/loader"
 	"github.com/rigerc/packdex/internal/model"
 	"github.com/rigerc/packdex/internal/platform"
@@ -96,6 +98,8 @@ func (s *Session) Deps(cfg userconfig.Config) (*Deps, error) {
 		Loader: loader.New(client("", 0), loader.Endpoints{NeoForge: ep.NeoForge, Fabric: ep.Fabric, Quilt: ep.Quilt}), Now: time.Now,
 		public: modrinth.New(mrClient, ep.Modrinth, ""),
 		files:  client("", 0), cacheDir: cache, endpoints: ep, totalMemory: sysmem.Total,
+		GameDir: sharedGameDir(runtime.GOOS, os.Getenv, os.UserHomeDir), gameOS: runtime.GOOS, gameArch: runtime.GOARCH,
+		findJava: java.FindJava,
 	}, nil
 }
 
@@ -121,4 +125,25 @@ func (s *Session) wait(token string) *catalog.Wait {
 		s.waits[sum] = w
 	}
 	return w
+}
+
+// sharedGameDir is where packdex's own launcher keeps the game for all packs. It
+// is not the cache: clearing a cache must not end offline play. "" means that no
+// such folder can be found.
+func sharedGameDir(goos string, getenv func(string) string, home func() (string, error)) string {
+	variable, below := "XDG_DATA_HOME", []string{".local", "share"}
+	switch goos {
+	case "windows":
+		variable, below = "LocalAppData", []string{"AppData", "Local"}
+	case "darwin":
+		variable, below = "", []string{"Library", "Application Support"}
+	}
+	if base := getenv(variable); variable != "" && filepath.IsAbs(base) {
+		return filepath.Join(base, "packdex", "game")
+	}
+	dir, err := home()
+	if err != nil || !filepath.IsAbs(dir) {
+		return ""
+	}
+	return filepath.Join(append(append([]string{dir}, below...), "packdex", "game")...)
 }

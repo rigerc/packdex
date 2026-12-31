@@ -23,7 +23,7 @@ const credentialsTable = "credentials"
 // Keys lists the settings in the order they are shown. Credentials carry their
 // table name; Lookup also accepts them without it.
 func Keys() []string {
-	keys := []string{"catalog", "cache_dir", "concurrency", "java_paths", "accept_eula"}
+	keys := []string{"catalog", "cache_dir", "concurrency", "java_paths", "accept_eula", "player_name"}
 	for _, name := range model.LauncherNames() {
 		keys = append(keys, "launchers."+string(name)+".command", "launchers."+string(name)+".dir")
 	}
@@ -109,6 +109,8 @@ func (c Config) Value(key string) string {
 		return strings.Join(c.JavaPaths, string(os.PathListSeparator))
 	case "accept_eula":
 		return strconv.FormatBool(c.AcceptEULA)
+	case "player_name":
+		return c.PlayerName
 	}
 	if credential := c.Credentials.field(key); credential != nil {
 		return *credential
@@ -186,6 +188,11 @@ func (c Config) with(key, value string) (Config, string, error) {
 			return bad("accept_eula must be true or false")
 		}
 		c.AcceptEULA, literal = value == "true", value
+	case "player_name":
+		if value != "" && model.CheckPlayerName(value) != nil {
+			return bad("player_name must be 3 to 16 characters of A-Z, a-z, 0-9 and _")
+		}
+		c.PlayerName = value
 	default:
 		name, field, ok := launcherKey(key)
 		if !ok {

@@ -23,7 +23,9 @@ through; Ctrl+C stops the server cleanly.
 The server counts as ready only when it logs `Done` with the help hint. A crash
 or timeout exits 8 and shows the crash report reasons. `--yes` never accepts
 Minecraft's EULA; set `accept_eula = true` in your own `config.toml` or use
-`--accept-eula`. Mods running on the server do not receive packdex credentials.
+`--accept-eula`. That setting also accepts the EULA for
+[`play`](/packdex/commands/play/) with packdex's own launcher. Mods running on
+the server do not receive packdex credentials.
 
 ## Memory and JVM flags
 

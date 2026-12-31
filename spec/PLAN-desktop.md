@@ -140,8 +140,10 @@ Minecraft 1.21.1 takes about 950 MB there, nearly all of it assets. Versions sha
      for the server. It needs a `launcher_profiles.json` to exist. The client jar also has to exist under the name of the
      profile: NeoForge fails to start with the plain one.
 5. Find Java with `FindJava`. Without the exact version, download it from Adoptium: one archive with a published SHA-256.
-   For the game a newer Java is not accepted silently, since mods break on it.
-6. Check for missing mods, as `play` does now.
+   For the game a newer Java is not accepted silently, since mods break on it. Until that download exists, a
+   version other than the one asked for is `java_missing`, which names `java_paths`.
+6. Check for missing mods, as `play` does now. In the code this sits directly after the install, before the
+   game is prepared, so that a pack with a missing mod does not download anything of the game.
 7. Build the command from the version's and the loader's arguments, with the memory and flags of SPEC 2.4 and 2.5.
 8. Start Java directly, without a shell and without packdex's credentials in its environment.
 
@@ -173,7 +175,9 @@ shared folder; packs that need the same version wait for each other, others go o
 ### 4.5 Which launcher `play` uses
 
 `--launcher <name>` if given, with `packdex` for this one; else the linked instance, as today; else packdex's own. So
-nothing changes for packs that are linked. Today `play` without a link asks for one or fails; that goes away.
+nothing changes for packs that are linked. A name that is not the link is a usage error, and the flags of packdex's own
+launcher (`--player`, `--accept-eula`, `--prepare`, `--detach`) are refused with another launcher. For a pack without a
+link that packdex cannot start yet, `play` still asks for an instance to link, or fails without prompts.
 `launcher link` and `launcher create` stay for people who want an account or their own launcher.
 
 ### 4.6 Test server for offline players

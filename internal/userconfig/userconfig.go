@@ -58,6 +58,8 @@ type Config struct {
 	// AcceptEULA accepts Minecraft's EULA for `run server`. Only the user's own
 	// config can; a pack cannot.
 	AcceptEULA bool `toml:"accept_eula,omitempty"`
+	// PlayerName is the name `play` gives a player without an account.
+	PlayerName string `toml:"player_name,omitempty"`
 	// Launchers holds per-launcher settings keyed by launcher name.
 	Launchers map[string]LauncherConfig `toml:"launchers,omitempty"`
 }
@@ -101,6 +103,7 @@ type written struct {
 	Format      int     `toml:"format"`
 	Concurrency *int    `toml:"concurrency"`
 	CacheDir    *string `toml:"cache_dir"`
+	PlayerName  *string `toml:"player_name"`
 }
 
 func read(path string) (Config, error) {
@@ -109,7 +112,7 @@ func read(path string) (Config, error) {
 	data, err := os.ReadFile(path) // #nosec G304 -- the user's own config file
 	if errors.Is(err, fs.ErrNotExist) {
 		return Config{Format: 1, Catalog: "", CacheDir: "", Concurrency: 0,
-			Credentials: noCredentials, Keyring: nil, InFile: noCredentials, JavaPaths: nil, AcceptEULA: false}, nil
+			Credentials: noCredentials, Keyring: nil, InFile: noCredentials, JavaPaths: nil, AcceptEULA: false, PlayerName: ""}, nil
 	}
 	if err != nil {
 		return cfg, invalid("cannot read config.toml", err)
@@ -142,6 +145,8 @@ func (c Config) check(in written) error {
 		return invalid("config.toml: cache_dir must be an absolute path", nil)
 	case slices.ContainsFunc(c.JavaPaths, relative):
 		return invalid("config.toml: java_paths must be absolute paths", nil)
+	case in.PlayerName != nil && model.CheckPlayerName(*in.PlayerName) != nil:
+		return invalid("config.toml: player_name must be 3 to 16 characters of A-Z, a-z, 0-9 and _", nil)
 	}
 	for name, lc := range c.Launchers {
 		if !IsLauncherName(name) {

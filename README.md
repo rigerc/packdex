@@ -82,12 +82,23 @@ packdex launcher create prism my-pack   # or launcher link for an existing insta
 packdex play                            # install the client side and start it
 ```
 
+Or let packdex start the game itself, as an offline player (NeoForge on Linux
+so far). It downloads Minecraft and the loader into a folder that all packs
+share, accepts Minecraft's EULA once, and waits until the game ends:
+
+```sh
+packdex play --player Steve
+```
+
 ## Limits
 
 - NeoForge, Fabric or Quilt, one per pack. Minecraft 1.20.1 or later. No Forge.
-- packdex does not download Minecraft or the loader for the client. `packdex play`
-  installs a pack into a launcher instance (Prism, Pandora or cmd-launcher) and
-  asks the launcher to fetch the game and start it. `run server` installs the
+- With a launcher, `packdex play` installs a pack into a launcher instance
+  (Prism, Pandora or cmd-launcher) and asks the launcher to fetch the game and
+  start it. Without a link, packdex downloads Minecraft and the loader for
+  NeoForge packs on Linux on x86-64 and starts the game itself, as an offline
+  player: you still need to own Minecraft, there is no sign-in, and servers that
+  check accounts, Realms and skins do not work. `run server` installs the
   server's loader for local testing.
 - Pairing a mod's Modrinth and CurseForge files by size is probable, not
   proven. packdex says which entries are unproven. How often size pairing is

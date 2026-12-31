@@ -14,6 +14,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/rigerc/packdex/internal/game"
 	"github.com/rigerc/packdex/internal/install"
 	"github.com/rigerc/packdex/internal/loader"
 	"github.com/rigerc/packdex/internal/lock"
@@ -124,6 +125,12 @@ func (d *Deps) install(ctx context.Context, q InstallRequest, hold installHold) 
 		return res, nil, err
 	}
 	res.Target = target.Dir
+	// A game would see its mods change under it. A dry run changes nothing.
+	if !q.DryRun {
+		if err := refuseRunningGame(target.Dir); err != nil {
+			return res, nil, err
+		}
+	}
 
 	var (
 		held   = hold.lock
@@ -229,6 +236,18 @@ func (d *Deps) install(ctx context.Context, q InstallRequest, hold installHold) 
 		}
 	}
 	return res, warnings, nil
+}
+
+// refuseRunningGame fails when packdex's own launcher runs the game in dir.
+func refuseRunningGame(dir string) error {
+	status, err := game.StatusOf(dir)
+	if err != nil || !status.Running {
+		return err
+	}
+	return &model.Error{
+		Code: model.CodeConflict, Message: "the game runs in " + dir, Hint: "Close the game, or wait for it to end",
+		Entries: nil, Err: nil,
+	}
 }
 
 // unpack writes the pack of an archive into dir.

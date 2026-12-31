@@ -34,6 +34,11 @@
       "type": "boolean",
       "default": false
     },
+    "player_name": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_]{3,16}$",
+      "description": "The name packdex play gives a player without an account."
+    },
     "credentials": {
       "type": "object",
       "deprecated": true,

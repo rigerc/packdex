@@ -391,7 +391,7 @@ func ExitCode(err error) int {
 		return 6
 	case model.CodeBundleBlocked, model.CodeStrict, model.CodeUpdatesFound, model.CodeEULA:
 		return 7
-	case model.CodeServerFailed:
+	case model.CodeServerFailed, model.CodeGameFailed:
 		return 8
 	default:
 		return 1

@@ -21,6 +21,8 @@ const (
 	StageDownload Stage = "download" // fetching files
 	StageLoader   Stage = "loader"   // preparing the mod loader
 	StageStart    Stage = "start"    // starting the server
+	StageGame     Stage = "game"     // getting the game and its loader for packdex's launcher
+	StageLaunch   Stage = "launch"   // starting the game
 )
 
 // Event is one step of a long command. It either has a Message, or it only
