@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -36,7 +37,9 @@ func TestNewReport(t *testing.T) {
 	dir := t.TempDir()
 	name := filepath.Join(dir, crashDir, "crash-a.txt")
 	write(t, name, "first")
-	write(t, filepath.Join(dir, crashDir, "crash-\x1b.txt"), "a name that would be printed")
+	if runtime.GOOS != "windows" { // where no file can have such a name
+		write(t, filepath.Join(dir, crashDir, "crash-\x1b.txt"), "a name that would be printed")
+	}
 	write(t, filepath.Join(dir, crashDir, "notes.txt"), "not a report")
 	before := crashReports(dir)
 	if got := newReport(dir, before); got != "" {

@@ -364,10 +364,7 @@ func (l *Launcher) fromList(dir string, listed []listEntry) []launcher.Instance 
 
 func instancesFromDisk(dir string) ([]launcher.Instance, error) {
 	instancesDir := filepath.Join(dir, "instances")
-	entries, err := os.ReadDir(instancesDir)
-	if errors.Is(err, fs.ErrNotExist) {
-		return []launcher.Instance{}, nil
-	}
+	entries, err := launcher.ReadInstances(instancesDir)
 	if err != nil {
 		return nil, ioError("cannot read the Pandora instances folder", err)
 	}
