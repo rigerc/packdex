@@ -131,7 +131,8 @@ Minecraft 1.21.1 takes about 950 MB there, nearly all of it assets. Versions sha
 
 1. Update the lock if it is stale, and install the client side, as `play` does now.
 2. Read Mojang's data for the version, checked against its SHA-1 and then kept.
-3. Get the client, libraries and assets that are missing, checked against Mojang's hashes, through `internal/fetch`.
+3. Get the client, libraries and assets that are missing, checked against Mojang's SHA-1. They go straight into the shared
+   folder: through `internal/fetch` they would be on the disk twice, and Mojang gives no SHA-512.
 4. Get the loader:
    - **Fabric, Quilt:** the profile from their servers, then its libraries. Quilt's profile has no hashes, so they are read
      from the `.sha1` files beside the libraries.

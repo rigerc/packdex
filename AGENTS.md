@@ -63,6 +63,8 @@ explicit requirement.
 - `internal/launcher/`: launcher adapters (`prism`, `pandora`, `cmdlauncher`)
   and the logic behind `launcher` and `play`.
 - `internal/java/`: the Java version Mojang names for Minecraft, and finding it.
+- `internal/game/`: packdex's own launcher: the shared game files, NeoForge's
+  client and starting the game offline.
 - `internal/installer/`: verified download and run of a loader's installer.
 - `internal/crash/`: crash reports and loader refusals, and their reasons.
 - `internal/server/`: `run server` support: loader install, EULA, start and

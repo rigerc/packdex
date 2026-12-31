@@ -74,6 +74,7 @@ internal/license/           bundling decision
 internal/site/              web page of a pack: projects, needs, themes, config files; no network code
 internal/launcher/          Launcher interface, registry and helpers; prism/ (1.16); pandora/ and cmdlauncher/ (1.17-1.18)
 internal/java/              Java version of a Minecraft version, and finding that Java
+internal/game/              own client launcher: shared game files, loader client, offline player, start
 internal/installer/         verified download and run of a loader installer
 internal/crash/             crash reports and loader refusals: find, read, extract reasons
 internal/server/            loader install, EULA, start and watch
