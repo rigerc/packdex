@@ -67,7 +67,8 @@ explicit requirement.
 - `internal/memory/`, `internal/sysmem/`: the memory estimate of a pack, and the
   memory of this computer.
 - `scripts/`: coverage gate, fuzzing, completions, agent skill, `paircheck`.
-- `skills/packdex/`: generated agent skill for packdex users.
+- `skills/packdex/`: generated agent skill for packdex users. `skills/embed.go`
+  embeds it, and `packdex repo` writes it into a workspace.
 - `tests/live/`: live contract tests behind the `live` build tag.
 - `docs/`: the documentation site (Astro); pages are written by hand.
 

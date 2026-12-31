@@ -11,7 +11,16 @@ import (
 	"github.com/rigerc/packdex/internal/model"
 )
 
-const committedLocal = "format = 1\nclient = \"/somewhere\"\n"
+var committedLocal = "format = 1\nclient = \"" + rooted("/somewhere") + "\"\n"
+
+// rooted makes a path that is absolute on this system from one with a leading
+// slash, which alone is relative on Windows.
+func rooted(path string) string {
+	if runtime.GOOS == "windows" {
+		return "C:" + path
+	}
+	return path
+}
 
 // repository makes a Git repository holding files, all added to the index.
 func repository(t *testing.T, files map[string]string) (remote, GitOptions) {
@@ -80,7 +89,7 @@ func TestUntrackedLocalIsAccepted(t *testing.T) {
 	r, opts := repository(t, map[string]string{"other/.packdex/local.toml": committedLocal, "packdex.toml": "x"})
 	put(t, r.work, map[string]string{".packdex/local.toml": committedLocal})
 	got, err := readLocal(r.work, opts)
-	if err != nil || got.Client != "/somewhere" {
+	if err != nil || got.Client != rooted("/somewhere") {
 		t.Fatalf("got %+v %v", got, err)
 	}
 

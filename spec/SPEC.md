@@ -953,18 +953,24 @@ created with `packdex init packs/<name>`.
 | Written | In Git | Purpose |
 |---|---|---|
 | `README.md`, `docs/` | Yes | How the workspace works |
+| `AGENTS.md` | Yes | Instructions for coding agents |
+| `.agents/skills/packdex/`, `.claude/skills/packdex/` | Yes | The packdex skill for coding agents, unless `--no-skills` |
 | `packs/.gitkeep` | Yes | The pack folder |
 | `scripts/` (Bash, mode 0755) | Yes | Pack discovery, validation, site build, client install |
 | `.gitignore`, `.gitattributes` | Yes | Keep generated output and secrets out; `.sh` line endings |
 | `.github/actions/setup-packdex/`, `.github/workflows/` | Yes | CI, unless `--no-ci`; the Pages workflow only with `--pages` |
 
 - The command is refused (exit 2) when the target folder is a pack or below one, and when `--pages` is
-  combined with `--no-ci`.
+  combined with `--no-ci`, or `--update-skills` with `--no-skills`.
 - **Never overwrites.** A file that exists is kept and reported as skipped. Only `.gitignore` and
   `.gitattributes` gain the missing template lines, as `init` does for `.gitignore`, and the setup action
   gets another ref when there is a new pin; the rest of that file stays as it is. Running
   the command again reports everything as kept and changes nothing else. A symlink on any written path is
   refused (exit 6) instead of being followed.
+- **The agent skill** is the one of the running packdex (`skills/packdex/`), written as two copies, not links.
+  A skill folder that exists is kept as a whole, and nothing is added to it. `--update-skills` replaces its
+  changed files and adds the missing ones; other files in it stay. A skill folder behind a symlink is left out
+  with the warning `repo_skill_linked`, because a workspace may link one agent's skills to another's.
 - `git init` runs unless the folder or one above it already has `.git`, or `--no-git` was given. Without
   Git installed the files are still written, with a warning.
 - **The CI pin.** The workflows build packdex from source at a ref: `go install

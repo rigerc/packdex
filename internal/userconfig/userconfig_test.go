@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"runtime"
 	"strconv"
 	"strings"
 	"testing"
@@ -12,6 +13,15 @@ import (
 )
 
 func noEnv(string) string { return "" }
+
+// rooted makes a path that is absolute on this system from one with a leading
+// slash, which alone is relative on Windows.
+func rooted(path string) string {
+	if runtime.GOOS == "windows" {
+		return "C:" + path
+	}
+	return path
+}
 
 func write1(t *testing.T, content string) string {
 	t.Helper()
@@ -154,7 +164,7 @@ func TestAddFromKeyring(t *testing.T) {
 func TestSetNewSettings(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "config.toml")
 	java := t.TempDir()
-	before := "# mine\nformat = 1\njava_paths = [\n  '/old', # gone\n]\n"
+	before := "# mine\nformat = 1\njava_paths = [\n  '" + rooted("/old") + "', # gone\n]\n"
 	if err := os.WriteFile(path, []byte(before), 0o600); err != nil {
 		t.Fatal(err)
 	}

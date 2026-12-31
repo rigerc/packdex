@@ -40,6 +40,8 @@ mkdir -p ~/.claude/skills
 cp -R skills/packdex ~/.claude/skills/
 ```
 
+`packdex repo` writes the skill into a new workspace, so you need no copy there.
+
 ## Git
 
 `install` from a Git URL and `diff` need `git` on your `PATH`.

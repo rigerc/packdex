@@ -12,8 +12,9 @@ Writes a workspace: a Git folder that holds several independent packs under
 holds no pack; create one with `packdex init packs/<name> --minecraft <version>`.
 
 It never overwrites a file. Files that already exist are kept and reported as
-skipped; `.gitignore` and `.gitattributes` only gain missing lines, and the setup
-action gets a new ref when you give `--pin`. Running the same command again
+skipped; `.gitignore` and `.gitattributes` only gain missing lines, the setup
+action gets a new ref when you give `--pin`, and the agent skill changes with
+`--update-skills`. Running the same command again
 changes nothing. It is refused inside a pack, and `git init` is
 skipped when the folder or one above it already has `.git`.
 
@@ -23,6 +24,8 @@ skipped when the folder or one above it already has `.git`.
 | `--pages` | Also add the GitHub Pages workflow, which publishes |
 | `--no-ci` | Write no GitHub Actions workflows |
 | `--no-git` | Do not run `git init` |
+| `--no-skills` | Do not write the packdex skill for coding agents |
+| `--update-skills` | Bring an existing packdex skill up to date |
 | `--dry-run` | Show what would be created and write nothing |
 
 Without `--pin`, the ref comes from the version of the running packdex. A dev or
@@ -38,3 +41,15 @@ there is no pin and no Pages workflow.
 The generated workflows validate every pack with `packdex install --frozen` and
 `packdex export modrinth --check`; the Pages workflow publishes only for public
 repositories.
+
+## Coding agents
+
+The workspace has an `AGENTS.md` that explains its layout and rules to coding
+agents, and the packdex skill in `.agents/skills/packdex/` and, for Claude Code,
+`.claude/skills/packdex/`. Commit them, so everyone who works on the packs has
+them.
+
+A skill folder that is already there is kept as a whole. After you update
+packdex, run `packdex repo --update-skills` in the workspace: it replaces changed
+skill files, adds new ones and keeps other files in the folder. A skill folder
+behind a symlink is left out with a warning.

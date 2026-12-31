@@ -1,7 +1,7 @@
 # packdex repo writes a workspace template
 
 exec packdex repo ws --pin v1.2.3
-stdout 'Wrote 16 files into'
+stdout 'Wrote [0-9]+ files into'
 stdout 'CI installs packdex v1.2.3'
 exists ws/README.md ws/docs/automation.md ws/packs/.gitkeep ws/scripts/list-packs.sh
 exists ws/.gitignore ws/.gitattributes ws/scripts/lib/workspace.sh
@@ -10,6 +10,7 @@ exists ws/.github/workflows/validate.yml
 # Only --pages adds the workflow that publishes.
 ! exists ws/.github/workflows/site.yml
 exists ws/.git
+exists ws/AGENTS.md ws/.agents/skills/packdex/SKILL.md ws/.claude/skills/packdex/references/packdex.md
 grep 'packdex@.v1.2.3.' ws/.github/actions/setup-packdex/action.yml
 ! grep __PACKDEX_REF__ ws/.github/actions/setup-packdex/action.yml
 
@@ -107,6 +108,20 @@ fails 2 packdex repo mypack/sub
 
 # --pages with --no-ci contradict each other.
 fails 2 packdex repo pages-ws --pages --no-ci
+
+# --no-skills leaves out the skill, a later run adds it, and --update-skills
+# brings it up to date.
+exec packdex repo skills-ws --no-git --no-skills --pin v1.2.3
+! exists skills-ws/.agents skills-ws/.claude
+exec packdex repo skills-ws --no-git
+stdout 'create .claude/skills/packdex/ '
+cp ignore skills-ws/.claude/skills/packdex/SKILL.md
+exec packdex repo skills-ws --no-git
+cmp skills-ws/.claude/skills/packdex/SKILL.md ignore
+exec packdex repo skills-ws --no-git --update-skills
+stdout 'update .claude/skills/packdex/ .files: 1.'
+grep 'name: packdex' skills-ws/.claude/skills/packdex/SKILL.md
+fails 2 packdex repo skills-ws --no-skills --update-skills
 
 -- answers --
 v2.0.0

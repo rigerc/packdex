@@ -42,7 +42,7 @@ packdex -C ~/packs/skyblock update --check
 
 For several independent packs, start a **workspace** instead of one pack. It
 keeps one Git repository with a pack per folder under `packs/`, with CI that
-validates them all:
+validates them all, and with instructions and a skill for coding agents:
 
 ```sh
 packdex repo my-workspace     # then: packdex init my-workspace/packs/<name> --minecraft <version>

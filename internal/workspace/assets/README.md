@@ -116,6 +116,10 @@ Scripts are executable and use Bash. They locate the workspace relative to their
 
 The repository includes a validation workflow and, when it was made with `packdex repo --pages`, a Pages deployment workflow. They install a pinned Packdex build through `.github/actions/setup-packdex`; `packdex repo` filled in the ref. Re-run it with `--pin <tag-or-commit>` to change the pin. See [automation](docs/automation.md).
 
+## Coding agents
+
+`AGENTS.md` explains this workspace to coding agents; add what is specific to your packs. Unless it was made with `packdex repo --no-skills`, the workspace also holds the packdex skill in `.agents/skills/packdex/` and `.claude/skills/packdex/`. After updating packdex, run `packdex repo --update-skills` here and commit the result.
+
 ## Documentation
 
 - [Getting started](docs/getting-started.md)

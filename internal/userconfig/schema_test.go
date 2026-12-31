@@ -48,9 +48,9 @@ func TestConfigSchemaAgreement(t *testing.T) {
 		"format = 1\n[credentials]\ngithub_token = 'x'\n",
 		"format = 1\n[credentials]\nmodrinth_token = 'x'\n",
 		"format = 1\n[launchers.prism]\ncommand = ['flatpak', 'run', 'org.prismlauncher.PrismLauncher']\n",
-		"format = 1\n[launchers.prism]\ndir = '/data/prism'\n",
+		"format = 1\n[launchers.prism]\ndir = '" + rooted("/data/prism") + "'\n",
 		"format = 1\n[launchers.pandora]\n",
-		"format = 1\n[launchers.cmd-launcher]\ncommand = ['cmd-launcher']\ndir = '/mc'\n",
+		"format = 1\n[launchers.cmd-launcher]\ncommand = ['cmd-launcher']\ndir = '" + rooted("/mc") + "'\n",
 	}
 	for _, doc := range valid {
 		if !accepts(doc) {

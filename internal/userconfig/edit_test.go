@@ -21,7 +21,7 @@ func TestSetKeepsComments(t *testing.T) {
 			"# mine\nformat = 1\ncatalog = 'direct' # why # not\n",
 		},
 		{
-			"hash inside a string", "format = 1\ncache_dir = '/a#b' # old\n", "cache_dir", "",
+			"hash inside a string", "format = 1\ncache_dir = '" + rooted("/a#b") + "' # old\n", "cache_dir", "",
 			"format = 1\n",
 		},
 		{

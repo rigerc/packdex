@@ -50,10 +50,7 @@ func (l *Launcher) Instances(_ context.Context) ([]launcher.Instance, error) {
 		return nil, err
 	}
 	instancesDir := filepath.Join(dir, "instances")
-	entries, err := os.ReadDir(instancesDir)
-	if errors.Is(err, fs.ErrNotExist) {
-		return []launcher.Instance{}, nil
-	}
+	entries, err := launcher.ReadInstances(instancesDir)
 	if err != nil {
 		return nil, ioError("cannot read the cmd-launcher instances folder", err)
 	}
