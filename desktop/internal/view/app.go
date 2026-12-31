@@ -48,10 +48,12 @@ func (a *App) View() {
 	query := ui.NewSignal("")
 	typeFilter := ui.NewSignal("all")
 	selectedEntry := ui.NewSignal("")
+	chosenPack := ui.NewSignal("")
 
 	ui.Watch(nav.Get, func(n, _ string) {
 		if n == "all" || n == "" {
 			selectedPack.Set("")
+			chosenPack.Set("")
 			return
 		}
 		selectedPack.Set(n)
@@ -60,6 +62,11 @@ func (a *App) View() {
 		selectedEntry.Set("")
 		query.Set("")
 		typeFilter.Set("all")
+	})
+	ui.Watch(chosenPack.Get, func(dir, _ string) {
+		if dir != "" {
+			nav.Set(dir)
+		}
 	})
 
 	root := s.Of(s.Width(s.Fill), s.Height(s.Fill))
@@ -71,7 +78,7 @@ func (a *App) View() {
 			ui.Divider()
 			ui.Dynamic(func() {
 				if nav.Get() == "all" {
-					a.allPacksScreen(nav)
+					a.allPacksScreen(nav, chosenPack)
 					return
 				}
 				a.contentScreen(nav, query, typeFilter, selectedEntry)
@@ -139,7 +146,7 @@ func (a *App) addFolder() {
 	_ = a.Library.AddRoot(dir)
 }
 
-func (a *App) allPacksScreen(nav *ui.Signal[string]) {
+func (a *App) allPacksScreen(nav, chosenPack *ui.Signal[string]) {
 	ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(16), s.Gap(12)).Children(func() {
 		ui.Show(func() bool { return a.Library.Loading.Get() }, func() {
 			ui.Text("Loading packs…").Style(s.TextColor(s.Palette.TextMuted))
@@ -159,7 +166,7 @@ func (a *App) allPacksScreen(nav *ui.Signal[string]) {
 		ui.Show(func() bool {
 			return len(a.Library.Roots.Get()) > 0 && (len(a.Library.Packs.Get()) > 0 || a.Library.Loading.Get())
 		}, func() {
-			a.packsTable(nav)
+			a.packsTable(nav, chosenPack)
 		})
 	})
 }
@@ -181,8 +188,7 @@ func (a *App) noPacksState() {
 	})
 }
 
-func (a *App) packsTable(nav *ui.Signal[string]) {
-	chosen := ui.NewSignal("")
+func (a *App) packsTable(nav, chosenPack *ui.Signal[string]) {
 	cols := []ui.TableColumn{
 		{Title: "Name", MinWidth: 180, Sortable: true},
 		{Title: "Minecraft", Width: 100, Sortable: true},
@@ -218,15 +224,9 @@ func (a *App) packsTable(nav *ui.Signal[string]) {
 				ui.Text(launcherLabel(p.Overview))
 			}
 		},
-	).Select(chosen).RowLabel(func(p library.PackInfo) string { return p.DisplayName() }).OnActivate(func(p library.PackInfo) {
+	).Select(chosenPack).RowLabel(func(p library.PackInfo) string { return p.DisplayName() }).OnActivate(func(p library.PackInfo) {
 		nav.Set(p.Dir)
 	}).Label("Packs").Style(s.Width(s.Fill), s.Height(s.Fill))
-
-	ui.Watch(chosen.Get, func(dir, _ string) {
-		if dir != "" {
-			nav.Set(dir)
-		}
-	})
 
 	ui.Text("Select a pack to open it. Double-click or press Enter also works.").Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
 }
