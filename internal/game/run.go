@@ -137,6 +137,7 @@ func launch(c Command) (*Game, error) {
 		g.process = identity
 		err = writeRecord(c.Dir, record{
 			Format: recordFormat, PID: g.pid, Process: identity, Started: started.UTC(), Log: logName, Stopped: false,
+			Ended: time.Time{}, Exited: false, ExitCode: 0,
 		})
 	}
 	if err != nil {
@@ -145,15 +146,18 @@ func launch(c Command) (*Game, error) {
 		_ = cmd.Wait()
 		return nil, startFailed(err)
 	}
+	go limitLog(LogPath(c.Dir), logLimit, logKeep, logCheckEvery, g.done)
 	go func() {
-		defer close(g.done)
 		err := cmd.Wait()
 		var exit *exec.ExitError
 		if err != nil && !errors.As(err, &exit) {
 			g.waitErr = err
-			return
+		} else {
+			g.exit = exitCode(cmd.ProcessState)
 		}
-		g.exit = exitCode(cmd.ProcessState)
+		close(g.done)
+		// Nobody waits for a detached game, but its end is noted all the same.
+		_, _ = g.Wait(context.Background())
 	}()
 	return g, nil
 }
@@ -191,10 +195,9 @@ func (g *Game) Wait(ctx context.Context) (Result, error) {
 	defer g.mu.Unlock()
 	if g.result == nil {
 		result := g.read()
-		asked := g.removeRecord() // always, so that it goes away
-		result.Stopped = g.stopped || asked
+		result.Stopped = g.noteEnd()
 		if !result.Stopped && result.ExitCode != 0 && result.CrashReport == "" {
-			result.Reasons = loaderReasons(g.dir)
+			result.Reasons = LoaderReasons(g.dir)
 		}
 		g.result = &result
 	}
@@ -214,8 +217,9 @@ func (g *Game) read() Result {
 	return result
 }
 
-// loaderReasons is why Fabric Loader refused to start; it writes no report.
-func loaderReasons(dir string) []string {
+// LoaderReasons is why Fabric Loader refused to start the last game of a game
+// folder; it writes no report.
+func LoaderReasons(dir string) []string {
 	var reader crash.FailureReader
 	for _, line := range logLines(dir) {
 		reader.Read(line)
@@ -258,16 +262,23 @@ func logLines(dir string) []string {
 	return lines
 }
 
-// removeRecord removes the record if it is still this game's, and tells whether
-// another process had asked it to stop. A record that stays is harmless.
-func (g *Game) removeRecord() (stopped bool) {
+// noteEnd writes into the record how the game ended, if it is still this game's,
+// and tells whether someone had asked it to stop. The caller holds g.mu. A record
+// that cannot be written is harmless: its process is gone.
+func (g *Game) noteEnd() (stopped bool) {
+	stopped = g.stopped
 	_ = withRecordLock(context.Background(), g.dir, func() error {
 		r, err := readRecord(g.dir)
 		if err != nil || r.PID != g.pid || r.Process != g.process {
 			return err
 		}
-		stopped = r.Stopped
-		return os.Remove(filepath.Join(g.dir, metaDir, recordName))
+		stopped = stopped || r.Stopped
+		if !r.Ended.IsZero() {
+			return nil // StopRunning was first
+		}
+		r.Stopped, r.Ended = stopped, time.Now().UTC()
+		r.Exited, r.ExitCode = true, g.exit
+		return writeRecord(g.dir, r)
 	})
 	return stopped
 }
@@ -292,7 +303,7 @@ func withRecordLock(ctx context.Context, dir string, do func() error) error {
 }
 
 // Stop asks the game to end, and kills it when it has not ended after grace; 0
-// means 30 seconds. It returns when the game is gone.
+// means 30 seconds. It returns when the game is gone and its end is noted.
 func (g *Game) Stop(grace time.Duration) error {
 	select {
 	case <-g.done:
@@ -302,7 +313,7 @@ func (g *Game) Stop(grace time.Duration) error {
 	g.mu.Lock()
 	g.stopped = true
 	g.mu.Unlock()
-	return end(g.pid, grace, func() (bool, error) {
+	err := end(g.pid, grace, func() (bool, error) {
 		select {
 		case <-g.done:
 			return true, nil
@@ -310,6 +321,10 @@ func (g *Game) Stop(grace time.Duration) error {
 			return false, nil
 		}
 	})
+	if err == nil {
+		_, err = g.Wait(context.Background())
+	}
+	return err
 }
 
 // StopRunning ends the game of a game folder as Stop does, for a game that
@@ -333,10 +348,22 @@ func StopRunning(dir string, grace time.Duration) error {
 		now.Stopped = true
 		return writeRecord(dir, now)
 	})
-	return end(r.PID, grace, func() (bool, error) {
+	if err := end(r.PID, grace, func() (bool, error) {
 		identity, ok, err := processIdentity(r.PID)
 		return !ok || identity != r.Process, err
+	}); err != nil {
+		return err
+	}
+	// The packdex that started it may be gone, so the end is noted here too.
+	_ = withRecordLock(context.Background(), dir, func() error {
+		now, err := readRecord(dir)
+		if err != nil || now.PID != r.PID || now.Process != r.Process || !now.Ended.IsZero() {
+			return err
+		}
+		now.Stopped, now.Ended = true, time.Now().UTC()
+		return writeRecord(dir, now)
 	})
+	return nil
 }
 
 // end signals the process group of the game until gone says that it ended.

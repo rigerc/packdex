@@ -97,7 +97,7 @@ func prepare(ctx context.Context, q *PrepareQuery) (Version, java.Java, error) {
 	if err := os.MkdirAll(q.Dir, prepareDirMode); err != nil {
 		return none, noJava, prepareIOError(err, "cannot create the game folder")
 	}
-	unlock, err := prepareLock(ctx, q.Dir)
+	unlock, err := prepareLock(ctx, q.Dir, func() { p.progress.stage(PrepareWait) })
 	if err != nil {
 		return none, noJava, err
 	}
@@ -222,10 +222,15 @@ func (p *preparation) versionPath(id, extension string) string {
 }
 
 // prepareLock waits for the exclusive hold on the game folder. The system drops
-// the lock when a process dies, so a file left behind never blocks.
-func prepareLock(ctx context.Context, dir string) (func(), error) {
+// the lock when a process dies, so a file left behind never blocks. waiting is
+// called when another process or task has it.
+func prepareLock(ctx context.Context, dir string, waiting func()) (func(), error) {
 	file := flock.New(filepath.Join(dir, prepareLockName))
-	locked, err := file.TryLockContext(ctx, prepareLockRetry)
+	locked, err := file.TryLock()
+	if err == nil && !locked {
+		waiting()
+		locked, err = file.TryLockContext(ctx, prepareLockRetry)
+	}
 	if err != nil || !locked {
 		return nil, prepareIOError(err, "cannot lock the game folder")
 	}

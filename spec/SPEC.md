@@ -465,8 +465,9 @@ The pack is installed into the client target of 4.3 (`run/client`, or the folder
 game itself lives in the shared game folder of all packs: `$XDG_DATA_HOME/packdex/game` when that is
 absolute, else `~/.local/share/packdex/game`, `~/Library/Application Support/packdex/game` on macOS and
 `%LocalAppData%\packdex\game` on Windows. It is not the cache: emptying the cache must not end offline
-play. The target holds the record `.packdex/game.json` of the running game and the output
-`.packdex/game.log` of the game.
+play. The target holds the record `.packdex/game.json` of the running or last game, with how it ended when
+packdex still ran then, and the output `.packdex/game.log` of the game. When that log passes 64 MB while
+packdex runs, its middle is left out: the first 8 MB and the last 1 MB stay.
 
 `play` does this in order, and stops at the first failure before anything is downloaded or changed:
 
@@ -475,10 +476,14 @@ play. The target holds the record `.packdex/game.json` of the running game and t
    the target (`conflict`).
 2. Ask for Minecraft's EULA as `run server` does (4.5), with the link and "no" as the default. The answer
    is remembered in the shared game folder, never in the pack: a pack cannot accept it.
-3. Install as in 4.3, and refuse the missing mods of 5.4 as the other launcher does.
+3. Install as in 4.3, and refuse the missing mods of 5.4 as the other launcher does. The target stays
+   locked until the game has started, so that no install changes its mods in between.
 4. Prepare the shared game folder: Mojang's data, the client, its libraries and sounds, and the loader's
    installer, as `run server` installs the loader. A version that is there needs no request, so a pack
    that was played or prepared once starts again without a network. `--prepare` stops after step 6.
+   One pack prepares at a time; another one waits and says so. The installer runs in a folder of its
+   own, and its files are moved in when it is done: preparing a version, also when it is cancelled,
+   MUST NOT change what another prepared version or a running game uses.
 5. Java as in 4.5, but only the exact version that Mojang's data asks for; a newer one is not used. When
    that version is not on this computer, packdex downloads Eclipse Adoptium's Temurin JRE of that
    major for this system into `java/` in the shared game folder, checks its published SHA-256 and
@@ -488,7 +493,8 @@ play. The target holds the record `.packdex/game.json` of the running game and t
    nor Adoptium has that major.
 6. Java gets the effective client settings of 2.4; without a memory, the estimate of 2.5, at least
    `min_memory`. No player is needed for the steps so far.
-7. Start, and wait until the game ends, unless `--detach` returns once it has started.
+7. Start, and wait until the game ends, unless `--detach` returns once it has started. The game gets the
+   environment of packdex, which has the display to open its window on, without packdex's credentials.
 
 The progress says for each stage what is being fetched, with the numbers of the downloads, and only when
 something really is. A line says where the log is when the game starts.

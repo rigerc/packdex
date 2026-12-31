@@ -88,6 +88,17 @@ func fakeJava(mode string, args []string) int {
 			return 7
 		}
 	}
+	if mode == "half" {
+		// As the real one: files are written in place, and it is killed on the way.
+		for rel := range plan.Files {
+			target := filepath.Join(dir, filepath.FromSlash(rel))
+			_ = os.MkdirAll(filepath.Dir(target), 0o750)    //nolint:gosec // the test's own folder
+			_ = os.WriteFile(target, []byte("half"), 0o600) //nolint:gosec // as above
+		}
+		fmt.Println("half way")
+		time.Sleep(time.Minute)
+		return 1
+	}
 	for rel, content := range plan.Files {
 		target := filepath.Join(dir, filepath.FromSlash(rel))
 		if err := os.MkdirAll(filepath.Dir(target), 0o750); err != nil { //nolint:gosec // as above

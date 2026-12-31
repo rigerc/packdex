@@ -80,6 +80,18 @@ func Newest(dir string, before Reports) string {
 	return best
 }
 
+// NewestSince is the newest report written at since or later, and "" when there
+// is none.
+func NewestSince(dir string, since time.Time) string {
+	before := List(dir)
+	for name, report := range before {
+		if !report.modified.Before(since) {
+			delete(before, name)
+		}
+	}
+	return Newest(dir, before)
+}
+
 // Read reads the start of a report without following a link. It returns "" for
 // a report that it cannot read safely.
 func Read(dir, name string) string {

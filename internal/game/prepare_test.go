@@ -2,6 +2,7 @@ package game
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"io"
 	"os"
@@ -63,8 +64,15 @@ func TestPrepare(t *testing.T) {
 	}
 	v := mustPrepare(t, q)
 
+	var urls struct {
+		AssetIndex struct{ SHA1 string }
+	}
+	if err := json.Unmarshal(w.server.bodies[versionURL], &urls); err != nil {
+		t.Fatal(err)
+	}
+	indexName := "17-" + urls.AssetIndex.SHA1[:12]
 	if v.ID != "neoforge-21.1.219" || v.Minecraft != "1.21.1" || v.Type != "release" || v.MainClass != "cpw.mods.Launch" ||
-		v.JavaMajor != 21 || v.AssetIndex != "17" || v.Libraries != w.path("libraries") || v.Assets != w.path("assets") {
+		v.JavaMajor != 21 || v.AssetIndex != indexName || v.Libraries != w.path("libraries") || v.Assets != w.path("assets") {
 		t.Errorf("version = %+v", v)
 	}
 	want := []string{
@@ -86,8 +94,8 @@ func TestPrepare(t *testing.T) {
 		t.Errorf("selected = %q, %v", selected, err)
 	}
 	for _, rel := range []string{
-		"assets/indexes/17.json", "assets/objects/" + sum1("sound")[:2] + "/" + sum1("sound"),
-		"libraries/net/minecraft/client/1/client-1-patched.jar", "launcher_profiles.json",
+		"assets/indexes/" + indexName + ".json", "assets/objects/" + sum1("sound")[:2] + "/" + sum1("sound"),
+		"libraries/net/minecraft/client/1/client-1-patched.jar",
 		"ready/neoforge-21.1.219.json", "versions/1.21.1/1.21.1.json",
 	} {
 		if _, err := os.Stat(w.path(rel)); err != nil {
@@ -117,7 +125,7 @@ func TestPrepare(t *testing.T) {
 	if got := slices.Compact(stages); !slices.Equal(got, wantStages) {
 		t.Errorf("stages = %q", got)
 	}
-	index, err := os.Stat(w.path("assets/indexes/17.json"))
+	index, err := os.Stat(w.path("assets/indexes/" + indexName + ".json"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -422,7 +430,7 @@ func TestPrepareCancelled(t *testing.T) {
 		if err := os.MkdirAll(w.dir, 0o750); err != nil {
 			t.Fatal(err)
 		}
-		unlock, err := prepareLock(t.Context(), w.dir)
+		unlock, err := prepareLock(t.Context(), w.dir, func() { t.Error("waited for a free lock") })
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -484,5 +492,130 @@ func TestLinkOrCopy(t *testing.T) {
 	}
 	if model.CodeOf(linkOrCopy(refuse, filepath.Join(dir, "none"), target)) != model.CodeInternal {
 		t.Error("a missing source was copied")
+	}
+}
+
+// Preparing another build must not touch the files of one that is ready, also
+// when it is cancelled half way.
+func TestPrepareLeavesOtherVersionsAlone(t *testing.T) {
+	t.Parallel()
+	first := newWorld(t, newSpec("1.21.1", "21.1.219"))
+	mustPrepare(t, first.query("ok"))
+	const shared = "libraries/net/minecraft/client/1/client-1-patched.jar"
+
+	// The other build makes the same file with other bytes.
+	other := newSpec("1.21.1", "21.1.120")
+	other.installed[shared] = "patched by another build"
+	second := newWorld(t, other)
+	second.dir, second.cache = first.dir, first.cache
+
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	q := second.query("half")
+	q.Log = cancelWriter(cancel)
+	if _, _, err := Prepare(ctx, q); model.CodeOf(err) != model.CodeCancelled {
+		t.Fatal(err)
+	}
+	offline := first.query("fail")
+	offline.Offline = true
+	mustPrepare(t, offline)
+
+	mustPrepare(t, second.query("ok"))
+	mustPrepare(t, offline)
+	if got, err := os.ReadFile(first.path(shared)); err != nil || string(got) != "patched" {
+		t.Errorf("%s = %q, %v", shared, got, err)
+	}
+	// Both are complete, so without a mark neither needs its installer.
+	for _, w := range []*world{first, second} {
+		if err := os.Remove(w.path("ready/" + w.spec.profile + ".json")); err != nil {
+			t.Fatal(err)
+		}
+		mustPrepare(t, w.query("fail"))
+	}
+	entries, err := os.ReadDir(first.dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, entry := range entries {
+		if strings.HasPrefix(entry.Name(), stagePrefix) {
+			t.Error("the installer's folder stayed", entry.Name())
+		}
+	}
+}
+
+// A damaged shared file is replaced, although another version made it.
+func TestPrepareReplacesDamagedSharedFile(t *testing.T) {
+	t.Parallel()
+	first := newWorld(t, newSpec("1.21.1", "21.1.219"))
+	mustPrepare(t, first.query("ok"))
+	const shared = "libraries/net/minecraft/client/1/client-1-patched.jar"
+	if err := os.WriteFile(first.path(shared), []byte("damaged"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	second := newWorld(t, newSpec("1.21.1", "21.1.120"))
+	second.dir, second.cache = first.dir, first.cache
+	mustPrepare(t, second.query("ok"))
+	if got, err := os.ReadFile(first.path(shared)); err != nil || string(got) != "patched" {
+		t.Errorf("%s = %q, %v", shared, got, err)
+	}
+}
+
+// Mojang publishes the data and the asset index of a version again.
+func TestPreparedSurvivesRepublishedData(t *testing.T) {
+	t.Parallel()
+	first := newWorld(t, newSpec("1.21.1", "21.1.219"))
+	mustPrepare(t, first.query("ok"))
+	changed := newSpec("1.21.1", "21.1.269")
+	changed.arguments = `{"note":"published again",` + strings.TrimSpace(changed.arguments)[1:]
+	changed.objects = `{"zero":{"hash":"` + sum1("empty") + `","size":5}}`
+	second := newWorld(t, changed)
+	second.dir, second.cache = first.dir, first.cache
+	mustPrepare(t, second.query("ok"))
+	offline := first.query("fail")
+	offline.Offline = true
+	mustPrepare(t, offline)
+}
+
+// A mark of an older packdex lists Mojang's data; a change of it is no reason to
+// prepare again.
+func TestOldMarkWithVersionData(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t, newSpec("1.21.1", "21.1.219"))
+	mustPrepare(t, w.query("ok"))
+	mark := w.path("ready/neoforge-21.1.219.json")
+	body, err := os.ReadFile(mark) //nolint:gosec // the test's own file
+	if err != nil {
+		t.Fatal(err)
+	}
+	old := strings.Replace(string(body), `"files":[`, `"files":[{"path":"versions/1.21.1/1.21.1.json","size":1},`, 1)
+	if err := os.WriteFile(mark, []byte(old), 0o600); err != nil { // #nosec G703 -- the test's own file
+		t.Fatal(err)
+	}
+	offline := w.query("fail")
+	offline.Offline = true
+	mustPrepare(t, offline)
+}
+
+func TestPrepareSaysThatItWaits(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t, newSpec("1.21.1", "21.1.219"))
+	if err := os.MkdirAll(w.dir, 0o750); err != nil {
+		t.Fatal(err)
+	}
+	unlock, err := prepareLock(t.Context(), w.dir, func() { t.Error("waited for a free lock") })
+	if err != nil {
+		t.Fatal(err)
+	}
+	q := w.query("ok")
+	waited := false
+	q.Progress = func(p PrepareProgress) {
+		if p.Stage == PrepareWait {
+			waited = true
+			unlock()
+		}
+	}
+	mustPrepare(t, q)
+	if !waited {
+		t.Error("nothing said that it waits")
 	}
 }

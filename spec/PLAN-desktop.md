@@ -150,7 +150,8 @@ Minecraft 1.21.1 takes about 950 MB there, nearly all of it assets. Versions sha
 
 A finished step leaves a mark, so a second start only compares hashes of what changed. The mark also
 skips `installer.Fetch`, which asks the network for a checksum even when it has the file. Steps 2 to 5 take a lock on the
-shared folder; packs that need the same version wait for each other, others go on.
+shared folder, so one pack prepares at a time; the others wait and say so. NeoForge's installer runs in a folder of its
+own and its files are moved in afterwards, since it rewrites files that other builds share.
 
 ### 4.3 Playing offline
 
@@ -168,10 +169,10 @@ shared folder; packs that need the same version wait for each other, others go o
 ### 4.4 The running game
 
 - Its output goes to a file, not through a pipe, so the game goes on when packdex is closed. The app follows the file.
-- The process ID and start time are written to `run/client/.packdex/`. `GameStatus` reads them, and the
-  newest crash report with its reasons, so the app and the command line both know what runs, also after a restart;
-  it works before the game was first played. `StopGame` stops a running game with the same 10 s grace as `play`.
-  While it runs, installing into that folder is refused.
+- The process ID and start time are written to `run/client/.packdex/`, and how the game ended when packdex still runs
+  then. `GameStatus` reads them, and the crash report of that game with its reasons, so the app and the command line
+  both know what runs, also after a restart; it works before the game was first played. `StopGame` stops a running game
+  with the same 10 s grace as `play`. While it runs, installing into that folder is refused.
 - `packdex play` waits for the game to end, as with cmd-launcher.
 - After a crash the reasons come from the crash report, with the reader that `run server` has.
 

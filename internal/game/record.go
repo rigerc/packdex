@@ -38,9 +38,18 @@ type record struct {
 	Log string `json:"log"`
 	// Stopped is set when someone asked the game to end.
 	Stopped bool `json:"stopped,omitempty"`
+	// Ended is set once the game is known to have ended. The record stays, to say
+	// how the last game went.
+	Ended time.Time `json:"ended,omitzero"`
+	// ExitCode is set, with Exited, when packdex still ran and saw the game end.
+	Exited   bool `json:"exited,omitempty"`
+	ExitCode int  `json:"exit_code,omitempty"`
 }
 
-var noRecord = record{Format: 0, PID: 0, Process: "", Started: time.Time{}, Log: "", Stopped: false}
+var noRecord = record{
+	Format: 0, PID: 0, Process: "", Started: time.Time{}, Log: "", Stopped: false,
+	Ended: time.Time{}, Exited: false, ExitCode: 0,
+}
 
 // Status is what the record of a game folder says.
 type Status struct {
@@ -48,9 +57,24 @@ type Status struct {
 	PID     int
 	Started time.Time
 	Log     string
+	// Last is the game that ended last, or nil when none is known or one runs.
+	Last *Ending
 }
 
-var notRunning = Status{Running: false, PID: 0, Started: time.Time{}, Log: ""}
+// Ending is what is known of a game that ended.
+type Ending struct {
+	Started time.Time
+	Ended   time.Time // zero when packdex did not run then
+	Stopped bool      // someone asked it to end
+	// Exited is true when ExitCode is known.
+	Exited   bool
+	ExitCode int
+}
+
+// Failed reports whether the game ended badly by itself, as far as is known.
+func (e Ending) Failed() bool { return e.Exited && !e.Stopped && e.ExitCode != 0 }
+
+var notRunning = Status{Running: false, PID: 0, Started: time.Time{}, Log: "", Last: nil}
 
 // StatusOf tells whether the game of this game folder runs. A missing or damaged
 // record, and one of a process that is gone, mean that it does not.
@@ -60,26 +84,31 @@ func StatusOf(dir string) (Status, error) {
 		return notRunning, ioFailed(err, "cannot resolve "+dir)
 	}
 	r, ok, err := running(dir)
-	if err != nil || !ok {
+	if err != nil {
 		return notRunning, err
 	}
-	return Status{Running: true, PID: r.PID, Started: r.Started, Log: LogPath(dir)}, nil
+	if ok {
+		return Status{Running: true, PID: r.PID, Started: r.Started, Log: LogPath(dir), Last: nil}, nil
+	}
+	status := notRunning
+	if r != noRecord {
+		status.Last = &Ending{Started: r.Started, Ended: r.Ended, Stopped: r.Stopped, Exited: r.Exited, ExitCode: r.ExitCode}
+	}
+	return status, nil
 }
 
-// running reads the record and checks that its process is still the game.
+// running reads the record and checks that its process is still the game. The
+// record of a game that ended is returned with false.
 func running(dir string) (record, bool, error) {
 	r, err := readRecord(dir)
-	if err != nil || r == noRecord {
-		return noRecord, false, err
+	if err != nil || r == noRecord || !r.Ended.IsZero() {
+		return r, false, err
 	}
 	identity, ok, err := processIdentity(r.PID)
 	if err != nil {
 		return noRecord, false, ioFailed(err, "cannot inspect the process of the game")
 	}
-	if !ok || identity != r.Process {
-		return noRecord, false, nil
-	}
-	return r, true, nil
+	return r, ok && identity == r.Process, nil
 }
 
 // readRecord returns noRecord when there is none that can be used. Nothing in it

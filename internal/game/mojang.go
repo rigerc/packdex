@@ -226,8 +226,9 @@ func isSHA1(sum string) bool {
 	return err == nil && len(decoded) == 20
 }
 
-// mojangData reads Mojang's data for the version and keeps it where the loader's
-// installer looks for it.
+// mojangData reads Mojang's data for the version and keeps it for the loader's
+// installer. A prepared version does not need the file, so no mark lists it:
+// Mojang publishes some of them again.
 func (p *preparation) mojangData(ctx context.Context) (minecraftData, error) {
 	var none minecraftData
 	id := p.q.Minecraft
@@ -258,13 +259,20 @@ func parseMinecraft(id string, body []byte, on System) (minecraftData, error) {
 	if v.MainClass == "" || major < 8 || major > 999 || model.CheckFilename(v.AssetIndex.ID) != nil {
 		return none, invalid(nil)
 	}
+	sum := strings.ToLower(v.AssetIndex.SHA1)
+	if !isSHA1(sum) {
+		return none, prepareDataError(nil, "Mojang's data has no SHA-1 for the asset index of Minecraft "+id)
+	}
+	// Mojang changes an index under the same ID. The game reads whichever name it
+	// is given, so with the hash in it other prepared versions keep theirs.
+	index := v.AssetIndex.ID + "-" + sum[:12]
 	data := minecraftData{
-		JavaMajor: major, Type: v.Type, MainClass: v.MainClass, AssetIndex: v.AssetIndex.ID,
+		JavaMajor: major, Type: v.Type, MainClass: v.MainClass, AssetIndex: index,
 		Index: prepareDownload{path: "", url: "", sha1: "", size: 0}, Client: prepareDownload{path: "", url: "", sha1: "", size: 0},
 		Libraries: nil, JVM: nil, Game: nil,
 	}
 	var err error
-	if data.Index, err = mojangFile(path.Join("assets", "indexes", v.AssetIndex.ID+".json"), v.AssetIndex.remoteFile); err != nil {
+	if data.Index, err = mojangFile(path.Join("assets", "indexes", index+".json"), v.AssetIndex.remoteFile); err != nil {
 		return none, err
 	}
 	if data.Client, err = mojangFile(path.Join("versions", id, id+".jar"), v.Downloads.Client); err != nil {
@@ -292,19 +300,7 @@ func (p *preparation) minecraftFiles(ctx context.Context, data minecraftData) ([
 		}
 		items = append(items, item)
 	}
-	// The version JSON is written already.
-	jsonPath := p.versionPath(p.q.Minecraft, ".json")
-	target, err := p.join(jsonPath)
-	if err != nil {
-		return nil, err
-	}
-	size, _, err := hashFile(target)
-	if err != nil {
-		return nil, prepareIOError(err, "cannot read "+jsonPath)
-	}
-	files := []preparedFile{{path: jsonPath, size: size}}
-
-	client, err := p.download(ctx, PrepareLibraries, items)
+	files, err := p.download(ctx, PrepareLibraries, items)
 	if err != nil {
 		return nil, err
 	}
@@ -316,7 +312,6 @@ func (p *preparation) minecraftFiles(ctx context.Context, data minecraftData) ([
 	if err != nil {
 		return nil, err
 	}
-	files = append(files, client...)
 	return append(files, assets...), nil
 }
 

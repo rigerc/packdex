@@ -23,18 +23,36 @@ type GameStatusResult struct {
 	Started time.Time `json:"started,omitzero"`
 	// Log is where the game writes its output.
 	Log string `json:"log"`
-	// CrashReport is the absolute path of the newest crash report, if any.
+	// Last says how the last game ended; nil when that is not known or one runs.
+	Last *GameEnd `json:"last,omitempty"`
+	// CrashReport is the absolute path of the newest crash report of the running
+	// or last game. When no game is on record, it is the newest there is.
 	CrashReport string `json:"crash_report,omitempty"`
-	// Reasons are what the newest crash report blames.
+	// Reasons are what that report blames, or why the loader refused to start.
 	Reasons []string `json:"reasons,omitempty"`
 }
 
+// GameEnd is what is known of a game that ended.
+type GameEnd struct {
+	Started time.Time `json:"started"`
+	Ended   time.Time `json:"ended,omitzero"`
+	// ExitCode is nil when packdex did not run when the game ended.
+	ExitCode *int `json:"exit_code,omitempty"`
+	// Stopped is true when someone asked the game to end.
+	Stopped bool `json:"stopped"`
+	// Failed is true when the game ended badly by itself.
+	Failed bool `json:"failed"`
+}
+
+// reportSlack allows for a file system that keeps coarse times.
+const reportSlack = 2 * time.Second
+
 // GameStatus reports the game of the pack around workDir: whether packdex's own
-// game runs there, its process and log, and the reasons of the newest crash
-// report if there is one.
+// game runs there, its process and log, how the last one ended, and the reasons of
+// its crash report if there is one.
 func (d *Deps) GameStatus(workDir string) (GameStatusResult, error) {
 	res := GameStatusResult{
-		Dir: "", Running: false, PID: 0, Started: time.Time{}, Log: "", CrashReport: "", Reasons: nil,
+		Dir: "", Running: false, PID: 0, Started: time.Time{}, Log: "", Last: nil, CrashReport: "", Reasons: nil,
 	}
 	dir, err := d.gameTarget(workDir)
 	if err != nil {
@@ -52,9 +70,23 @@ func (d *Deps) GameStatus(workDir string) (GameStatusResult, error) {
 			res.Log = status.Log
 		}
 	}
-	if report := crash.Newest(dir, nil); report != "" {
+	since := status.Started
+	if last := status.Last; last != nil {
+		since = last.Started
+		res.Last = &GameEnd{Started: last.Started, Ended: last.Ended, ExitCode: nil, Stopped: last.Stopped, Failed: last.Failed()}
+		if last.Exited {
+			res.Last.ExitCode = &last.ExitCode
+		}
+	}
+	// An older report says nothing about this game.
+	if report := crash.NewestSince(dir, since.Add(-reportSlack)); report != "" {
 		res.CrashReport = filepath.Join(dir, filepath.FromSlash(report))
 		res.Reasons = crash.Reasons(crash.Read(dir, report))
+		if res.Last != nil && !res.Last.Stopped {
+			res.Last.Failed = true
+		}
+	} else if res.Last != nil && res.Last.Failed {
+		res.Reasons = game.LoaderReasons(dir)
 	}
 	return res, nil
 }

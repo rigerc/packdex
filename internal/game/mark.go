@@ -101,6 +101,10 @@ func (p *preparation) readMark() (Version, bool) {
 	}
 	there := make(map[string]bool, len(mark.Files))
 	for _, f := range mark.Files {
+		// Marks of an older packdex list Mojang's data, which starting never reads.
+		if f.Path == p.versionPath(mark.Minecraft, ".json") {
+			continue
+		}
 		target, err := p.join(f.Path)
 		if err != nil || !hasSize(target, f.Size) {
 			return none, false

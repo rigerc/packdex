@@ -5,6 +5,7 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"os"
 	"slices"
 	"strings"
 
@@ -108,7 +109,9 @@ type PlayRequest struct {
 	IgnoreMissingMods bool
 	// Streams are given to the launcher program. With --json, Stdout should be
 	// stderr so stdout carries only the result.
-	Streams  LauncherStreams
+	Streams LauncherStreams
+	// Environ is the environment for what play starts, without packdex's
+	// credentials; nil is that of this process.
 	Environ  []string
 	Progress Progress
 }
@@ -150,10 +153,13 @@ func (d *Deps) openLauncher(name model.LauncherName, streams LauncherStreams, en
 		return nil, usage("launcher "+string(name)+" is not available in this build",
 			"Use a launcher this build supports, or update packdex")
 	}
+	if environ == nil {
+		environ = os.Environ()
+	}
 	lc := d.Config.Launchers[string(name)]
 	return factory(launcher.Runtime{
 		Options: launcher.Options{Command: slices.Clone(lc.Command), Dir: lc.Dir},
-		Environ: environ, Stdin: streams.Stdin, Stdout: streams.Stdout, Stderr: streams.Stderr,
+		Environ: launcher.CleanEnv(environ), Stdin: streams.Stdin, Stdout: streams.Stdout, Stderr: streams.Stderr,
 	}), nil
 }
 
@@ -340,6 +346,10 @@ func (d *Deps) Play(ctx context.Context, q PlayRequest) (PlayResult, []model.War
 	var res PlayResult
 	if q.World != "" && q.Server != "" {
 		return res, nil, usage("--world and --server cannot be used together", "Choose one of them")
+	}
+	// An empty environment has no display, so the game could not open a window.
+	if q.Environ == nil {
+		q.Environ = os.Environ()
 	}
 	packDir, local, err := d.packLocal(q.WorkDir)
 	if err != nil {

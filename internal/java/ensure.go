@@ -3,6 +3,7 @@ package java
 import (
 	"archive/tar"
 	"archive/zip"
+	"cmp"
 	"compress/gzip"
 	"context"
 	"crypto/sha256"
@@ -19,6 +20,7 @@ import (
 	"runtime"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 
 	"github.com/gofrs/flock"
@@ -529,17 +531,22 @@ func defaultExtractLimits() extractLimits {
 // links), and links that leave it, devices and other special files are
 // refused, so nothing can land outside dir.
 func extractArchive(archive string, kind archiveKind, dir string, major int, limits extractLimits) error {
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		return ensureIOError(err, "cannot open the folder for Java")
+	}
+	defer func() { _ = root.Close() }()
 	switch kind {
 	case archiveZip:
-		return extractZip(archive, dir, major, limits)
+		return extractZip(archive, root, major, limits)
 	case archiveTarGz:
-		return extractTarGz(archive, dir, major, limits)
+		return extractTarGz(archive, root, major, limits)
 	default:
 		return &model.Error{Code: model.CodeInternal, Message: "unknown Java archive type", Hint: "", Entries: nil, Err: nil}
 	}
 }
 
-func extractZip(archive, dir string, major int, limits extractLimits) error {
+func extractZip(archive string, root *os.Root, major int, limits extractLimits) error {
 	zr, err := zip.OpenReader(archive)
 	if err != nil {
 		return &model.Error{
@@ -580,7 +587,7 @@ func extractZip(archive, dir string, major int, limits extractLimits) error {
 			if len(target) > 4096 || !safeLinkTarget(name, string(target)) {
 				return archiveUnsafe(major, name, platformError(nil, "its link points outside the archive"))
 			}
-			if err := unpackSymlink(dir, name, string(target), major); err != nil {
+			if err := unpackSymlink(root, name, string(target), major); err != nil {
 				return err
 			}
 			continue
@@ -596,7 +603,7 @@ func extractZip(archive, dir string, major int, limits extractLimits) error {
 		if err != nil {
 			return archiveBroken(major, err)
 		}
-		n, err := unpackFile(dir, name, rc, mode.Perm()&0o111 != 0, limits.File, major)
+		n, err := unpackFile(root, name, rc, mode.Perm()&0o111 != 0, limits.File, major)
 		closeErr := rc.Close()
 		if err != nil {
 			return err
@@ -612,7 +619,7 @@ func extractZip(archive, dir string, major int, limits extractLimits) error {
 	return nil
 }
 
-func extractTarGz(archive, dir string, major int, limits extractLimits) error {
+func extractTarGz(archive string, root *os.Root, major int, limits extractLimits) error {
 	file, err := os.Open(archive) // #nosec G304 -- the verified download in the Java folder
 	if err != nil {
 		return ensureIOError(err, "cannot read the Java archive")
@@ -663,7 +670,7 @@ func extractTarGz(archive, dir string, major int, limits extractLimits) error {
 			if !safeLinkTarget(name, header.Linkname) {
 				return archiveUnsafe(major, name, platformError(nil, "its link points outside the archive"))
 			}
-			if err := unpackSymlink(dir, name, header.Linkname, major); err != nil {
+			if err := unpackSymlink(root, name, header.Linkname, major); err != nil {
 				return err
 			}
 			continue
@@ -672,7 +679,7 @@ func extractTarGz(archive, dir string, major int, limits extractLimits) error {
 			return archiveTooBig(major, limits)
 		}
 		exec := header.FileInfo().Mode().Perm()&0o111 != 0
-		n, err := unpackFile(dir, name, io.LimitReader(tr, limits.File+1), exec, limits.File, major)
+		n, err := unpackFile(root, name, io.LimitReader(tr, limits.File+1), exec, limits.File, major)
 		if err != nil {
 			return err
 		}
@@ -703,34 +710,52 @@ func safeLinkTarget(name, target string) bool {
 }
 
 // unpackSymlink creates a link inside the extraction folder. The caller has
-// checked that its target stays inside.
-func unpackSymlink(dir, name, target string, major int) error {
-	link := filepath.Join(dir, filepath.FromSlash(name))
-	if err := os.MkdirAll(filepath.Dir(link), 0o750); err != nil {
-		return ensureIOError(err, "cannot create a folder for "+name)
+// checked its target by name; root refuses to write through an earlier link of
+// the archive that leaves the folder.
+func unpackSymlink(root *os.Root, name, target string, major int) error {
+	link := filepath.FromSlash(name)
+	if err := unpackParent(root, name, major); err != nil {
+		return err
 	}
-	if info, err := os.Lstat(link); err == nil {
+	if info, err := root.Lstat(link); err == nil {
 		if info.IsDir() {
 			return archiveUnsafe(major, name, platformError(nil, "it replaces a folder"))
 		}
-		if err := os.Remove(link); err != nil {
+		if err := root.Remove(link); err != nil {
 			return ensureIOError(err, "cannot write "+name)
 		}
 	}
-	if err := os.Symlink(filepath.FromSlash(target), link); err != nil {
+	if err := root.Symlink(filepath.FromSlash(target), link); err != nil {
 		return ensureIOError(err, "cannot write "+name)
 	}
 	return nil
 }
 
-func unpackFile(dir, name string, r io.Reader, exec bool, limit int64, major int) (int64, error) {
-	target := filepath.Join(dir, filepath.FromSlash(name))
-	if err := os.MkdirAll(filepath.Dir(target), 0o750); err != nil {
-		return 0, ensureIOError(err, "cannot create a folder for "+name)
+// unpackParent makes the folder of name, and checks that the links on the way
+// stay inside root.
+func unpackParent(root *os.Root, name string, major int) error {
+	parent := filepath.Dir(filepath.FromSlash(name))
+	if err := root.MkdirAll(parent, 0o750); err != nil {
+		// An error of the system, such as a full disk, is not about the path.
+		if _, ok := errors.AsType[syscall.Errno](err); ok {
+			return ensureIOError(err, "cannot create a folder for "+name)
+		}
+		return archiveUnsafe(major, name, err)
+	}
+	if info, err := root.Stat(parent); err != nil || !info.IsDir() {
+		return archiveUnsafe(major, name, cmp.Or(err, platformError(nil, "its folder is not one")))
+	}
+	return nil
+}
+
+func unpackFile(root *os.Root, name string, r io.Reader, exec bool, limit int64, major int) (int64, error) {
+	target := filepath.FromSlash(name)
+	if err := unpackParent(root, name, major); err != nil {
+		return 0, err
 	}
 	// A file replaces an earlier link of the archive instead of writing through it.
-	if info, err := os.Lstat(target); err == nil && info.Mode()&fs.ModeSymlink != 0 {
-		if err := os.Remove(target); err != nil {
+	if info, err := root.Lstat(target); err == nil && info.Mode()&fs.ModeSymlink != 0 {
+		if err := root.Remove(target); err != nil {
 			return 0, ensureIOError(err, "cannot write "+name)
 		}
 	}
@@ -738,7 +763,7 @@ func unpackFile(dir, name string, r io.Reader, exec bool, limit int64, major int
 	if exec {
 		mode = 0o755
 	}
-	out, err := os.OpenFile(target, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, mode) // #nosec G304 -- a checked path under the temporary folder
+	out, err := root.OpenFile(target, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, mode)
 	if err != nil {
 		return 0, ensureIOError(err, "cannot write "+name)
 	}

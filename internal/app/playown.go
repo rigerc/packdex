@@ -136,10 +136,6 @@ func (d *Deps) checkOwn(ctx context.Context, q PlayRequest, packDir string, loca
 	if _, err := mergeJava(p.Manifest, local, model.SideClient); err != nil {
 		return run, err
 	}
-	accepted, err := d.eulaForGame(ctx, q)
-	if err != nil {
-		return run, err
-	}
 	target, err := install.SelectTarget(install.TargetQuery{
 		Side: model.SideClient, To: "", PackDir: packDir, Local: local, WorkDir: q.WorkDir, Resolver: nil,
 	})
@@ -162,7 +158,11 @@ func (d *Deps) checkOwn(ctx context.Context, q PlayRequest, packDir string, loca
 			return run, err
 		}
 	}
-	// Remembered only now that nothing else stands in the way.
+	// Asked last, so that a yes is never followed by a failure of these checks.
+	accepted, err := d.eulaForGame(ctx, q)
+	if err != nil {
+		return run, err
+	}
 	if accepted {
 		if err := rememberEULA(d.GameDir); err != nil {
 			return run, err
@@ -221,10 +221,17 @@ func (d *Deps) playOwn(ctx context.Context, q PlayRequest, packDir string, local
 		return PlayResult{}, nil, err
 	}
 	res := run.res
+	// Held until the game has started, whose record then keeps installs out: its
+	// mods must not change in between.
+	held, err := install.Acquire(run.target)
+	if err != nil {
+		return res, nil, err
+	}
+	defer func() { _ = held.Close() }()
 	installed, warnings, err := d.install(ctx, InstallRequest{
 		WorkDir: packDir, Source: "", To: "", Ref: "", Side: model.SideClient,
 		Frozen: q.Frozen, Overwrite: false, Force: false, DryRun: false, Progress: q.Progress,
-	}, installHold{lock: nil, forget: true})
+	}, installHold{lock: held, forget: true})
 	if err != nil {
 		return res, warnings, err
 	}
@@ -294,6 +301,7 @@ func (d *Deps) playOwn(ctx context.Context, q PlayRequest, packDir string, local
 	if q.Detach {
 		return res, warnings, nil
 	}
+	_ = held.Close() // the game can run for hours
 	err = waitGame(ctx, running, run.target, res.Game)
 	return res, warnings, err
 }
@@ -450,6 +458,9 @@ func (r *gameReporter) report(p game.PrepareProgress) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.state = p
+	if p.Stage == game.PrepareWait {
+		r.progress.say(StageGame, "waiting for another pack that is being prepared")
+	}
 	if r.progress != nil && p.Total > 0 {
 		r.progress(Event{Stage: StageGame, Message: "", Done: p.Done, Total: p.Total, Bytes: p.Bytes, TotalBytes: p.TotalBytes})
 	}
@@ -473,7 +484,7 @@ func (r *gameReporter) fetching() {
 		r.progress.say(StageGame, "getting the sounds and textures of Minecraft %s %s", r.minecraft, size)
 	case game.PrepareLoader:
 		r.progress.say(StageGame, "installing %s", r.loader)
-	case game.PrepareJava:
+	case game.PrepareJava, game.PrepareWait:
 	}
 }
 

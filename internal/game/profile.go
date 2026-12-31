@@ -40,7 +40,7 @@ type noteFile struct {
 	SHA1 string `json:"sha1"`
 }
 
-func (p *preparation) notePath() string { return "ready/" + p.spec.ProfileID + ".loader.json" }
+func (p *preparation) notePath() string { return "ready/" + p.spec.ProfileID + noteSuffix }
 
 // loaderFiles returns the loader's profile and files, running its installer when
 // they are not complete.
@@ -64,26 +64,20 @@ func (p *preparation) loaderFiles(ctx context.Context, with java.Java) (loaderPr
 	return profile, files, nil
 }
 
-// loaderComplete checks every file of the note, and removes those that changed.
+// loaderComplete checks every file of the note.
 func (p *preparation) loaderComplete() (loaderNote, bool) {
 	note := loaderNote{Format: noteFormat, Files: nil}
 	body, err := p.readFile(p.notePath())
 	if err != nil || json.Unmarshal(body, &note) != nil || note.Format != noteFormat || len(note.Files) == 0 {
 		return note, false
 	}
-	complete := true
 	for _, f := range note.Files {
 		target, err := p.join(f.Path)
-		if err != nil {
+		if err != nil || !fileMatches(target, f.Size, f.SHA1) {
 			return note, false
 		}
-		if !fileMatches(target, f.Size, f.SHA1) {
-			// The installer may keep a file that it finds.
-			_ = os.Remove(target)
-			complete = false
-		}
 	}
-	return note, complete
+	return note, true
 }
 
 func (p *preparation) installLoader(ctx context.Context, with java.Java) (loaderNote, error) {
@@ -98,32 +92,30 @@ func (p *preparation) installLoader(ctx context.Context, with java.Java) (loader
 	}
 	defer cleanup()
 
-	if err := p.launcherProfiles(); err != nil {
-		return none, err
-	}
-	// The installer writes through links, so none may lead out of the folder.
-	for _, rel := range []string{"libraries", "versions", p.versionPath(spec.ProfileID, ".json")} {
-		if _, err := p.join(rel); err != nil {
-			return none, err
-		}
-	}
-	profile, err := p.join(p.versionPath(spec.ProfileID, ".json"))
+	staged, remove, err := p.stage(jar)
 	if err != nil {
 		return none, err
 	}
-	for _, old := range []string{profile, filepath.Join(p.q.Dir, filepath.FromSlash(p.notePath()))} {
-		if err := os.Remove(old); err != nil && !errors.Is(err, fs.ErrNotExist) {
-			return none, prepareIOError(err, "cannot replace the old "+p.loader.Display()+" installation")
-		}
-	}
+	defer remove()
 	if err := installer.Run(ctx, installer.Command{
 		Loader: p.loader, Java: with.Path, Jar: jar,
-		Args: p.client.ClientArgs(p.q.Minecraft, p.q.LoaderVersion, p.q.Dir), Env: p.q.Env, Log: p.q.Log,
+		Args: p.client.ClientArgs(p.q.Minecraft, p.q.LoaderVersion, staged.q.Dir), Env: p.q.Env, Log: p.q.Log,
 	}); err != nil {
 		return none, err
 	}
-	note, err := p.noteInstalled(jar)
+	note, err := staged.noteInstalled(jar)
 	if err != nil {
+		return none, err
+	}
+	// The old note no longer counts once files change.
+	old, err := p.join(p.notePath())
+	if err != nil {
+		return none, err
+	}
+	if err := os.Remove(old); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return none, prepareIOError(err, "cannot replace the old "+p.loader.Display()+" installation")
+	}
+	if note, err = p.adopt(staged, note); err != nil {
 		return none, err
 	}
 	body, err := json.Marshal(note)
@@ -131,19 +123,6 @@ func (p *preparation) installLoader(ctx context.Context, with java.Java) (loader
 		return none, prepareIOError(err, "cannot record the "+p.loader.Display()+" installation")
 	}
 	return note, p.writeFile(p.notePath(), body)
-}
-
-// launcherProfiles writes the file without which the installer refuses a folder.
-func (p *preparation) launcherProfiles() error {
-	const name = "launcher_profiles.json"
-	target, err := p.join(name)
-	if err != nil {
-		return err
-	}
-	if _, err := os.Stat(target); err == nil {
-		return nil
-	}
-	return p.writeFile(name, []byte(`{"profiles":{}}`+"\n"))
 }
 
 func (p *preparation) readProfile() (loaderProfile, error) {
@@ -319,6 +298,11 @@ func linkOrCopy(link func(oldname, newname string) error, source, target string)
 		}
 		return nil
 	}
+	return copyFile(source, target)
+}
+
+// copyFile replaces target with a copy of source.
+func copyFile(source, target string) error {
 	in, err := os.Open(source) //nolint:gosec // a checked path in the game folder
 	if err != nil {
 		return prepareIOError(err, "cannot read "+source)

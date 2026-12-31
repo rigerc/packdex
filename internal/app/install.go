@@ -79,7 +79,7 @@ func (d *Deps) Install(ctx context.Context, q InstallRequest) (InstallResult, []
 	return d.install(ctx, q, installHold{lock: nil, forget: false})
 }
 
-// installHold is what `run server` changes about an install.
+// installHold is what `run server` and `play` change about an install.
 type installHold struct {
 	lock   *install.Lock // already held on the target of a local pack
 	forget bool          // do not remember --to in local.toml
@@ -200,6 +200,18 @@ func (d *Deps) install(ctx context.Context, q InstallRequest, hold installHold) 
 		return res, warnings, err
 	}
 	want.Overwrite = q.Overwrite
+	if !q.DryRun {
+		if held == nil {
+			if held, err = install.Acquire(target.Dir); err != nil {
+				return res, warnings, err
+			}
+			defer func() { _ = held.Close() }()
+		}
+		// Again under the lock: play holds it until its game has started.
+		if err := refuseRunningGame(target.Dir); err != nil {
+			return res, warnings, err
+		}
+	}
 	fallback := newFallback(p.Lock)
 	done, err := install.Install(ctx, install.Options{
 		GameDir: target.Dir, Wanted: want, Origin: origin, PackDir: packDir,

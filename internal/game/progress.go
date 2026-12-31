@@ -13,6 +13,7 @@ type PrepareStage string
 
 // The stages, in their order. A version that is already prepared has none.
 const (
+	PrepareWait      PrepareStage = "wait"      // for another Prepare in the same folder
 	PrepareData      PrepareStage = "data"      // reading Mojang's data
 	PrepareJava      PrepareStage = "java"      // looking for Java
 	PrepareLibraries PrepareStage = "libraries" // the client, its libraries, the asset index

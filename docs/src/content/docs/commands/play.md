@@ -59,7 +59,9 @@ all packs share: `$XDG_DATA_HOME/packdex/game` when that is an absolute path,
 else `~/.local/share/packdex/game`, on macOS
 `~/Library/Application Support/packdex/game` and on Windows
 `%LocalAppData%\packdex\game`. The folder `.packdex` in the game folder of the
-pack holds the record of the running game and its output, `game.log`.
+pack holds the record of the running or last game and its output, `game.log`.
+While packdex runs, a log over 64 MB loses its middle and keeps its start and
+end. One pack is prepared at a time; another one waits and says so.
 
 Java goes into that shared folder too, under `java/`. When the exact major
 version that Minecraft needs is not installed, packdex downloads Eclipse

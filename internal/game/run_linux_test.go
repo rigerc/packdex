@@ -123,7 +123,7 @@ func await(t *testing.T, g *Game) Result {
 func wantStatus(t *testing.T, dir string, running bool) Status {
 	t.Helper()
 	status, err := StatusOf(dir)
-	if err != nil || status.Running != running || !running && status != notRunning {
+	if err != nil || status.Running != running || !running && (status.PID != 0 || status.Log != "" || !status.Started.IsZero()) || running && status.Last != nil {
 		t.Errorf("status %+v, %v; want running %v", status, err, running)
 	}
 	return status
@@ -157,9 +157,10 @@ func TestCrash(t *testing.T) {
 	if want := []string{"own session: true, input: 0, natives: true", "red error"}; !slices.Equal(got.Tail, want) {
 		t.Errorf("tail %q", got.Tail)
 	}
-	wantStatus(t, dir, false)
-	if _, err := os.Stat(filepath.Join(dir, ".packdex", "game.json")); !errors.Is(err, os.ErrNotExist) {
-		t.Errorf("the record stayed: %v", err)
+	last := wantStatus(t, dir, false).Last
+	if last == nil || !last.Exited || last.ExitCode != 3 || last.Stopped || !last.Failed() ||
+		last.Started.IsZero() || last.Ended.Before(last.Started) {
+		t.Errorf("last game %+v", last)
 	}
 	// The same again, and the caller cannot change it.
 	got.Reasons[0] = "changed"
@@ -431,5 +432,96 @@ func TestStartFails(t *testing.T) {
 	c.Dir = filepath.Join(dir, "not", "there")
 	if _, err := Start(context.Background(), c); err == nil {
 		t.Error("started in a folder that is not there")
+	}
+}
+
+// Nobody waits for a detached game, and its end is known all the same.
+func TestEndOfADetachedGame(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	g := start(t, dir, "fabric")
+	<-g.done
+	deadline := time.Now().Add(long)
+	for {
+		status, err := StatusOf(dir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if last := status.Last; last != nil && last.Exited {
+			if last.ExitCode != 1 || !last.Failed() || last.Ended.IsZero() {
+				t.Errorf("last game %+v", last)
+			}
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("the end was not noted")
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	if got := LoaderReasons(dir); !slices.Equal(got, []string{"install fabric-api"}) {
+		t.Errorf("reasons %q", got)
+	}
+}
+
+func TestStoppedGameDidNotFail(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	g := start(t, dir, "obey")
+	up(t, dir)
+	if err := StopRunning(dir, long); err != nil {
+		t.Fatal(err)
+	}
+	last := wantStatus(t, dir, false).Last
+	if last == nil || !last.Stopped || last.Failed() || last.Ended.IsZero() {
+		t.Errorf("last game %+v", last)
+	}
+	if got := await(t, g); !got.Stopped {
+		t.Errorf("%+v", got)
+	}
+}
+
+func TestLogIsCut(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	path := LogPath(dir)
+	write(t, path, "")
+	game, err := os.OpenFile(path, os.O_WRONLY|os.O_APPEND, 0) //nolint:gosec // a file of this test
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = game.Close() }()
+	say := func(text string) {
+		t.Helper()
+		if _, err := game.WriteString(text); err != nil {
+			t.Fatal(err)
+		}
+	}
+	say("the cause\n")
+	cutLog(path, 100, 10)
+	say(strings.Repeat("again\n", 1<<20))
+	say("the end\n")
+	cutLog(path, 100, 10)
+	say("and on\n")
+	data, err := os.ReadFile(path) //nolint:gosec // a file of this test
+	if err != nil {
+		t.Fatal(err)
+	}
+	text := string(data)
+	if !strings.HasPrefix(text, "the cause\n") || !strings.HasSuffix(text, "the end\nand on\n") ||
+		!strings.Contains(text, "a part is left out here") || len(data) > logEnd+200 {
+		t.Errorf("%d bytes, from %q to %q", len(data), text[:60], text[len(text)-40:])
+	}
+	// A link in its place is not followed.
+	precious := filepath.Join(t.TempDir(), "precious")
+	write(t, precious, strings.Repeat("x", 200))
+	if err := os.Remove(path); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(precious, path); err != nil {
+		t.Fatal(err)
+	}
+	cutLog(path, 100, 10)
+	if info, err := os.Stat(precious); err != nil || info.Size() != 200 {
+		t.Errorf("%v %v", info, err)
 	}
 }

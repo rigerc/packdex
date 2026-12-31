@@ -911,3 +911,32 @@ func TestReadJavaMarker(t *testing.T) {
 		}
 	})
 }
+
+// Each link stays inside by its name, but the second lies behind the first and
+// so points outside.
+func TestExtractChainedLinks(t *testing.T) {
+	outer := t.TempDir()
+	target := filepath.Join(outer, "a", "b", "out")
+	outside := filepath.Join(outer, "a", "p")
+	for _, dir := range []string{target, outside} {
+		if err := os.MkdirAll(dir, 0o750); err != nil {
+			t.Fatal(err)
+		}
+	}
+	archive := makeTarGz(t, []tarEntry{
+		{name: "r/d/e/f/l1", typeflag: tar.TypeSymlink, linkname: "../../../r2"},
+		{name: "r/r2/keep", content: "x"},
+		{name: "r/d/e/f/l1/l2", typeflag: tar.TypeSymlink, linkname: "../../../../p"},
+		{name: "r/d/e/f/l1/l2/evil", content: "x"},
+	})
+	path := filepath.Join(t.TempDir(), "links.tar.gz")
+	if err := os.WriteFile(path, archive, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := extractArchive(path, archiveTarGz, target, 21, defaultExtractLimits()); model.CodeOf(err) != model.CodeUnsafePath {
+		t.Errorf("got %v (%s)", err, model.CodeOf(err))
+	}
+	if entries, err := os.ReadDir(outside); err != nil || len(entries) != 0 {
+		t.Errorf("written outside: %v %v", entries, err)
+	}
+}
