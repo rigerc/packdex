@@ -1,0 +1,13 @@
+#!/usr/bin/env bash
+# Rebuilds the site after a commit that changes packs.
+set -Eeuo pipefail
+ROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
+
+# A rebase commits many times; post-rewrite builds once when it is done.
+for state in rebase-merge rebase-apply; do
+  [[ ! -d "$(git rev-parse --git-path "$state")" ]] || exit 0
+done
+
+# The first commit has no parent, so it is compared with the empty tree.
+old="$(git rev-parse --quiet --verify 'HEAD^' || git hash-object -t tree /dev/null)"
+bash "$ROOT/scripts/rebuild-site.sh" "$old" HEAD

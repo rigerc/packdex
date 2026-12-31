@@ -16,6 +16,12 @@ For a one-off page:
 packdex site packs/<pack-name> --open
 ```
 
+## Rebuild on pack changes
+
+The hooks in `.githooks/`, when present, run `scripts/build-site.sh website` after a commit, a merge or pull, or a rebase that changes `packs/`. Turn them on once in each clone with `git config core.hooksPath .githooks` (from the top of the repository; `packdex repo` already did this if it initialized the repository).
+
+A failed build does not undo anything: fix the cause and run the script yourself. The site is built from the working folder, so uncommitted changes show up in it. Switching branches does not rebuild. The hooks only build your local copy; publishing is the Pages workflow below.
+
 ## GitHub Pages
 
 Run `packdex repo --pages` in the workspace to add `.github/workflows/site.yml`, which builds the site and deploys it to GitHub Pages. The workflow only runs for public repositories and installs the pinned packdex build through `.github/actions/setup-packdex`. Enable Pages with GitHub Actions as the publishing source in repository settings.

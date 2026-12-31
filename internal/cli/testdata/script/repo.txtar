@@ -10,6 +10,10 @@ exists ws/.github/workflows/validate.yml
 # Only --pages adds the workflow that publishes.
 ! exists ws/.github/workflows/site.yml
 exists ws/.git
+exists ws/.githooks/post-commit ws/scripts/rebuild-site.sh
+stdout 'Git hooks rebuild website/ when packs change'
+exec git -C ws config --local core.hooksPath
+stdout '^.githooks$'
 exists ws/AGENTS.md ws/.agents/skills/packdex/SKILL.md ws/.claude/skills/packdex/references/packdex.md
 grep 'packdex@.v1.2.3.' ws/.github/actions/setup-packdex/action.yml
 ! grep __PACKDEX_REF__ ws/.github/actions/setup-packdex/action.yml
@@ -38,6 +42,11 @@ exec packdex repo nopin --no-git
 stderr 'no version to pin'
 stdout 'No packdex pin'
 grep __PACKDEX_REF__ nopin/.github/actions/setup-packdex/action.yml
+
+# --no-hooks leaves out the hooks.
+exec packdex repo nohooks --no-hooks --pin v1.2.3
+! exists nohooks/.githooks nohooks/scripts/rebuild-site.sh
+! stdout 'website/'
 
 # --no-ci leaves out the workflows.
 exec packdex repo noci --no-ci --no-git --pin v1.2.3
@@ -139,3 +148,4 @@ n
 -- attrs.want --
 # Shell scripts keep their line endings on every system.
 *.sh text eol=lf
+.githooks/* text eol=lf

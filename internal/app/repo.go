@@ -19,10 +19,12 @@ import (
 // WarnRepoPin says that CI cannot install packdex until a pin is given.
 // WarnRepoGit says that git init was skipped because Git is not installed.
 // WarnRepoSkill says that a skill folder is behind a symlink and was left out.
+// WarnRepoHooks says why the Git hooks of the workspace were not turned on.
 const (
 	WarnRepoPin   model.Code = "repo_pin_missing"
 	WarnRepoGit   model.Code = "repo_git_missing"
 	WarnRepoSkill model.Code = "repo_skill_linked"
+	WarnRepoHooks model.Code = "repo_hooks_off"
 )
 
 // RepoRequest describes packdex repo. Dir is absolute.
@@ -33,6 +35,7 @@ type RepoRequest struct {
 	NoCI         bool   // write no .github files
 	NoGit        bool   // do not run git init
 	NoSkills     bool   // write no agent skill
+	NoHooks      bool   // write no Git hooks and leave core.hooksPath alone
 	UpdateSkills bool   // bring an agent skill that is there up to date
 	DryRun       bool   // plan and report, write nothing
 	Environ      []string
@@ -49,7 +52,12 @@ type RepoResult struct {
 	Pin string `json:"pin,omitempty"`
 	// GitInitialized says that git init ran, or would run with --dry-run.
 	GitInitialized bool `json:"git_initialized"`
-	DryRun         bool `json:"dry_run"`
+	// HooksPath is the core.hooksPath that runs the hooks of the workspace, or ""
+	// without hooks or a repository. HooksEnabled says that Git has it, or would
+	// with --dry-run.
+	HooksPath    string `json:"hooks_path,omitempty"`
+	HooksEnabled bool   `json:"hooks_enabled"`
+	DryRun       bool   `json:"dry_run"`
 }
 
 // RepoMissing says what a request leaves open, for a prompt to fill in.
@@ -93,7 +101,8 @@ func checkRepo(q RepoRequest) error {
 // Repo writes a workspace for several packs into a folder. It never overwrites
 // a file: existing ones are kept, .gitignore and .gitattributes only gain
 // missing lines, the setup action only gets another pin, and the agent skill
-// only changes with UpdateSkills. It refuses to run in or below a pack.
+// only changes with UpdateSkills. It turns the Git hooks on only in a repository
+// that it initialized itself. It refuses to run in or below a pack.
 func (d *Deps) Repo(ctx context.Context, q RepoRequest) (RepoResult, []model.Warning, error) {
 	res := RepoResult{Dir: q.Dir, Created: []string{}, Updated: []string{}, Skipped: []string{}, DryRun: q.DryRun}
 	if err := checkRepo(q); err != nil {
@@ -116,7 +125,8 @@ func (d *Deps) Repo(ctx context.Context, q RepoRequest) (RepoResult, []model.War
 		return res, warnings, err
 	}
 	plan.Items = slices.DeleteFunc(plan.Items, func(item workspace.Planned) bool {
-		return q.NoCI && strings.HasPrefix(item.Path, ".github/") || !q.Pages && item.Path == workspace.SiteWorkflow
+		return q.NoCI && strings.HasPrefix(item.Path, ".github/") || !q.Pages && item.Path == workspace.SiteWorkflow ||
+			q.NoHooks && (isHook(item.Path) || item.Path == workspace.RebuildScript)
 	})
 	if !q.NoSkills {
 		linked, err := plan.AddSkills(q.UpdateSkills)
@@ -148,7 +158,7 @@ func (d *Deps) Repo(ctx context.Context, q RepoRequest) (RepoResult, []model.War
 	git := !q.NoGit && workspace.GitRoot(q.Dir) == ""
 	res.GitInitialized = git
 	if q.DryRun {
-		return res, warnings, nil
+		return res, append(warnings, repoHooks(q, plan, &res)...), nil
 	}
 	if git {
 		if err := os.MkdirAll(q.Dir, 0o750); err != nil {
@@ -164,7 +174,7 @@ func (d *Deps) Repo(ctx context.Context, q RepoRequest) (RepoResult, []model.War
 	if err := plan.Apply(); err != nil {
 		return res, warnings, err
 	}
-	return res, warnings, nil
+	return res, append(warnings, repoHooks(q, plan, &res)...), nil
 }
 
 // repoPin resolves the ref that CI installs. An explicit pin stands, then the
