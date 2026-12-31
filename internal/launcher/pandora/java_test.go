@@ -64,6 +64,7 @@ func TestJava(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
+			os.SameFile(before, before) // Windows looks the identity up only now
 			if err := l.SetJava(context.Background(), inst, c.set); err != nil {
 				t.Fatal(err)
 			}
