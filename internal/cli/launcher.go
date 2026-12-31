@@ -2,6 +2,7 @@ package cli
 
 import (
 	"context"
+	"strings"
 
 	"github.com/spf13/cobra"
 
@@ -76,7 +77,8 @@ func (r *runner) launcherLink() *cobra.Command {
 		Use:   "link [launcher] [instance]",
 		Short: "Link an existing launcher instance to this pack",
 		Long: "Link an existing instance to this pack for packdex play. The link is kept in\n" +
-			".packdex/local.toml, which is not for Git.",
+			".packdex/local.toml, which is not for Git. Memory and JVM flags of the instance\n" +
+			"stay as they are; packdex says when they differ from the pack's.",
 		Args: r.exactArgsOrAsk(2),
 	}
 	cmd.RunE = func(cmd *cobra.Command, args []string) error {
@@ -87,9 +89,9 @@ func (r *runner) launcherLink() *cobra.Command {
 			}
 			q.Launcher, q.Instance = launcher, instance
 			q.WorkDir, q.Environ, q.Streams = r.env.Dir, r.env.Environ, r.launcherStreams()
-			res, err := d.LauncherLink(ctx, q)
+			res, warnings, err := d.LauncherLink(ctx, q)
 			if err != nil {
-				return Output{Data: nil, Text: nil, Warnings: nil}, err
+				return Output{Data: nil, Text: nil, Warnings: warnings}, err
 			}
 			return Output{
 				Data: JSON[app.LauncherLinkResult]{res},
@@ -97,7 +99,7 @@ func (r *runner) launcherLink() *cobra.Command {
 					p.line("Linked %s instance %s at %s (Minecraft %s, %s %s)",
 						res.Launcher, res.Instance, res.Path, showVersion(res.Minecraft), showLoader(res.Loader), showVersion(res.LoaderVersion))
 				}),
-				Warnings: nil,
+				Warnings: warnings,
 			}, nil
 		})
 	}
@@ -110,7 +112,8 @@ func (r *runner) launcherCreate() *cobra.Command {
 		Use:   "create [launcher] [instance]",
 		Short: "Create a launcher instance for this pack",
 		Long: "Create an instance with the pack's Minecraft and loader versions, without\n" +
-			"overwriting anything, and link it to this pack for packdex play.",
+			"overwriting anything, and link it to this pack for packdex play. The client\n" +
+			"settings of packdex java are written into it.",
 		Args: r.exactArgsOrAsk(2),
 	}
 	cmd.RunE = func(cmd *cobra.Command, args []string) error {
@@ -121,17 +124,20 @@ func (r *runner) launcherCreate() *cobra.Command {
 			}
 			q.Launcher, q.Instance = launcher, instance
 			q.WorkDir, q.Environ, q.Streams = r.env.Dir, r.env.Environ, r.launcherStreams()
-			res, err := d.LauncherCreate(ctx, q)
+			res, warnings, err := d.LauncherCreate(ctx, q)
 			if err != nil {
-				return Output{Data: nil, Text: nil, Warnings: nil}, err
+				return Output{Data: nil, Text: nil, Warnings: warnings}, err
 			}
 			return Output{
 				Data: JSON[app.LauncherLinkResult]{res},
 				Text: text(func(p *printer) {
 					p.line("Created %s instance %s at %s (Minecraft %s, %s %s)",
 						res.Launcher, res.Instance, res.Path, showVersion(res.Minecraft), showLoader(res.Loader), showVersion(res.LoaderVersion))
+					if res.Java != nil {
+						javaApplied(p, res.Instance, *res.Java)
+					}
 				}),
-				Warnings: nil,
+				Warnings: warnings,
 			}, nil
 		})
 	}
@@ -146,7 +152,9 @@ func (r *runner) playCommand() *cobra.Command {
 		Long: "Install this pack into the launcher instance linked with packdex launcher link or\n" +
 			"create, then ask the launcher to start it. The launcher owns the account,\n" +
 			"Java and the game process. Without a link and with prompts allowed, packdex asks\n" +
-			"which instance to link, or creates one.",
+			"which instance to link, or creates one.\n\n" +
+			"An instance that packdex created also gets the client settings of packdex java,\n" +
+			"except where you changed them in the launcher.",
 		Args: cobra.NoArgs,
 	}
 	cmd.RunE = func(cmd *cobra.Command, _ []string) error {
@@ -186,12 +194,40 @@ func playText(p *printer, res app.PlayResult) {
 		p.line("Updated instance %s to Minecraft %s and %s %s", res.Instance,
 			showVersion(res.Minecraft), showLoader(res.Loader), showVersion(res.LoaderVersion))
 	}
+	javaApplied(p, res.Instance, res.Java)
 	if res.Changed {
 		p.line("Installed %d changes into %s", len(res.Actions), res.Path)
 	} else {
 		p.line("No changes: %s is up to date", res.Path)
 	}
 	p.line("Started %s instance %s", res.Launcher, res.Instance)
+}
+
+// javaApplied reports a change of the instance's Java settings.
+func javaApplied(p *printer, instance string, j app.LauncherJava) {
+	if !j.Updated {
+		return
+	}
+	var parts []string
+	if j.Memory != "" {
+		parts = append(parts, "memory "+j.Memory)
+	}
+	if j.MinMemory != "" {
+		parts = append(parts, "min_memory "+j.MinMemory)
+	}
+	if j.Flags != nil {
+		flags := strings.Join(*j.Flags, " ")
+		if flags == "" {
+			flags = "none"
+		}
+		parts = append(parts, "flags "+flags)
+	}
+	if len(parts) > 0 {
+		p.line("Applied the pack's Java settings to instance %s: %s", instance, strings.Join(parts, ", "))
+	}
+	if len(j.Removed) > 0 {
+		p.line("Switched off in instance %s, since the pack no longer sets it: %s", instance, strings.Join(j.Removed, ", "))
+	}
 }
 
 // showLoader names an instance's loader. Some launchers do not tell it.

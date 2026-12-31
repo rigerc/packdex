@@ -29,6 +29,10 @@ type fakeLauncher struct {
 	startErr     error
 	createPath   string
 	startCheck   func(launcher.Instance)
+	java         launcher.JavaState
+	javaErr      error
+	setJavaErr   error
+	onSetJava    func()
 	calls        []string
 	created      []launcher.Spec
 	set          []launcher.Spec
@@ -71,6 +75,24 @@ func (f *fakeLauncher) SetVersions(_ context.Context, i launcher.Instance, s lau
 			f.instances[n].Minecraft, f.instances[n].Loader, f.instances[n].LoaderVersion = s.Minecraft, s.Loader, s.LoaderVersion
 		}
 	}
+	return nil
+}
+
+func (f *fakeLauncher) Java(context.Context, launcher.Instance) (launcher.JavaState, error) {
+	f.calls = append(f.calls, "java")
+	return f.java, f.javaErr
+}
+
+// SetJava behaves like Pandora: both sizes share a switch.
+func (f *fakeLauncher) SetJava(_ context.Context, _ launcher.Instance, s model.JavaSettings) error {
+	f.calls = append(f.calls, "setjava")
+	if f.onSetJava != nil {
+		f.onSetJava()
+	}
+	if f.setJavaErr != nil {
+		return f.setJavaErr
+	}
+	f.java = javaIn(s)
 	return nil
 }
 
@@ -513,7 +535,7 @@ func TestLauncherLink(t *testing.T) {
 	s.fake.instances = append(s.fake.instances, launcher.Instance{
 		Name: "two", Path: "/games/two", Minecraft: "1.20.1", LoaderVersion: "21.1.1",
 	})
-	res, err := s.d.LauncherLink(context.Background(), LauncherLinkRequest{WorkDir: s.pack, Launcher: "prism", Instance: "inst"})
+	res, _, err := s.d.LauncherLink(context.Background(), LauncherLinkRequest{WorkDir: s.pack, Launcher: "prism", Instance: "inst"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -533,17 +555,17 @@ func TestLauncherLink(t *testing.T) {
 	if err := install.WriteLocal(s.pack, local); err != nil {
 		t.Fatal(err)
 	}
-	res, err = s.d.LauncherLink(context.Background(), LauncherLinkRequest{WorkDir: s.pack, Launcher: "prism", Instance: "inst"})
+	res, _, err = s.d.LauncherLink(context.Background(), LauncherLinkRequest{WorkDir: s.pack, Launcher: "prism", Instance: "inst"})
 	if err != nil || !res.Managed {
 		t.Fatalf("relink same: %+v %v", res, err)
 	}
-	res, err = s.d.LauncherLink(context.Background(), LauncherLinkRequest{WorkDir: s.pack, Launcher: "prism", Instance: "two"})
+	res, _, err = s.d.LauncherLink(context.Background(), LauncherLinkRequest{WorkDir: s.pack, Launcher: "prism", Instance: "two"})
 	if err != nil || res.Managed || res.Instance != "two" {
 		t.Fatalf("relink other: %+v %v", res, err)
 	}
 
 	// Refusals.
-	_, err = s.d.LauncherLink(context.Background(), LauncherLinkRequest{WorkDir: s.pack, Launcher: "prism", Instance: "missing"})
+	_, _, err = s.d.LauncherLink(context.Background(), LauncherLinkRequest{WorkDir: s.pack, Launcher: "prism", Instance: "missing"})
 	wantCode(t, err, model.CodeNotFound)
 	wantHint(t, err, "launcher list prism")
 	for name, q := range map[string]LauncherLinkRequest{
@@ -552,15 +574,15 @@ func TestLauncherLink(t *testing.T) {
 		"empty":        {WorkDir: s.pack, Launcher: "", Instance: "inst"},
 		"pandora":      {WorkDir: s.pack, Launcher: "pandora", Instance: "inst"},
 	} {
-		if _, err := s.d.LauncherLink(context.Background(), q); model.CodeOf(err) != model.CodeUsage {
+		if _, _, err := s.d.LauncherLink(context.Background(), q); model.CodeOf(err) != model.CodeUsage {
 			t.Errorf("%s: %v", name, err)
 		}
 	}
-	if _, err := s.d.LauncherLink(context.Background(), LauncherLinkRequest{WorkDir: t.TempDir(), Launcher: "prism", Instance: "inst"}); model.CodeOf(err) != model.CodePackNotFound {
+	if _, _, err := s.d.LauncherLink(context.Background(), LauncherLinkRequest{WorkDir: t.TempDir(), Launcher: "prism", Instance: "inst"}); model.CodeOf(err) != model.CodePackNotFound {
 		t.Errorf("no pack: %v", err)
 	}
 	s.fake.instancesErr = errors.New("cannot list")
-	if _, err := s.d.LauncherLink(context.Background(), LauncherLinkRequest{WorkDir: s.pack, Launcher: "prism", Instance: "inst"}); !errors.Is(err, s.fake.instancesErr) {
+	if _, _, err := s.d.LauncherLink(context.Background(), LauncherLinkRequest{WorkDir: s.pack, Launcher: "prism", Instance: "inst"}); !errors.Is(err, s.fake.instancesErr) {
 		t.Errorf("adapter error: %v", err)
 	}
 }
@@ -571,7 +593,7 @@ func TestLauncherCreate(t *testing.T) {
 		t.Fatal(err)
 	}
 	s.fake.createPath = s.game
-	res, err := s.d.LauncherCreate(context.Background(), LauncherCreateRequest{WorkDir: s.pack, Launcher: "prism", Instance: "new-pack"})
+	res, _, err := s.d.LauncherCreate(context.Background(), LauncherCreateRequest{WorkDir: s.pack, Launcher: "prism", Instance: "new-pack"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -591,7 +613,7 @@ func TestLauncherCreate(t *testing.T) {
 	// A refused creation leaves the link alone.
 	conflict := &model.Error{Code: model.CodeConflict, Message: "exists", Hint: "", Entries: nil, Err: nil}
 	s.fake.createErr = conflict
-	_, err = s.d.LauncherCreate(context.Background(), LauncherCreateRequest{WorkDir: s.pack, Launcher: "prism", Instance: "taken"})
+	_, _, err = s.d.LauncherCreate(context.Background(), LauncherCreateRequest{WorkDir: s.pack, Launcher: "prism", Instance: "taken"})
 	if err != conflict {
 		t.Fatalf("err = %v", err)
 	}
@@ -606,11 +628,11 @@ func TestLauncherCreate(t *testing.T) {
 		"unknown":      {WorkDir: s.pack, Launcher: "other", Instance: "x"},
 		"pandora":      {WorkDir: s.pack, Launcher: "pandora", Instance: "x"},
 	} {
-		if _, err := s.d.LauncherCreate(context.Background(), q); model.CodeOf(err) != model.CodeUsage {
+		if _, _, err := s.d.LauncherCreate(context.Background(), q); model.CodeOf(err) != model.CodeUsage {
 			t.Errorf("%s: %v", name, err)
 		}
 	}
-	if _, err := s.d.LauncherCreate(context.Background(), LauncherCreateRequest{WorkDir: t.TempDir(), Launcher: "prism", Instance: "x"}); model.CodeOf(err) != model.CodePackNotFound {
+	if _, _, err := s.d.LauncherCreate(context.Background(), LauncherCreateRequest{WorkDir: t.TempDir(), Launcher: "prism", Instance: "x"}); model.CodeOf(err) != model.CodePackNotFound {
 		t.Errorf("no pack: %v", err)
 	}
 }

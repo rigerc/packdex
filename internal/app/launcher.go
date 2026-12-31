@@ -83,6 +83,8 @@ type LauncherLinkResult struct {
 	Loader        string `json:"loader"`
 	LoaderVersion string `json:"loader_version"`
 	Managed       bool   `json:"managed"`
+	// Java is only filled in by `launcher create`.
+	Java *LauncherJava `json:"java_settings,omitempty"`
 }
 
 // PlayRequest describes `play`.
@@ -111,6 +113,7 @@ type PlayResult struct {
 	LoaderVersion string          `json:"loader_version"`
 	Managed       bool            `json:"managed"`
 	Updated       bool            `json:"updated"`
+	Java          LauncherJava    `json:"java_settings"`
 	Changed       bool            `json:"changed"`
 	Actions       []InstallAction `json:"actions"`
 	Started       bool            `json:"started"`
@@ -223,85 +226,95 @@ func (d *Deps) LauncherList(ctx context.Context, q LauncherListRequest) (Launche
 
 // LauncherLink links an existing launcher instance to the pack (SPEC section
 // 4.4 and section 7.1).
-func (d *Deps) LauncherLink(ctx context.Context, q LauncherLinkRequest) (LauncherLinkResult, error) {
+func (d *Deps) LauncherLink(ctx context.Context, q LauncherLinkRequest) (LauncherLinkResult, []model.Warning, error) {
 	var res LauncherLinkResult
 	packDir, local, err := packLocal(q.WorkDir)
 	if err != nil {
-		return res, err
+		return res, nil, err
 	}
 	parsed, err := parseLauncherName(q.Launcher)
 	if err != nil {
-		return res, err
+		return res, nil, err
 	}
 	if err := launcher.CheckInstanceName(q.Instance); err != nil {
-		return res, err
+		return res, nil, err
 	}
 	adapter, err := d.openLauncher(parsed, q.Streams, q.Environ)
 	if err != nil {
-		return res, err
+		return res, nil, err
 	}
 	instances, err := adapter.Instances(ctx)
 	if err != nil {
-		return res, err
+		return res, nil, err
 	}
 	inst, ok := findInstance(instances, q.Instance)
 	if !ok {
-		return res, &model.Error{
+		return res, nil, &model.Error{
 			Code: model.CodeNotFound, Message: fmt.Sprintf("instance %q was not found in %s", q.Instance, parsed),
 			Hint: "Run packdex launcher list " + string(parsed), Entries: nil, Err: nil,
 		}
 	}
-	managed := local.Launcher != nil && local.Launcher.Name == string(parsed) &&
-		local.Launcher.Instance == inst.Name && local.Launcher.Managed
-	local.Launcher = &install.Launcher{Name: string(parsed), Instance: inst.Name, Managed: managed}
+	link := install.Launcher{Name: string(parsed), Instance: inst.Name, Managed: false, Java: nil}
+	if old := local.Launcher; old != nil && old.Name == link.Name && old.Instance == link.Instance {
+		link = *old // the same instance keeps its record
+	}
+	local.Launcher = &link
 	if err := install.WriteLocal(packDir, local); err != nil {
-		return res, err
+		return res, nil, err
 	}
 	res = LauncherLinkResult{
 		Launcher: string(parsed), Instance: inst.Name, Path: inst.Path,
-		Minecraft: inst.Minecraft, Loader: inst.Loader, LoaderVersion: inst.LoaderVersion, Managed: managed,
+		Minecraft: inst.Minecraft, Loader: inst.Loader, LoaderVersion: inst.LoaderVersion, Managed: link.Managed, Java: nil,
 	}
-	return res, nil
+	return res, linkJava(ctx, adapter, inst, packDir, local), nil
 }
 
 // LauncherCreate creates an instance with the pack's versions and links it
 // (SPEC section 4.4). It never overwrites an existing instance.
-func (d *Deps) LauncherCreate(ctx context.Context, q LauncherCreateRequest) (LauncherLinkResult, error) {
+func (d *Deps) LauncherCreate(ctx context.Context, q LauncherCreateRequest) (LauncherLinkResult, []model.Warning, error) {
 	var res LauncherLinkResult
 	packDir, local, err := packLocal(q.WorkDir)
 	if err != nil {
-		return res, err
+		return res, nil, err
 	}
 	p, err := OpenPack(packDir)
 	if err != nil {
-		return res, err
+		return res, nil, err
+	}
+	java, err := mergeJava(p.Manifest, local, model.SideClient)
+	if err != nil {
+		return res, nil, err
 	}
 	parsed, err := parseLauncherName(q.Launcher)
 	if err != nil {
-		return res, err
+		return res, nil, err
 	}
 	if err := launcher.CheckInstanceName(q.Instance); err != nil {
-		return res, err
+		return res, nil, err
 	}
 	adapter, err := d.openLauncher(parsed, q.Streams, q.Environ)
 	if err != nil {
-		return res, err
+		return res, nil, err
 	}
 	inst, err := adapter.Create(ctx, launcher.Spec{
 		Name: q.Instance, Minecraft: p.Manifest.Minecraft, Loader: p.Manifest.Loader.Name, LoaderVersion: p.Manifest.Loader.Version,
 	})
 	if err != nil {
-		return res, err
+		return res, nil, err
 	}
-	local.Launcher = &install.Launcher{Name: string(parsed), Instance: inst.Name, Managed: true}
+	local.Launcher = &install.Launcher{Name: string(parsed), Instance: inst.Name, Managed: true, Java: nil}
 	if err := install.WriteLocal(packDir, local); err != nil {
-		return res, err
+		return res, nil, err
+	}
+	applied, warnings, err := applyJava(ctx, adapter, inst, packDir, local, java)
+	if err != nil {
+		return res, warnings, err
 	}
 	res = LauncherLinkResult{
 		Launcher: string(parsed), Instance: inst.Name, Path: inst.Path,
-		Minecraft: p.Manifest.Minecraft, Loader: p.Manifest.Loader.Name, LoaderVersion: p.Manifest.Loader.Version, Managed: true,
+		Minecraft: p.Manifest.Minecraft, Loader: p.Manifest.Loader.Name, LoaderVersion: p.Manifest.Loader.Version, Managed: true, Java: &applied,
 	}
-	return res, nil
+	return res, warnings, nil
 }
 
 // Play installs the client side into the linked launcher's instance and asks
@@ -341,7 +354,8 @@ func (d *Deps) Play(ctx context.Context, q PlayRequest) (PlayResult, []model.War
 	res = PlayResult{
 		Launcher: string(parsed), Instance: inst.Name, Path: inst.Path,
 		Minecraft: inst.Minecraft, Loader: inst.Loader, LoaderVersion: inst.LoaderVersion,
-		Managed: local.Launcher.Managed, Updated: false, Changed: false, Actions: []InstallAction{}, Started: false,
+		Managed: local.Launcher.Managed, Updated: false,
+		Java: newLauncherJava(model.JavaSettings{Memory: 0, MinMemory: 0, Flags: nil}, false, nil), Changed: false, Actions: []InstallAction{}, Started: false,
 	}
 	var warnings []model.Warning
 
@@ -374,6 +388,10 @@ func (d *Deps) Play(ctx context.Context, q PlayRequest) (PlayResult, []model.War
 			return res, warnings, err
 		}
 	}
+	java, err := mergeJava(p.Manifest, local, model.SideClient)
+	if err != nil {
+		return res, warnings, err
+	}
 	wantMC, wantLoader := p.Manifest.Minecraft, p.Manifest.Loader.Version
 	res.Minecraft, res.Loader, res.LoaderVersion = wantMC, p.Manifest.Loader.Name, wantLoader
 	// A launcher need not tell the loader; its version must be right anyway.
@@ -394,6 +412,13 @@ func (d *Deps) Play(ctx context.Context, q PlayRequest) (PlayResult, []model.War
 		}
 		res.Updated = true
 	}
+	// The Java settings are policy, not part of the lock, so --frozen has no say.
+	applied, jwarnings, err := applyJava(ctx, adapter, inst, packDir, local, java)
+	warnings = append(warnings, jwarnings...)
+	if err != nil {
+		return res, warnings, err
+	}
+	res.Java = applied
 
 	// 4. Install as in section 4.3, with the instance's game folder as target.
 	installed, iwarnings, err := d.install(ctx, InstallRequest{

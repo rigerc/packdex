@@ -28,5 +28,31 @@ link, or creates one. Without prompts that is an error.
 | `--frozen` | Fail instead of updating a stale lock |
 | `--ignore-missing-mods` | Start although a jar needs a mod that the pack lacks; the problems become warnings |
 
+## Memory and JVM flags
+
+An instance made with `packdex launcher create` gets the memory and JVM flags
+that [`packdex java`](/packdex/commands/java/) shows for the client. `create`
+writes them into the instance's own settings in the launcher, and `play` updates
+them when they change, also with `--frozen`. When the pack no longer sets one,
+`play` switches it off in the instance.
+
+What you change in the launcher stays, one field at a time, and `play` warns that
+it differs (`java_kept`). To end the warning, keep your value for this pack with
+[`packdex java set --local`](/packdex/commands/java/#on-one-computer), or put the
+pack's value back in the launcher.
+
+An instance that you linked with `launcher link` is never changed: `play` only
+warns when it differs.
+
+Prism overwrites these settings while it is open. `play` then warns
+(`java_not_applied`) and starts with the old ones; quit Prism and play again.
+Pandora may stay open. Prism and Pandora set both memory sizes together: when the
+pack sets one, the other gets the launcher's default.
+
+Pandora adds its global JVM flags to those of the instance, so an empty list of
+flags does not switch the global ones off.
+
+## Account
+
 The launcher keeps the account, Java and the game process. packdex never reads
 account files or passes offline-name options.

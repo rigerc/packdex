@@ -151,7 +151,8 @@ func (r *runner) linkInstance(ctx context.Context, d *app.Deps) error {
 		return err
 	}
 	if i > 0 {
-		_, err = d.LauncherLink(ctx, app.LauncherLinkRequest{
+		// play follows and warns about the same Java settings.
+		_, _, err = d.LauncherLink(ctx, app.LauncherLinkRequest{
 			WorkDir: r.env.Dir, Launcher: name, Instance: res.Instances[i-1].Name, Streams: r.launcherStreams(), Environ: r.env.Environ,
 		})
 		return err
@@ -160,7 +161,7 @@ func (r *runner) linkInstance(ctx context.Context, d *app.Deps) error {
 	if err != nil {
 		return err
 	}
-	_, err = d.LauncherCreate(ctx, app.LauncherCreateRequest{
+	_, _, err = d.LauncherCreate(ctx, app.LauncherCreateRequest{
 		WorkDir: r.env.Dir, Launcher: name, Instance: instance, Streams: r.launcherStreams(), Environ: r.env.Environ,
 	})
 	return err

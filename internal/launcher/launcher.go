@@ -68,6 +68,13 @@ type Launcher interface {
 	Instances(ctx context.Context) ([]Instance, error)
 	Create(ctx context.Context, s Spec) (Instance, error)
 	SetVersions(ctx context.Context, i Instance, s Spec) error
+	// Java reads what the instance itself sets for Java.
+	Java(ctx context.Context, i Instance) (JavaState, error)
+	// SetJava makes the instance set exactly s for Java. A field that is unset
+	// in s is switched off, or gets the launcher's default when the launcher
+	// cannot switch it off alone. A field that already has its value is not
+	// touched. After an error nothing was changed.
+	SetJava(ctx context.Context, i Instance, s model.JavaSettings) error
 	Running(ctx context.Context, i Instance) (RunState, error)
 	Start(ctx context.Context, i Instance, j Join) error
 }

@@ -27,5 +27,9 @@ has, create asks for a name. `play` updates
 a managed instance's versions when the pack changes; an unmanaged instance must
 match the pack.
 
+`create` also writes the pack's memory and JVM flags for the client into the
+instance. `link` does not, and says when the instance differs from the pack. See
+[packdex play](/packdex/commands/play/#memory-and-jvm-flags).
+
 The configured command runs with an argument list, never through a shell, and
 without packdex credentials. See [configuration](/packdex/configuration/).

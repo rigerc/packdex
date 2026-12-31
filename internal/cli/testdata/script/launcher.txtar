@@ -96,6 +96,45 @@ grep 'managed = true' .packdex/local.toml
 exists $WORK/prism/instances/fresh/mmc-pack.json $WORK/prism/instances/fresh/minecraft
 grep 'net.neoforged' $WORK/prism/instances/fresh/mmc-pack.json
 
+# The client's Java settings go into the managed instance, once.
+exec packdex java set --memory 10G -- -XX:+UseZGC
+exec packdex play --json
+stdout '"java_settings": \{'
+stdout '"memory": "10G"'
+stdout '"updated": true'
+grep 'MaxMemAlloc=10240' $WORK/prism/instances/fresh/instance.cfg
+grep 'MinMemAlloc=512' $WORK/prism/instances/fresh/instance.cfg
+grep 'JvmArgs=-XX:.UseZGC' $WORK/prism/instances/fresh/instance.cfg
+grep 'launcher.java' .packdex/local.toml
+cp $WORK/prism/instances/fresh/instance.cfg $WORK/cfg
+cp .packdex/local.toml $WORK/local
+exec packdex play
+! stdout 'Applied'
+! stderr 'Java settings'
+cmp $WORK/prism/instances/fresh/instance.cfg $WORK/cfg
+cmp .packdex/local.toml $WORK/local
+
+# What the user changed in the launcher stays.
+replace $WORK/prism/instances/fresh/instance.cfg 'MaxMemAlloc=10240' 'MaxMemAlloc=6144'
+exec packdex play
+stderr 'warning: .*memory is 6G, not 10G.*packdex java set --local'
+grep 'MaxMemAlloc=6144' $WORK/prism/instances/fresh/instance.cfg
+replace $WORK/prism/instances/fresh/instance.cfg 'MaxMemAlloc=6144' 'MaxMemAlloc=10240'
+
+# link writes nothing, but compares.
+exec packdex launcher link prism existing
+stderr 'warning: .*memory is not set, not 10G; the JVM flags differ'
+! exists $WORK/prism/instances/existing/instance.cfg
+! grep 'launcher.java' .packdex/local.toml
+
+exec packdex launcher create prism second
+stdout 'Applied the pack.s Java settings to instance second: memory 10G, flags -XX:\+UseZGC'
+exec packdex java unset
+exec packdex play
+stdout 'Switched off in instance second.*memory, flags'
+grep 'OverrideMemory=false' $WORK/prism/instances/second/instance.cfg
+! grep 'launcher.java' .packdex/local.toml
+
 # create never overwrites an existing folder.
 fails 4 packdex launcher create prism taken
 stderr 'already exists'
@@ -104,22 +143,23 @@ fails 4 packdex launcher create prism fresh
 stderr 'already exists'
 
 # A managed instance is brought to the pack's versions before installing.
-replace $WORK/prism/instances/fresh/mmc-pack.json '"version": "1.21.1"' '"version": "1.20.1"'
+exec packdex launcher create prism third
+replace $WORK/prism/instances/third/mmc-pack.json '"version": "1.21.1"' '"version": "1.20.1"'
 exec packdex play
-stdout 'Updated instance fresh'
+stdout 'Updated instance third'
 stdout 'Installed'
-grep '"version": "1.21.1"' $WORK/prism/instances/fresh/mmc-pack.json
-! grep '1.20.1' $WORK/prism/instances/fresh/mmc-pack.json
-grep '^--extra|--launch|fresh$' $WORK/launcher.log
+grep '"version": "1.21.1"' $WORK/prism/instances/third/mmc-pack.json
+! grep '1.20.1' $WORK/prism/instances/third/mmc-pack.json
+grep '^--extra|--launch|third$' $WORK/launcher.log
 
 # A stale lock stops a frozen play before touching the instance.
 replace packdex.toml '21.1.200' '21.1.201'
 fails 3 packdex play --frozen
 stderr 'lock'
-grep '"version": "21.1.200"' $WORK/prism/instances/fresh/mmc-pack.json
+grep '"version": "21.1.200"' $WORK/prism/instances/third/mmc-pack.json
 exec packdex play
-stdout 'Updated instance fresh'
-grep '"version": "21.1.201"' $WORK/prism/instances/fresh/mmc-pack.json
+stdout 'Updated instance third'
+grep '"version": "21.1.201"' $WORK/prism/instances/third/mmc-pack.json
 grep '21.1.201' packdex.lock
 
 # The pickers fill in what the arguments leave out.
