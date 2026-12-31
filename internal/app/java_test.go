@@ -75,7 +75,8 @@ func TestJavaLocalWins(t *testing.T) {
 	dir := javaPack(t, "\n[java.client]\nmemory = \"10G\"\nmin_memory = \"4G\"\nflags = [\"-XX:+UseZGC\"]\n[java.server]\nmemory = \"8G\"\n")
 	replaceFormat(t, dir)
 	before := readIn(t, dir, "packdex.toml")
-	if err := install.WriteLocal(dir, install.Local{Format: 1, Client: "/c", Launcher: &install.Launcher{Name: "prism", Instance: "x", Managed: true}}); err != nil {
+	game := t.TempDir()
+	if err := install.WriteLocal(dir, install.Local{Format: 1, Client: game, Launcher: &install.Launcher{Name: "prism", Instance: "x", Managed: true}}); err != nil {
 		t.Fatal(err)
 	}
 	memory := "6G"
@@ -88,7 +89,7 @@ func TestJavaLocalWins(t *testing.T) {
 		t.Error("--local changed packdex.toml")
 	}
 	local, err := install.ReadLocal(dir)
-	if err != nil || local.Client != "/c" || local.Launcher == nil || !local.Launcher.Managed {
+	if err != nil || local.Client != game || local.Launcher == nil || !local.Launcher.Managed {
 		t.Fatalf("local.toml lost something: %+v %v", local, err)
 	}
 	// From a folder below, as every command.
