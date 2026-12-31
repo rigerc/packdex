@@ -7,6 +7,9 @@ PACKAGE_BIN := "./bin/" + PACKAGE
 PACKAGE_CMD := "./cmd/" + PACKAGE
 VERSION := `git describe --tags --always --dirty 2>/dev/null || echo dev`
 LDFLAGS := "-X main.version=" + VERSION
+# Where install puts the binary; for all users: sudo just PREFIX=/usr/local install
+PREFIX := env("PREFIX", home_directory() / ".local")
+BIN_DIR := PREFIX / "bin"
 
 # Build
 # ================================================================================
@@ -27,13 +30,14 @@ watch:
 dev-build:
 	go build -gcflags "all=-N -l" -ldflags "{{LDFLAGS}}" -o {{PACKAGE_BIN}} {{PACKAGE_CMD}}
 
-# Install local build globally
+# Install local build in PREFIX/bin (default ~/.local/bin)
 install:
-	install -m 0755 {{PACKAGE_BIN}} /usr/local/bin/{{PACKAGE}}
+	install -d "{{BIN_DIR}}"
+	install -m 0755 {{PACKAGE_BIN}} "{{BIN_DIR}}/{{PACKAGE}}"
 
-# Uninstall local build globally
+# Remove the installed build from PREFIX/bin
 uninstall:
-	rm -f /usr/local/bin/{{PACKAGE}}
+	rm -f "{{BIN_DIR}}/{{PACKAGE}}"
 
 test:
 	go test ./...

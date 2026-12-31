@@ -19,12 +19,13 @@ const (
 	WarnModVersion model.Code = "mod_version"
 )
 
-// provided are mod IDs that every NeoForge game has without a jar in the pack.
-var provided = []string{"java", "javafml", "lowcodefml", "fml"}
-
-// ReadInto stores in an entry what its jar says. Requirements that nothing can
-// check are left out.
-func ReadInto(e *lock.Entry, m jar.Metadata) {
+// ReadInto stores in an entry what its jar says, for a pack with that loader.
+// Requirements that nothing can check are left out.
+func ReadInto(e *lock.Entry, loaderName string, m jar.Metadata) {
+	var provided []string
+	if l, ok := loader.ByName(loaderName); ok {
+		provided = l.ProvidedMods()
+	}
 	e.Mods, e.NestedMods, e.Requirements = nil, maps.Clone(m.Nested), nil
 	if len(m.Mods) > 0 {
 		e.Mods = maps.Clone(m.Mods)
@@ -34,7 +35,7 @@ func ReadInto(e *lock.Entry, m jar.Metadata) {
 			continue
 		}
 		// The game and the loader are always there; only their version matters.
-		if needs = slices.DeleteFunc(slices.Clone(needs), func(r model.Requirement) bool { return loader.Checks(id) && r.Range == "" }); len(needs) == 0 {
+		if needs = slices.DeleteFunc(slices.Clone(needs), func(r model.Requirement) bool { return loader.Checks(loaderName, id) && r.Range == "" }); len(needs) == 0 {
 			continue
 		}
 		if e.Requirements == nil {
@@ -82,6 +83,7 @@ type modCheck struct {
 	side    model.Side
 	entries []string
 	mods    map[string][]provider
+	rules   loader.ModRules
 	unread  bool // a jar was not read in full, so it may have any mod
 }
 
@@ -95,8 +97,12 @@ type modCheck struct {
 // in the lock.
 func CheckMods(l *lock.Lock, m *manifest.Manifest, unlisted bool) []ModProblem {
 	var out []ModProblem
+	rules, ok := loader.ByName(l.Loader.Name)
+	if !ok {
+		return nil
+	}
 	for _, side := range []model.Side{model.SideClient, model.SideServer} {
-		c := newModCheck(l, m, side)
+		c := newModCheck(l, m, side, rules)
 		if c.unread || unlisted {
 			continue
 		}
@@ -156,8 +162,8 @@ func entrySide(l *lock.Lock, m *manifest.Manifest, key string) model.Side {
 	return l.Entries[key].EffectiveSide(m, key)
 }
 
-func newModCheck(l *lock.Lock, m *manifest.Manifest, side model.Side) *modCheck {
-	c := &modCheck{side: side, entries: nil, mods: map[string][]provider{}, unread: false}
+func newModCheck(l *lock.Lock, m *manifest.Manifest, side model.Side, rules loader.ModRules) *modCheck {
+	c := &modCheck{side: side, entries: nil, mods: map[string][]provider{}, rules: rules, unread: false}
 	for _, k := range slices.Sorted(maps.Keys(l.Entries)) {
 		e := l.Entries[k]
 		on := entrySide(l, m, k)
@@ -184,7 +190,7 @@ func (c *modCheck) problems(l *lock.Lock) []ModProblem {
 			ignored = e.Request.IgnoreDependencies
 		}
 		for _, id := range slices.Sorted(maps.Keys(e.Requirements)) {
-			if loader.Checks(id) || slices.Contains(ignored, id) ||
+			if loader.Checks(l.Loader.Name, id) || slices.Contains(ignored, id) ||
 				slices.ContainsFunc(c.mods[id], func(p provider) bool { return slices.Contains(ignored, p.key) }) {
 				continue
 			}
@@ -197,8 +203,8 @@ func (c *modCheck) problems(l *lock.Lock) []ModProblem {
 	return out
 }
 
-// check compares one requirement with the newest copy of the mod, which is the
-// one the loader picks.
+// check compares one requirement with the copy of the mod that the loader picks:
+// the newest, or for some loaders any that will do.
 func (c *modCheck) check(id string, needs []model.Requirement) (ModProblem, bool) {
 	p := ModProblem{Key: "", Mod: id, Code: WarnModMissing, Side: c.side, Need: "", Have: "", From: "", Partly: false}
 	needs = slices.DeleteFunc(slices.Clone(needs), func(r model.Requirement) bool { return !r.AppliesTo(c.side) })
@@ -206,11 +212,20 @@ func (c *modCheck) check(id string, needs []model.Requirement) (ModProblem, bool
 		return p, false
 	}
 	have := c.mods[id]
+	fits := func(p provider) bool {
+		return !slices.ContainsFunc(needs, func(r model.Requirement) bool {
+			ok, readable := c.rules.ModSatisfies(p.version, r.Range)
+			return r.Range != "" && readable && !ok
+		})
+	}
+	if !c.rules.PicksNewest() && slices.ContainsFunc(have, fits) {
+		return p, false
+	}
 	if len(have) > 0 {
 		if slices.ContainsFunc(have, func(p provider) bool { return p.version == "" }) {
 			return p, false // it may be any version
 		}
-		newest := slices.MaxFunc(have, func(a, b provider) int { return loader.CompareModVersions(a.version, b.version) })
+		newest := slices.MaxFunc(have, func(a, b provider) int { return c.rules.CompareMods(a.version, b.version) })
 		p.Code, p.Have, p.From = WarnModVersion, newest.version, newest.key
 	}
 	var unmet []string
@@ -218,7 +233,7 @@ func (c *modCheck) check(id string, needs []model.Requirement) (ModProblem, bool
 		if r.Range == "" {
 			continue
 		}
-		ok, readable := loader.ModSatisfies(p.Have, r.Range)
+		ok, readable := c.rules.ModSatisfies(p.Have, r.Range)
 		if len(have) == 0 || readable && !ok {
 			unmet = append(unmet, r.Range)
 		}

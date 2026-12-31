@@ -189,6 +189,12 @@ func TestProjectsAndSearch(t *testing.T) {
 			t.Errorf("%s lacks %s", last, part)
 		}
 	}
+	if _, err := c.Search(ctx, platform.Query{Text: "x", Type: model.TypeMod, Minecraft: "1.21.1", Loader: "quilt", Limit: 1}); err != nil {
+		t.Fatal(err)
+	}
+	if last := a.requests[len(a.requests)-1]; !strings.Contains(last, "modLoaderTypes=%5B5%2C4%5D") {
+		t.Errorf("quilt search: %s", last)
+	}
 }
 
 func TestReleasesPagesFiltersAndSorts(t *testing.T) {

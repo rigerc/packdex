@@ -1,22 +1,92 @@
 package app
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
+	"net/http"
 	"slices"
 	"strings"
 
+	"github.com/rigerc/packdex/internal/httpx"
+	"github.com/rigerc/packdex/internal/loader"
 	"github.com/rigerc/packdex/internal/lock"
 	"github.com/rigerc/packdex/internal/manifest"
 	"github.com/rigerc/packdex/internal/model"
 	"github.com/rigerc/packdex/internal/resolve"
 )
 
-// LatestLoader asks for the newest NeoForge of the Minecraft version.
+// minecraftListURL is Mojang's list of versions, newest first.
+const minecraftListURL = "https://piston-meta.mojang.com/mc/game/version_manifest_v2.json"
+
+// minecraftListLimit bounds the response; the manifest holds every version.
+const minecraftListLimit = 16 << 20
+
+// MinecraftVersions lists the Minecraft releases Mojang publishes that a pack
+// can use, newest first. An error means "no list"; `init` then asks for a
+// version as text instead of offering a pick.
+func (d *Deps) MinecraftVersions(ctx context.Context) ([]string, error) {
+	url := d.endpoints.Mojang
+	if url == "" {
+		url = minecraftListURL
+	}
+	req := httpx.Request{Method: http.MethodGet, URL: url, MaxBytes: minecraftListLimit}
+	list, err := httpx.DoJSON[struct {
+		Versions []struct {
+			ID   string `json:"id"`
+			Type string `json:"type"`
+		} `json:"versions"`
+	}](ctx, d.files, req)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]string, 0, len(list.Versions))
+	for _, v := range list.Versions {
+		// Only what a manifest may hold: exact releases from 1.20.1 on.
+		if v.Type != "release" || model.CheckMinecraft(v.ID) != nil {
+			continue
+		}
+		out = append(out, v.ID)
+	}
+	return out, nil
+}
+
+// DefaultMinecraft picks the version that init preselects from the list: the
+// newest that the given loader version is for, or that the loader has a release
+// for. When that cannot be told it is the newest one.
+func (d *Deps) DefaultMinecraft(ctx context.Context, versions []string, loaderName, loaderVersion string) string {
+	if len(versions) == 0 {
+		return ""
+	}
+	loaderName = cmp.Or(loaderName, loader.Default)
+	// Only NeoForge's versions tell the Minecraft version.
+	if loaderVersion != "" && loaderName == model.LoaderNeoForge {
+		for _, v := range versions {
+			if loader.CheckLine(loaderName, v, loaderVersion) == nil {
+				return v
+			}
+		}
+		return versions[0]
+	}
+	if d.Loader != nil {
+		if v, err := d.Loader.NewestWithRelease(ctx, loaderName, versions); err == nil && v != "" {
+			return v
+		}
+	}
+	return versions[0]
+}
+
+// LoaderVersions lists the loader's releases for the Minecraft version,
+// newest first, as `init` offers them to pick from.
+func (d *Deps) LoaderVersions(ctx context.Context, loaderName, minecraft string) ([]string, error) {
+	return d.Loader.List(ctx, cmp.Or(loaderName, loader.Default), minecraft)
+}
+
+// LatestLoader asks for the newest loader of the Minecraft version.
 const LatestLoader = "latest"
 
-// VersionsRequest changes the Minecraft or NeoForge version of a pack.
+// VersionsRequest changes the Minecraft or loader version of a pack.
 type VersionsRequest struct {
 	WorkDir       string
 	Minecraft     string // "" keeps it
@@ -45,16 +115,18 @@ type Blocked struct {
 type VersionsResult struct {
 	Check     bool          `json:"check"`
 	Minecraft VersionChange `json:"minecraft"`
-	Loader    VersionChange `json:"loader"`
-	Changes   []Change      `json:"changes"`
-	Blocked   []Blocked     `json:"blocked"`
-	Dropped   []string      `json:"dropped"`
+	// LoaderName is the loader whose version Loader is about.
+	LoaderName string        `json:"loader_name"`
+	Loader     VersionChange `json:"loader"`
+	Changes    []Change      `json:"changes"`
+	Blocked    []Blocked     `json:"blocked"`
+	Dropped    []string      `json:"dropped"`
 }
 
 // UpdateVersions moves the pack to other versions and resolves every entry for
 // them. Without DropMissing it is all or nothing.
 func (d *Deps) UpdateVersions(ctx context.Context, q VersionsRequest) (VersionsResult, []model.Warning, error) {
-	out := VersionsResult{Check: q.Check, Minecraft: VersionChange{From: "", To: ""}, Loader: VersionChange{From: "", To: ""}, Changes: []Change{}, Blocked: []Blocked{}, Dropped: []string{}}
+	out := VersionsResult{Check: q.Check, LoaderName: "", Minecraft: VersionChange{From: "", To: ""}, Loader: VersionChange{From: "", To: ""}, Changes: []Change{}, Blocked: []Blocked{}, Dropped: []string{}}
 	pack, err := openFrom(q.WorkDir)
 	if err != nil {
 		return out, nil, err
@@ -102,7 +174,7 @@ func (d *Deps) setVersions(ctx context.Context, pack *Pack, q VersionsRequest, o
 		if wanted == LatestLoader {
 			wanted = ""
 		}
-		chosen, notice, err := d.initLoader(ctx, minecraft, wanted)
+		chosen, notice, err := d.initLoader(ctx, m.Loader.Name, minecraft, wanted)
 		if err != nil {
 			return nil, err
 		}
@@ -112,6 +184,7 @@ func (d *Deps) setVersions(ctx context.Context, pack *Pack, q VersionsRequest, o
 		}
 	}
 	out.Minecraft = VersionChange{From: m.Minecraft, To: minecraft}
+	out.LoaderName = m.Loader.Name
 	out.Loader = VersionChange{From: m.Loader.Version, To: loaderVersion}
 	src, err := manifest.SetVersions(pack.Source, minecraft, loaderVersion)
 	if err != nil {
@@ -213,7 +286,7 @@ func (r *VersionsResult) blocked(drop bool) error {
 	}
 	return &model.Error{
 		Code:    model.CodeNoVersion,
-		Message: fmt.Sprintf("cannot move to Minecraft %s with NeoForge %s; entries in the way: %d", r.Minecraft.To, r.Loader.To, len(left)),
+		Message: fmt.Sprintf("cannot move to Minecraft %s with %s %s; entries in the way: %d", r.Minecraft.To, loader.Display(r.LoaderName), r.Loader.To, len(left)),
 		Hint:    hint, Entries: lines, Err: nil,
 	}
 }

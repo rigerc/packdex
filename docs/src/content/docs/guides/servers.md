@@ -3,7 +3,7 @@ title: Running a server
 description: Install and update a server from a pack
 ---
 
-packdex installs mods and files into a server folder and can install NeoForge
+packdex installs mods and files into a server folder and can install the loader
 and start a local test server.
 
 ## From a pack folder
@@ -50,7 +50,7 @@ To bring changes made in the game folder back into the pack, use
 ## Test a server locally
 
 ```sh
-packdex run server                # install NeoForge and run in run/server
+packdex run server                # install the loader and run in run/server
 packdex run server --check        # CI: fresh run/check folder, stop when ready
 packdex run server --accept-eula  # answer the EULA for this run
 ```

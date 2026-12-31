@@ -629,3 +629,55 @@ func TestResolveNamesEveryEntryWithoutAFile(t *testing.T) {
 		t.Fatalf("err = %+v", err)
 	}
 }
+
+// TestQuiltStandIn: QSL contains Fabric API, so a Quilt pack with it does not get
+// the other as well.
+func TestQuiltStandIn(t *testing.T) {
+	deps := []platform.Dependency{exactly("P7dR8mSH", "v1")}
+	for name, tt := range map[string]struct {
+		loader, library string
+		want            string
+	}{
+		"quilt with QSL":  {model.LoaderQuilt, "qvIfYCYJ", "qsl"},
+		"quilt without":   {model.LoaderQuilt, "other", ""},
+		"fabric with QSL": {model.LoaderFabric, "qvIfYCYJ", ""},
+	} {
+		m := testManifest(plain("a", "qsl"))
+		m.Loader.Name = tt.loader
+		library := lock.Entry{Type: model.TypeMod, Source: mr, Files: map[model.Source]model.FileRef{mr: {ProjectID: tt.library}}}
+		s := newSession(newWorld(t).resolver(), m, &lock.Lock{Minecraft: m.Minecraft, Loader: m.Loader, Entries: map[string]lock.Entry{"qsl": library}})
+		w := wanted{parent: "a", source: mr, project: deps[0].ProjectID, version: deps[0].VersionID, id: catalog.Identity{}, slug: ""}
+		if got := s.standIn(w); got != tt.want {
+			t.Errorf("%s: %q", name, got)
+		}
+		if tt.want == "" {
+			continue
+		}
+		s.edges["a"] = map[string]bool{}
+		added, err := s.add(t.Context(), []wanted{w})
+		if err != nil || len(added) != 0 || !s.edges["a"]["qsl"] || len(s.pins["qsl"]) != 0 {
+			t.Errorf("%s: added %v, edges %v, pins %v, %v", name, added, s.edges, s.pins, err)
+		}
+	}
+}
+
+// TestOtherLoaderReadsAgain: a jar for several loaders says something else to
+// each, so an unchanged file is read again.
+func TestOtherLoaderReadsAgain(t *testing.T) {
+	w := newWorld(t)
+	r := w.release(mr, "a", "1", 1)
+	r.Loaders = []string{"neoforge", "fabric"}
+	m := testManifest(plain("a"))
+	before := resolveOK(t, w.resolver(), m, nil).Lock
+	w.fetched = nil
+	m.Loader.Version = "21.1.201"
+	resolveOK(t, w.resolver(), m, before)
+	if len(w.fetched) != 0 {
+		t.Fatalf("another version fetched %v", w.fetched)
+	}
+	m.Loader = model.Loader{Name: model.LoaderFabric, Version: "0.20.1"}
+	resolveOK(t, w.resolver(), m, before)
+	if len(w.fetched) != 1 {
+		t.Fatalf("another loader fetched %v", w.fetched)
+	}
+}

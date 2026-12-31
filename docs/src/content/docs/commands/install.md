@@ -12,7 +12,7 @@ packdex install https://github.com/you/my-pack --ref v1.2.0
 Inside a pack folder the target is `run/<side>`, or the folder last given with
 `--to`. With a Git URL or pack folder the current folder is the target, and a
 folder installed that way updates with no argument. In your own pack, changed
-entries are resolved first. NeoForge itself is not installed.
+entries are resolved first. The loader itself is not installed.
 
 | Flag | Meaning |
 |---|---|

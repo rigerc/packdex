@@ -78,6 +78,7 @@ type pack struct {
 	accept        []string // other Minecraft versions, tried in this order
 	loader        string
 	loaderVersion string
+	otherLoader   bool // the lock is for another one, whose view of the jars it holds
 }
 
 // Resolve re-resolves the named keys against the manifest and returns a new
@@ -186,13 +187,15 @@ func (s *session) removed(key string) bool {
 
 func (s *session) resolveAll(ctx context.Context, jobs []job) ([]resolved, error) {
 	out := make([]resolved, len(jobs))
-	needs := platform.Needs{Projects: nil, Releases: nil, Hashes: nil, Newest: nil}
+	all := platform.NeedsOf{}
 	for _, j := range jobs {
-		if len(j.from) == 0 || j.from[0].source != model.Modrinth {
+		if len(j.from) == 0 {
 			continue
 		}
+		needs := all.On(j.from[0].source)
 		needs.Projects = append(needs.Projects, j.from[0].ref)
-		if j.exact != "" || j.req.Pin != "" {
+		// Only Modrinth finds the newest files in bulk.
+		if j.from[0].source != model.Modrinth || j.exact != "" || j.req.Pin != "" {
 			continue
 		}
 		q := platform.NewestQuery{
@@ -207,7 +210,7 @@ func (s *session) resolveAll(ctx context.Context, jobs []job) ([]resolved, error
 		}
 		needs.Newest = append(needs.Newest, q)
 	}
-	s.warm(ctx, needs)
+	all.Warm(ctx, s.resolver.Platforms)
 	// Every entry that has no file is named, not only the first.
 	failed := make([]error, len(jobs))
 	err := s.parallel(len(jobs), func(i int) error {
@@ -232,11 +235,6 @@ func (s *session) resolveAll(ctx context.Context, jobs []job) ([]resolved, error
 		}
 	}
 	return out, unresolved
-}
-
-// warm fetches from Modrinth in bulk what the next step asks for one by one.
-func (s *session) warm(ctx context.Context, n platform.Needs) {
-	platform.Warm(ctx, s.resolver.Platforms[model.Modrinth], n)
 }
 
 // parallel runs fn for 0..n-1 with bounded concurrency. The error of the lowest
@@ -367,11 +365,11 @@ func (s *session) requirements(l *lock.Lock) error {
 		if _, resolved := s.found[k]; !resolved && !s.packChanged {
 			continue
 		}
-		for _, u := range loader.CheckRequirements(s.pack.minecraft, s.pack.loaderVersion, e.Requirements) {
+		for _, u := range loader.CheckRequirements(s.pack.minecraft, model.Loader{Name: s.pack.loader, Version: s.pack.loaderVersion}, e.Requirements) {
 			if len(u.Unreadable) > 0 {
 				s.warnings = append(s.warnings, model.Warning{
 					Code:    model.CodeIntegrity,
-					Message: fmt.Sprintf("%s: cannot read the %s range %s; it was not checked", k, checkableName(u.ID), strings.Join(u.Unreadable, " and ")),
+					Message: fmt.Sprintf("%s: cannot read the %s range %s; it was not checked", k, u.Name, strings.Join(u.Unreadable, " and ")),
 					Entries: []string{k},
 				})
 			}
@@ -379,7 +377,7 @@ func (s *session) requirements(l *lock.Lock) error {
 				continue
 			}
 			message := fmt.Sprintf("%s needs %s %s, but the pack has %s",
-				k, checkableName(u.ID), strings.Join(u.Ranges, " and "), u.Have)
+				k, u.Name, strings.Join(u.Ranges, " and "), u.Have)
 			if !s.resolver.Force {
 				failed = append(failed, &model.Error{
 					Code:    model.CodeLoaderUnsatisfied,
@@ -399,18 +397,6 @@ func (s *session) requirements(l *lock.Lock) error {
 }
 
 const unsatisfiedHint = "Change the versions in packdex.toml, or pin another file; --force on add, install or update accepts it"
-
-// checkableName says what a required mod ID means for a person.
-func checkableName(id string) string {
-	switch id {
-	case "minecraft":
-		return "Minecraft"
-	case model.LoaderNeoForge:
-		return "NeoForge"
-	default:
-		return "Forge"
-	}
-}
 
 // duplicateModIDs rejects two entries that would load the same mod together.
 // Entries that start off, or never share a side, may (SPEC section 3.5).

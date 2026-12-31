@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/rigerc/packdex/internal/httpx"
+	"github.com/rigerc/packdex/internal/loader"
 	"github.com/rigerc/packdex/internal/model"
 	"github.com/rigerc/packdex/internal/platform"
 )
@@ -191,7 +192,11 @@ func (c *Client) Search(ctx context.Context, q platform.Query) ([]platform.Proje
 	}
 	// Resource packs and shaders have no mod loader to filter on.
 	if q.Loader != "" && q.Type == model.TypeMod {
-		facets = append(facets, []string{"categories:" + q.Loader})
+		var tags []string
+		for _, name := range loader.FileTags(q.Loader, q.Minecraft) {
+			tags = append(tags, "categories:"+name)
+		}
+		facets = append(facets, tags)
 	}
 	encoded, err := json.Marshal(facets)
 	if err != nil {

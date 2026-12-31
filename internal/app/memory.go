@@ -233,7 +233,7 @@ func estimated(mib int) JavaMemory {
 func (d *Deps) memoryInstance(ctx context.Context, q MemoryRequest, p *Pack, local install.Local) (MemoryInstance, []model.Warning) {
 	link := *local.Launcher
 	out := MemoryInstance{Launcher: link.Name, Instance: link.Instance, Memory: ""}
-	inst := launcher.Instance{Name: link.Instance, Path: "", Minecraft: "", LoaderVersion: ""}
+	inst := launcher.Instance{Name: link.Instance, Path: "", Minecraft: "", Loader: "", LoaderVersion: ""}
 	unread := func(err error) []model.Warning { return []model.Warning{javaNotApplied(inst, "read", err)} }
 	adapter, err := d.openLauncher(model.LauncherName(link.Name), q.Streams, q.Environ)
 	if err != nil {

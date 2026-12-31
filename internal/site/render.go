@@ -13,6 +13,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/rigerc/packdex/internal/loader"
 	"github.com/rigerc/packdex/internal/model"
 )
 
@@ -228,11 +229,7 @@ func facts(p Page) string {
 }
 
 func loaderOf(p Page) string {
-	name := p.Loader.Name
-	if name == model.LoaderNeoForge {
-		name = "NeoForge"
-	}
-	return name + " " + p.Loader.Version
+	return loader.Display(p.Loader.Name) + " " + p.Loader.Version
 }
 
 // platformsOf lists where the projects have pages.

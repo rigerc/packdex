@@ -10,7 +10,7 @@ import (
 
 // ranges reads the ranges a jar requires, "" for one that accepts anything.
 func ranges(path string) (map[string][]string, error) {
-	m, err := Read(path)
+	m, err := Read(path, model.LoaderNeoForge)
 	out := map[string][]string{}
 	for id, needs := range m.Requires {
 		for _, r := range needs {
@@ -161,7 +161,7 @@ func TestRequirementSides(t *testing.T) {
 	}
 	got, err := Read(writeJar(t, zipOf(t, map[string]string{
 		neoForgeToml: modOf("main", "1") + dep("CLIENT") + dep("SERVER") + dep("BOTH") + dep("BOTH") + "[[dependencies.main]]\nmodId=\"not an id\"\n",
-	})))
+	})), model.LoaderNeoForge)
 	want := []model.Requirement{{Range: "[6,)", Side: model.SideClient}, {Range: "[6,)", Side: model.SideServer}, {Range: "[6,)", Side: model.SideBoth}}
 	if err != nil || len(got.Requires) != 1 || !slices.Equal(got.Requires["create"], want) {
 		t.Fatalf("got %+v, %v", got.Requires, err)

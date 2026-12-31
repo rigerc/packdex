@@ -191,8 +191,8 @@ func TestInstances(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := []launcher.Instance{
-		{Name: "alpha", Path: filepath.Join(dir, "instances", "alpha"), Minecraft: "1.21.1", LoaderVersion: "21.1.269"},
-		{Name: "beta", Path: filepath.Join(dir, "instances", "beta"), Minecraft: "1.20.1", LoaderVersion: "47.1.106"},
+		{Name: "alpha", Path: filepath.Join(dir, "instances", "alpha"), Minecraft: "1.21.1", Loader: "neoforge", LoaderVersion: "21.1.269"},
+		{Name: "beta", Path: filepath.Join(dir, "instances", "beta"), Minecraft: "1.20.1", Loader: "neoforge", LoaderVersion: "47.1.106"},
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("Instances = %#v, want %#v", got, want)
@@ -260,13 +260,13 @@ func TestCreate(t *testing.T) {
 	dir := t.TempDir()
 	rt, logPath := fakeRuntime(t, "ok", dir)
 	l := New(rt)
-	inst, err := l.Create(context.Background(), launcher.Spec{Name: "packtest", Minecraft: "1.21.1", LoaderVersion: "21.1.269"})
+	inst, err := l.Create(context.Background(), launcher.Spec{Name: "packtest", Minecraft: "1.21.1", Loader: "neoforge", LoaderVersion: "21.1.269"})
 	if err != nil {
 		t.Fatal(err)
 	}
 	want := launcher.Instance{
 		Name: "packtest", Path: filepath.Join(dir, "instances", "packtest"),
-		Minecraft: "1.21.1", LoaderVersion: "21.1.269",
+		Minecraft: "1.21.1", Loader: "neoforge", LoaderVersion: "21.1.269",
 	}
 	if !reflect.DeepEqual(inst, want) {
 		t.Fatalf("Create = %#v, want %#v", inst, want)
@@ -279,7 +279,7 @@ func TestCreate(t *testing.T) {
 	if !reflect.DeepEqual(recorded, [][]string{wantCall}) {
 		t.Fatalf("calls = %#v, want %#v", recorded, [][]string{wantCall})
 	}
-	if _, err := l.Create(context.Background(), launcher.Spec{Name: "packtest", Minecraft: "1.20.1", LoaderVersion: "47.1.106"}); model.CodeOf(err) != model.CodeConflict {
+	if _, err := l.Create(context.Background(), launcher.Spec{Name: "packtest", Minecraft: "1.20.1", Loader: "neoforge", LoaderVersion: "47.1.106"}); model.CodeOf(err) != model.CodeConflict {
 		t.Fatalf("second Create err = %v", err)
 	}
 	if len(calls(t, logPath)) != 1 {
@@ -290,13 +290,13 @@ func TestCreate(t *testing.T) {
 	if err == nil && len(before) != 0 {
 		t.Fatal("unexpected file")
 	}
-	if _, err := l.Create(context.Background(), launcher.Spec{Name: "taken", Minecraft: "1.21.1", LoaderVersion: "1"}); model.CodeOf(err) != model.CodeConflict {
+	if _, err := l.Create(context.Background(), launcher.Spec{Name: "taken", Minecraft: "1.21.1", Loader: "neoforge", LoaderVersion: "1"}); model.CodeOf(err) != model.CodeConflict {
 		t.Fatalf("existing folder err = %v", err)
 	}
-	if _, err := l.Create(context.Background(), launcher.Spec{Name: "a/b", Minecraft: "1.21.1", LoaderVersion: "1"}); model.CodeOf(err) != model.CodeUsage {
+	if _, err := l.Create(context.Background(), launcher.Spec{Name: "a/b", Minecraft: "1.21.1", Loader: "neoforge", LoaderVersion: "1"}); model.CodeOf(err) != model.CodeUsage {
 		t.Fatalf("bad name err = %v", err)
 	}
-	if _, err := l.Create(context.Background(), launcher.Spec{Name: "-x", Minecraft: "1.21.1", LoaderVersion: "1"}); model.CodeOf(err) != model.CodeUsage {
+	if _, err := l.Create(context.Background(), launcher.Spec{Name: "-x", Minecraft: "1.21.1", Loader: "neoforge", LoaderVersion: "1"}); model.CodeOf(err) != model.CodeUsage {
 		t.Fatalf("dash name err = %v", err)
 	}
 }
@@ -305,7 +305,7 @@ func TestCreateSpecialCases(t *testing.T) {
 	t.Run("no loader version", func(t *testing.T) {
 		dir := t.TempDir()
 		rt, logPath := fakeRuntime(t, "ok", dir)
-		inst, err := New(rt).Create(context.Background(), launcher.Spec{Name: "nov", Minecraft: "1.21.1", LoaderVersion: ""})
+		inst, err := New(rt).Create(context.Background(), launcher.Spec{Name: "nov", Minecraft: "1.21.1", Loader: "neoforge", LoaderVersion: ""})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -320,7 +320,7 @@ func TestCreateSpecialCases(t *testing.T) {
 	})
 	t.Run("failure", func(t *testing.T) {
 		rt, _ := fakeRuntime(t, "fail-create", t.TempDir())
-		_, err := New(rt).Create(context.Background(), launcher.Spec{Name: "x", Minecraft: "1.21.1", LoaderVersion: "21.1.269"})
+		_, err := New(rt).Create(context.Background(), launcher.Spec{Name: "x", Minecraft: "1.21.1", Loader: "neoforge", LoaderVersion: "21.1.269"})
 		if err == nil || model.CodeOf(err) != model.CodeInternal || !strings.Contains(err.Error(), "exit status 5") {
 			t.Fatalf("err = %v", err)
 		}
@@ -328,7 +328,7 @@ func TestCreateSpecialCases(t *testing.T) {
 	t.Run("program does not write file", func(t *testing.T) {
 		dir := t.TempDir()
 		rt, _ := fakeRuntime(t, "nowrite", dir)
-		inst, err := New(rt).Create(context.Background(), launcher.Spec{Name: "ghost", Minecraft: "1.21.1", LoaderVersion: "21.1.269"})
+		inst, err := New(rt).Create(context.Background(), launcher.Spec{Name: "ghost", Minecraft: "1.21.1", Loader: "neoforge", LoaderVersion: "21.1.269"})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -339,12 +339,12 @@ func TestCreateSpecialCases(t *testing.T) {
 	t.Run("empty command and missing program", func(t *testing.T) {
 		rt, _ := fakeRuntime(t, "ok", t.TempDir())
 		rt.Options.Command = []string{""}
-		if _, err := New(rt).Create(context.Background(), launcher.Spec{Name: "x", Minecraft: "1.21.1", LoaderVersion: "1"}); model.CodeOf(err) != model.CodeUsage {
+		if _, err := New(rt).Create(context.Background(), launcher.Spec{Name: "x", Minecraft: "1.21.1", Loader: "neoforge", LoaderVersion: "1"}); model.CodeOf(err) != model.CodeUsage {
 			t.Fatalf("empty command err = %v", err)
 		}
 		rt2, _ := fakeRuntime(t, "ok", t.TempDir())
 		rt2.Options.Command = []string{filepath.Join(t.TempDir(), "no-such-cmd-launcher")}
-		if _, err := New(rt2).Create(context.Background(), launcher.Spec{Name: "x", Minecraft: "1.21.1", LoaderVersion: "1"}); err == nil {
+		if _, err := New(rt2).Create(context.Background(), launcher.Spec{Name: "x", Minecraft: "1.21.1", Loader: "neoforge", LoaderVersion: "1"}); err == nil {
 			t.Fatal("expected error")
 		}
 	})
@@ -364,9 +364,9 @@ func TestSetVersions(t *testing.T) {
 	rt, _ := fakeRuntime(t, "ok", dir)
 	l := New(rt)
 	inst := launcher.Instance{
-		Name: "alpha", Path: instDir, Minecraft: "1.21.1", LoaderVersion: "21.1.269",
+		Name: "alpha", Path: instDir, Minecraft: "1.21.1", Loader: "neoforge", LoaderVersion: "21.1.269",
 	}
-	if err := l.SetVersions(context.Background(), inst, launcher.Spec{Name: "alpha", Minecraft: "1.21.4", LoaderVersion: "21.4.50"}); err != nil {
+	if err := l.SetVersions(context.Background(), inst, launcher.Spec{Name: "alpha", Minecraft: "1.21.4", Loader: "neoforge", LoaderVersion: "21.4.50"}); err != nil {
 		t.Fatal(err)
 	}
 	data, err := os.ReadFile(filepath.Join(instDir, "instance.toml")) //nolint:gosec // a test file in the test's temp folder
@@ -389,7 +389,7 @@ func TestSetVersions(t *testing.T) {
 	betaDir := writeInstance(t, dir, "beta", "game_version = '1.21.1'\nmod_loader = 'neoforge'\n")
 	if err := l.SetVersions(context.Background(),
 		launcher.Instance{Name: "", Path: betaDir, Minecraft: "", LoaderVersion: ""},
-		launcher.Spec{Name: "", Minecraft: "1.20.1", LoaderVersion: "47.1.106"}); err != nil {
+		launcher.Spec{Name: "", Minecraft: "1.20.1", Loader: "neoforge", LoaderVersion: "47.1.106"}); err != nil {
 		t.Fatal(err)
 	}
 	cfg, err = readConfig(filepath.Join(betaDir, "instance.toml"))
@@ -406,20 +406,20 @@ func TestSetVersionsErrors(t *testing.T) {
 	rt, _ := fakeRuntime(t, "ok", dir)
 	l := New(rt)
 	if err := l.SetVersions(context.Background(), launcher.Instance{Name: "missing", Path: "", Minecraft: "", LoaderVersion: ""},
-		launcher.Spec{Name: "missing", Minecraft: "1.21.1", LoaderVersion: "1"}); model.CodeOf(err) != model.CodeNotFound {
+		launcher.Spec{Name: "missing", Minecraft: "1.21.1", Loader: "neoforge", LoaderVersion: "1"}); model.CodeOf(err) != model.CodeNotFound {
 		t.Fatalf("missing err = %v", err)
 	}
 	writeInstance(t, dir, "broken", "not = [valid\n")
 	if err := l.SetVersions(context.Background(), launcher.Instance{Name: "broken", Path: "", Minecraft: "", LoaderVersion: ""},
-		launcher.Spec{Name: "broken", Minecraft: "1.21.1", LoaderVersion: "1"}); model.CodeOf(err) != model.CodeStateInvalid {
+		launcher.Spec{Name: "broken", Minecraft: "1.21.1", Loader: "neoforge", LoaderVersion: "1"}); model.CodeOf(err) != model.CodeStateInvalid {
 		t.Fatalf("broken err = %v", err)
 	}
 	if err := l.SetVersions(context.Background(), launcher.Instance{Name: "", Path: "", Minecraft: "", LoaderVersion: ""},
-		launcher.Spec{Name: "", Minecraft: "1.21.1", LoaderVersion: "1"}); model.CodeOf(err) != model.CodeUsage {
+		launcher.Spec{Name: "", Minecraft: "1.21.1", Loader: "neoforge", LoaderVersion: "1"}); model.CodeOf(err) != model.CodeUsage {
 		t.Fatalf("empty err = %v", err)
 	}
 	if err := l.SetVersions(context.Background(), launcher.Instance{Name: "a/b", Path: "", Minecraft: "", LoaderVersion: ""},
-		launcher.Spec{Name: "a/b", Minecraft: "1.21.1", LoaderVersion: "1"}); model.CodeOf(err) != model.CodeUsage {
+		launcher.Spec{Name: "a/b", Minecraft: "1.21.1", Loader: "neoforge", LoaderVersion: "1"}); model.CodeOf(err) != model.CodeUsage {
 		t.Fatalf("bad name err = %v", err)
 	}
 	dirInfo := writeInstance(t, dir, "dirinfo", "")
@@ -427,7 +427,7 @@ func TestSetVersionsErrors(t *testing.T) {
 		t.Fatal(err)
 	}
 	if err := l.SetVersions(context.Background(), launcher.Instance{Name: "dirinfo", Path: "", Minecraft: "", LoaderVersion: ""},
-		launcher.Spec{Name: "dirinfo", Minecraft: "1.21.1", LoaderVersion: "1"}); err == nil {
+		launcher.Spec{Name: "dirinfo", Minecraft: "1.21.1", Loader: "neoforge", LoaderVersion: "1"}); err == nil {
 		t.Fatal("expected read error")
 	}
 }
@@ -435,7 +435,7 @@ func TestSetVersionsErrors(t *testing.T) {
 func TestUpdateTOMLAndQuoting(t *testing.T) {
 	t.Run("missing keys and CRLF", func(t *testing.T) {
 		input := "game_version = '1.21.1'\r\n\r\n[config]\r\nmin_memory = 512\r\n"
-		out, err := updateTOML([]byte(input), "1.21.4", "21.4.50")
+		out, err := updateTOML([]byte(input), "1.21.4", "neoforge", "21.4.50")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -452,7 +452,7 @@ func TestUpdateTOMLAndQuoting(t *testing.T) {
 	})
 	t.Run("only table", func(t *testing.T) {
 		input := "[config]\nmin_memory = 512\n"
-		out, err := updateTOML([]byte(input), "1.21.4", "21.4.50")
+		out, err := updateTOML([]byte(input), "1.21.4", "neoforge", "21.4.50")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -466,7 +466,7 @@ func TestUpdateTOMLAndQuoting(t *testing.T) {
 	})
 	t.Run("no trailing newline", func(t *testing.T) {
 		input := "game_version = '1.21.1'\nmod_loader = 'neoforge'"
-		out, err := updateTOML([]byte(input), "1.21.4", "21.4.50")
+		out, err := updateTOML([]byte(input), "1.21.4", "neoforge", "21.4.50")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -482,7 +482,7 @@ func TestUpdateTOMLAndQuoting(t *testing.T) {
 		}
 	})
 	t.Run("invalid TOML", func(t *testing.T) {
-		if _, err := updateTOML([]byte("not = [valid"), "1.21.4", "21.4.50"); err == nil {
+		if _, err := updateTOML([]byte("not = [valid"), "1.21.4", "neoforge", "21.4.50"); err == nil {
 			t.Fatal("expected error")
 		}
 	})
@@ -492,7 +492,7 @@ func TestUpdateTOMLAndQuoting(t *testing.T) {
 		if got != want {
 			t.Fatalf("quoteTOML = %q, want %q", got, want)
 		}
-		out, err := updateTOML([]byte("game_version = '1'\nmod_loader = 'neoforge'\nmod_loader_version = '1'\n"), `1.21"4`, "a\\b")
+		out, err := updateTOML([]byte("game_version = '1'\nmod_loader = 'neoforge'\nmod_loader_version = '1'\n"), `1.21"4`, "neoforge", "a\\b")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -506,7 +506,7 @@ func TestUpdateTOMLAndQuoting(t *testing.T) {
 	})
 	t.Run("indented keys and non-target root", func(t *testing.T) {
 		input := "other = 1\n  game_version = '1.21.1'\nmod_loader = 'neoforge'\nmod_loader_version = '1'\n"
-		out, err := updateTOML([]byte(input), "1.21.4", "21.4.50")
+		out, err := updateTOML([]byte(input), "1.21.4", "neoforge", "21.4.50")
 		if err != nil {
 			t.Fatal(err)
 		}

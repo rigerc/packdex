@@ -13,7 +13,8 @@ make build        # writes dist/packdex, with the version from Git
 
 Copy `dist/packdex` to a folder on your `PATH`. With
 [Just](https://just.systems/), `just build` writes `bin/packdex` and
-`sudo just install` copies it to `/usr/local/bin`.
+`just install` copies it to `~/.local/bin`. To install it for all users, run
+`sudo just PREFIX=/usr/local install`.
 
 On Windows, without Make:
 

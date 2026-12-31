@@ -62,23 +62,28 @@ type Metadata struct {
 	Mods map[string]string
 	// Nested is the same for the jars inside it; the highest version counts. It
 	// is nil when not everything could be read, so that what is missing here
-	// may still be there. The mod of a Fabric jar is listed here too: a bridge
-	// may load it, but it is no reason to reject the pack's NeoForge version.
+	// may still be there. For NeoForge the mod of a Fabric jar is listed too: a bridge
+	// may load it, but it is no reason to reject the pack's loader version.
 	Nested map[string]string
 	// Requires holds the required dependencies by mod ID, of the outer metadata
 	// only.
 	Requires map[string][]model.Requirement
 }
 
-// Read reads the metadata of a jar. A file without metadata yields none. On
+// Read reads the metadata of a jar as the loader with that name does; a jar can
+// have metadata for several. A file without metadata yields none. On
 // broken metadata or an exceeded limit it returns what it could read together
 // with the error, which callers may downgrade to a warning.
-func Read(path string) (Metadata, error) {
-	return read(path, defaultLimits())
+func Read(path, loaderName string) (Metadata, error) {
+	return read(path, loaderName, defaultLimits())
 }
 
-func read(path string, lim limits) (Metadata, error) {
+func read(path, loaderName string, lim limits) (Metadata, error) {
 	none := Metadata{Name: "", Mods: nil, Nested: nil, Requires: nil}
+	rules, err := loader.Get(loaderName)
+	if err != nil {
+		return none, err
+	}
 	f, err := os.Open(path) //nolint:gosec // inspecting the caller's chosen jar is the purpose
 	if err != nil {
 		return none, readError("cannot open "+path, err)
@@ -94,13 +99,13 @@ func read(path string, lim limits) (Metadata, error) {
 	}
 
 	s := &scan{
-		lim: lim, name: "", own: map[string]string{}, nested: map[string]string{}, requires: map[string][]model.Requirement{},
+		lim: lim, rules: rules, formats: jsonFormats(loaderName), name: "", own: map[string]string{}, nested: map[string]string{}, requires: map[string][]model.Requirement{},
 		jars: 0, total: 0, errs: nil,
 	}
 	s.walk(zr, path, 0)
 	// A copy of an own mod only matters when the loader would pick it.
 	for id, version := range s.own {
-		if loader.CompareModVersions(s.nested[id], version) <= 0 {
+		if rules.CompareMods(s.nested[id], version) <= 0 {
 			delete(s.nested, id)
 		}
 	}
@@ -118,6 +123,8 @@ func badJar(message string, err error) error {
 
 type scan struct {
 	lim      limits
+	rules    loader.ModRules
+	formats  []string // the JSON files the loader reads, none for mods.toml
 	name     string
 	own      map[string]string
 	nested   map[string]string
@@ -134,8 +141,14 @@ func (s *scan) walk(zr *zip.Reader, name string, depth int) {
 	for _, f := range zr.File {
 		files[f.Name] = f
 	}
-	s.declared(files, name, depth)
-	for _, inner := range s.innerJars(files, name) {
+	var nested []string
+	if len(s.formats) > 0 {
+		nested = s.declaredJSON(files, name, depth)
+	} else {
+		s.declared(files, name, depth)
+		nested = s.innerJars(files, name)
+	}
+	for _, inner := range nested {
 		if depth >= s.lim.depth || s.jars >= s.lim.jars {
 			s.fail(name, errLimit)
 			return
@@ -170,7 +183,7 @@ func (s *scan) declared(files map[string]*zip.File, name string, depth int) {
 		entry, ok = files[forgeToml]
 	}
 	if !ok {
-		if fabric, ok := files["fabric.mod.json"]; ok {
+		if fabric, ok := files[fabricJSON]; ok {
 			s.fabric(fabric)
 		}
 		return
@@ -197,7 +210,7 @@ func (s *scan) declared(files map[string]*zip.File, name string, depth int) {
 			s.name = plainText(m.Name)
 		}
 		version := s.version(files, m.Version)
-		if known, ok := into[m.ID]; !ok || loader.CompareModVersions(version, known) > 0 {
+		if known, ok := into[m.ID]; !ok || s.rules.CompareMods(version, known) > 0 {
 			into[m.ID] = version
 		}
 	}
@@ -225,7 +238,7 @@ func (s *scan) fabric(entry *zip.File) {
 	for _, id := range append(meta.Provides, meta.ID) {
 		id = strings.ReplaceAll(id, "-", "_")
 		version := plainText(meta.Version)
-		if known, ok := s.nested[id]; modIDPattern.MatchString(id) && (!ok || loader.CompareModVersions(version, known) > 0) {
+		if known, ok := s.nested[id]; modIDPattern.MatchString(id) && (!ok || s.rules.CompareMods(version, known) > 0) {
 			s.nested[id] = version
 		}
 	}

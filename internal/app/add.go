@@ -219,14 +219,20 @@ func (a *adding) verify() error {
 // all puts every ref into the manifest. Refs that are wrong are reported
 // together, so that a long list does not have to be fixed one by one.
 func (a *adding) all(ctx context.Context) error {
-	needs := platform.Needs{Projects: nil, Releases: nil, Hashes: nil, Newest: nil}
+	all := platform.NeedsOf{}
 	for _, raw := range a.opts.Refs {
 		r, err := parseRef(a.dir, raw)
-		if err == nil && r.kind == refPlatform && cmpSource(a.opts.Source, r.source) != model.CurseForge {
-			needs.Projects = append(needs.Projects, r.value)
+		if err != nil || r.kind != refPlatform {
+			continue
 		}
+		source := cmpSource(a.opts.Source, r.source)
+		if source != model.CurseForge {
+			source = model.Modrinth // asked first
+		}
+		needs := all.On(source)
+		needs.Projects = append(needs.Projects, r.value)
 	}
-	platform.Warm(ctx, a.d.Platforms[model.Modrinth], needs)
+	all.Warm(ctx, a.d.Platforms)
 	if err := a.recognise(ctx); err != nil {
 		return err
 	}
@@ -424,9 +430,9 @@ func globLiteral(name string) string {
 }
 
 // nameOf prefers the mod ID inside a jar over its file name.
-func nameOf(file, filename string) string {
+func nameOf(file, filename, loaderName string) string {
 	// Broken metadata is reported when the entry is resolved.
-	if read, err := jar.Read(file); err == nil && len(read.Mods) > 0 {
+	if read, err := jar.Read(file, loaderName); err == nil && len(read.Mods) > 0 {
 		return slices.Min(slices.Collect(maps.Keys(read.Mods)))
 	}
 	return strings.TrimSuffix(filename, path.Ext(filename))
@@ -454,7 +460,7 @@ func (a *adding) url(ctx context.Context, r ref) error {
 	var e manifest.Entry
 	e.Source, e.URL, e.SHA512 = model.URL, r.value, got.Hashes.SHA512
 	a.policy(&e)
-	key, err := a.newKey(nameOf(got.Path, name))
+	key, err := a.newKey(nameOf(got.Path, name, a.pack.Manifest.Loader.Name))
 	if err != nil {
 		return err
 	}
@@ -476,7 +482,7 @@ func (a *adding) local(ctx context.Context, r ref) error {
 	var e manifest.Entry
 	e.Source, e.Path = model.Local, rel
 	a.policy(&e)
-	key, err := a.newKey(nameOf(r.value, filepath.Base(r.value)))
+	key, err := a.newKey(nameOf(r.value, filepath.Base(r.value), a.pack.Manifest.Loader.Name))
 	if err != nil {
 		return err
 	}

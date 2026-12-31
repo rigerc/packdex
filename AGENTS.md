@@ -2,14 +2,16 @@
 
 ## Purpose and boundaries
 
-packdex builds and maintains NeoForge modpacks for Modrinth and CurseForge. It is
+packdex builds and maintains NeoForge, Fabric and Quilt modpacks for Modrinth and CurseForge. It is
 a Cobra CLI (`cmd/packdex`) with a layered architecture. The file formats and
 behaviour are defined in `spec/SPEC.md`, which is the authority;
 `spec/IMPLEMENTATION.md` has the package plan and the task list.
 
 Prompts and progress are plain lines on stderr, and stdout carries the result
-(one JSON object with `--json`). There is no TUI framework; do not add one, or an
-LLM agent framework, without an explicit requirement.
+(one JSON object with `--json`). Prompts may use `charm.land/huh/v2` when stdin
+is a real terminal (internal/cli/prompt.go, prompt_huh.go); huh is for prompts
+only. Do not add another TUI framework, or an LLM agent framework, without an
+explicit requirement.
 
 ## Environment
 
@@ -59,7 +61,7 @@ LLM agent framework, without an explicit requirement.
 - `internal/secrets/`: credentials in the system keyring.
 - `internal/launcher/`: launcher adapters (`prism`, `pandora`, `cmdlauncher`)
   and the logic behind `launcher` and `play`.
-- `internal/server/`: `run server` support: NeoForge install, Java, EULA,
+- `internal/server/`: `run server` support: loader install, Java, EULA,
   readiness and crash reports.
 - `internal/memory/`, `internal/sysmem/`: the memory estimate of a pack, and the
   memory of this computer.

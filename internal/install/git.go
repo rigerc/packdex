@@ -99,6 +99,10 @@ var gitLocation = map[string]bool{
 	"GIT_COMMON_DIR": true, "GIT_NAMESPACE": true, "GIT_ALTERNATE_OBJECT_DIRECTORIES": true,
 }
 
+// GitEnv strips the variables that would point git at another repository and
+// turns prompts off, for running git from a command that is not a checkout.
+func GitEnv(base []string) []string { return gitEnv(base) }
+
 func gitEnv(base []string) []string {
 	if base == nil {
 		base = os.Environ()

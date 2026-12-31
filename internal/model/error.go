@@ -39,6 +39,7 @@ const (
 	CodeServerFailed      Code = "server_failed"      // exit 8
 	CodeJavaMissing       Code = "java_missing"       // exit 1
 	CodeKeyring           Code = "keyring"            // exit 1
+	CodeCancelled         Code = "cancelled"          // exit 1
 )
 
 // Error is the one structured error type shared by every package. Message and

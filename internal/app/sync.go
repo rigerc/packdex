@@ -45,7 +45,7 @@ func (d *Deps) sync(ctx context.Context, p *Pack, keys []string, force bool, lea
 			if err != nil {
 				return resolve.Download{}, err
 			}
-			read, err := jar.Read(got.Path)
+			read, err := jar.Read(got.Path, p.Manifest.Loader.Name)
 			if err != nil {
 				mu.Lock()
 				broken[key] = model.Warning{Code: model.CodeIntegrity, Message: key + ": cannot read the mod metadata in " + f.Filename + ": " + err.Error(), Entries: []string{key}}
@@ -110,8 +110,8 @@ func readCached(ctx context.Context, fetcher *fetch.Fetcher, l *lock.Lock) {
 			continue
 		}
 		// A broken jar was reported when it was resolved.
-		if read, err := jar.Read(got.Path); err == nil {
-			resolve.ReadInto(&e, read)
+		if read, err := jar.Read(got.Path, l.Loader.Name); err == nil {
+			resolve.ReadInto(&e, l.Loader.Name, read)
 			l.Entries[key] = e
 		}
 	}

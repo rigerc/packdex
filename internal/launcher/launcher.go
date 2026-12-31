@@ -29,6 +29,7 @@ type Instance struct {
 	Name          string // name or ID the launcher uses to address it
 	Path          string // absolute game folder
 	Minecraft     string
+	Loader        string // as in the manifest, such as neoforge; "" when unknown
 	LoaderVersion string
 }
 
@@ -36,6 +37,7 @@ type Instance struct {
 type Spec struct {
 	Name          string
 	Minecraft     string
+	Loader        string // as in the manifest, such as neoforge; "" when unknown
 	LoaderVersion string
 }
 

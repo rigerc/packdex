@@ -347,7 +347,7 @@ func TestImportPackwizFailures(t *testing.T) {
 	}{
 		{name: "index hash", file: "index.toml", old: "hash-format", new: "# x\nhash-format", code: model.CodeIntegrity},
 		{name: "file hash", file: "config/a.toml", old: "1", new: "2", code: model.CodeIntegrity},
-		{name: "loader", file: "pack.toml", old: "neoforge =", new: "fabric =", code: model.CodeImportInvalid},
+		{name: "loader", file: "pack.toml", old: "neoforge =", new: "forge =", code: model.CodeImportInvalid},
 		{name: "old minecraft", file: "pack.toml", old: "1.21.1", new: "1.19.2", code: model.CodeImportInvalid},
 	}
 	for _, tt := range tests {
@@ -396,6 +396,8 @@ func TestImportRejects(t *testing.T) {
 		{name: "too big", files: []zipFile{ok, file("overrides/a", strings.Repeat("x", 500))}, limits: Limits{Files: 0, TotalSize: 400, Ratio: 0}, code: model.CodeImportInvalid},
 		{name: "bomb", files: []zipFile{ok, file("overrides/a", strings.Repeat("\x00", 8<<20))}, code: model.CodeImportInvalid},
 		{name: "forge", files: []zipFile{file("modrinth.index.json", mrIndexJSON(`"minecraft":"1.21.1","forge":"1"`))}, code: model.CodeImportInvalid},
+		{name: "two loaders", files: []zipFile{file("modrinth.index.json", mrIndexJSON(`"minecraft":"1.21.1","fabric-loader":"0.20.1","neoforge":"21.1.200"`))}, code: model.CodeImportInvalid},
+		{name: "bad loader version", files: []zipFile{file("modrinth.index.json", mrIndexJSON(`"minecraft":"1.21.1","fabric-loader":"latest"`))}, code: model.CodeImportInvalid},
 		{name: "path outside", files: []zipFile{file("modrinth.index.json", mrIndexJSON(neoDeps, indexEntry(t, "../a.jar", "a.jar", "", "https://gitlab.com/a.jar")))}, code: model.CodeUnsafePath},
 		{name: "plain http", files: []zipFile{file("modrinth.index.json", mrIndexJSON(neoDeps, indexEntry(t, "mods/a.jar", "a.jar", "", "http://example.org/a.jar")))}, code: model.CodeImportInvalid},
 		{name: "override replaces", files: []zipFile{file("modrinth.index.json", mrIndexJSON(neoDeps, lib)), file("overrides/mods/a.jar", "other")}, code: model.CodeImportInvalid},
@@ -504,6 +506,26 @@ func TestCurseForgeMemory(t *testing.T) {
 		source, m, _ := written(t, im)
 		if m.Java.Client.Memory != want.memory || len(im.Warnings) != want.warnings || (m.Format == 3) != (want.memory != 0) {
 			t.Errorf("%s: %+v, warnings %+v\n%s", value, m.Java, im.Warnings, source)
+		}
+	}
+}
+
+// TestLoadersInAndOut: a pack keeps its loader through both formats.
+func TestLoadersInAndOut(t *testing.T) {
+	for name, version := range map[string]string{"fabric": "0.20.1", "quilt": "0.30.2"} {
+		o := tablePack(t)
+		o.Manifest.Mods, o.Lock.Entries = nil, map[string]lock.Entry{}
+		o.Manifest.Loader = model.Loader{Name: name, Version: version}
+		o.Lock.Loader = o.Manifest.Loader
+		for target, want := range map[Target]string{TargetModrinth: `"` + name + `-loader": "` + version + `"`, TargetCurseForge: `"id": "` + name + `-` + version + `"`} {
+			o.Target = target
+			report, files, _ := export(t, o)
+			if all := files["modrinth.index.json"] + files["manifest.json"]; !strings.Contains(all, want) {
+				t.Errorf("%s lacks %s", all, want)
+			}
+			if im := imported(t, report.Output, newFixtures(t).options(t)); im.Manifest.Loader != o.Manifest.Loader || im.Lock.Loader != o.Manifest.Loader {
+				t.Errorf("%s came back as %+v", name, im.Manifest.Loader)
+			}
 		}
 	}
 }
