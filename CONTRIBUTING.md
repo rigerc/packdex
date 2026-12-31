@@ -31,8 +31,10 @@ go test -tags live ./tests/live   # read-only calls to the real services
 ```
 
 `make check` knobs (defaults in the Makefile): `JOBS`, `TEST_PROCS`, `LINT_PROCS`,
-`FUZZTIME`, `RACE_OPTIONS` (passed as `GORACE` to race runs; `make race-selftest`
-confirms it does not silence the race detector).
+`FUZZTIME`, `RACE_OPTIONS` (passed as `GORACE` to race runs; defaults to a 100ms
+exit grace period). Controlled fake-Java subprocesses use 0ms while preserving
+other race options. `make race-selftest` verifies ordinary race detection remains
+enabled; it does not guarantee detection of races first occurring during exit.
 
 Tests must not use the network, except the live tests.
 
