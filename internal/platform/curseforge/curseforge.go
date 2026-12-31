@@ -19,6 +19,7 @@ import (
 	"strings"
 
 	"github.com/rigerc/packdex/internal/httpx"
+	"github.com/rigerc/packdex/internal/loader"
 	"github.com/rigerc/packdex/internal/model"
 	"github.com/rigerc/packdex/internal/platform"
 )
@@ -148,8 +149,20 @@ func (c *Client) Search(ctx context.Context, q platform.Query) ([]platform.Proje
 	if q.Minecraft != "" {
 		query.Set("gameVersion", q.Minecraft)
 	}
-	if loader, ok := loaderType(q.Loader); ok && q.Type == model.TypeMod {
-		query.Set("modLoaderType", strconv.Itoa(loader))
+	if q.Loader != "" && q.Type == model.TypeMod {
+		var kinds []string
+		for _, name := range loader.FileTags(strings.ToLower(q.Loader), q.Minecraft) {
+			if kind, ok := loaderType(name); ok {
+				kinds = append(kinds, strconv.Itoa(kind))
+			}
+		}
+		switch len(kinds) {
+		case 0:
+		case 1:
+			query.Set("modLoaderType", kinds[0])
+		default:
+			query.Set("modLoaderTypes", "["+strings.Join(kinds, ",")+"]")
+		}
 	}
 	found, err := call[[]mod](ctx, c, "/v1/mods/search?"+query.Encode(), nil, "search results")
 	if err != nil {
@@ -195,7 +208,7 @@ func (c *Client) Releases(ctx context.Context, projectID string, f platform.Filt
 		if loader != "" {
 			kind, known := loaderType(loader)
 			if !known {
-				return nil, &model.Error{Code: model.CodeUsage, Message: "unknown mod loader " + loader, Hint: "use neoforge or forge", Entries: nil, Err: nil}
+				return nil, &model.Error{Code: model.CodeUsage, Message: "unknown mod loader " + loader, Hint: "Use neoforge, forge, fabric or quilt", Entries: nil, Err: nil}
 			}
 			query.Set("modLoaderType", strconv.Itoa(kind))
 		}

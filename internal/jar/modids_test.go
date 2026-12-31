@@ -53,7 +53,7 @@ func writeJar(t *testing.T, content string) string {
 
 // ids reads a jar and lists its mod IDs.
 func ids(path string, lim limits) (own, nested []string, err error) {
-	m, err := read(path, lim)
+	m, err := read(path, model.LoaderNeoForge, lim)
 	return slices.Sorted(maps.Keys(m.Mods)), slices.Sorted(maps.Keys(m.Nested)), err
 }
 
@@ -172,7 +172,7 @@ func TestReadVersions(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got, err := Read(writeJar(t, zipOf(t, tt.files)))
+			got, err := Read(writeJar(t, zipOf(t, tt.files)), model.LoaderNeoForge)
 			if err != nil || !maps.Equal(got.Mods, tt.mods) || !maps.Equal(got.Nested, tt.nested) || got.Nested == nil {
 				t.Fatalf("got %+v, %v", got, err)
 			}
@@ -181,7 +181,7 @@ func TestReadVersions(t *testing.T) {
 	for text, want := range map[string]map[string]string{
 		`{"id":"sable-x","version":"2","provides":["old"]}`: {"sable_x": "2", "old": "2"}, `{`: {}, `{}`: {},
 	} {
-		got, err := Read(writeJar(t, zipOf(t, map[string]string{"fabric.mod.json": text})))
+		got, err := Read(writeJar(t, zipOf(t, map[string]string{"fabric.mod.json": text})), model.LoaderNeoForge)
 		if err != nil || len(got.Mods) != 0 || got.Nested == nil || !maps.Equal(got.Nested, want) {
 			t.Errorf("fabric %s: %+v, %v", text, got, err)
 		}

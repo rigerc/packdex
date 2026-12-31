@@ -2,7 +2,7 @@
 
 Create a launcher instance for this pack
 
-Create an instance with the pack's Minecraft and NeoForge versions, without
+Create an instance with the pack's Minecraft and loader versions, without
 overwriting anything, and link it to this pack for packdex play.
 
 ```

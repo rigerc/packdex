@@ -13,8 +13,8 @@ packdex update [key...] [flags]
       --drop-missing[=true|false]   with new versions: remove entries that have no file for them
       --force[=true|false]          accept declared incompatibilities and unmet loader or Minecraft requirements
   -h, --help[=true|false]           help for update
-      --loader-version string       move the pack to this NeoForge version, or latest
-      --minecraft string            move the pack to this Minecraft version, with the newest NeoForge for it
+      --loader-version string       move the pack to this loader version, or latest
+      --minecraft string            move the pack to this Minecraft version, with the newest loader for it
 ```
 
 ### Options inherited from parent commands

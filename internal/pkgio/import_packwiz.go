@@ -116,12 +116,11 @@ func (b *builder) packwiz(ctx context.Context) error {
 	if err := b.readToml("pack.toml", &pack); err != nil {
 		return err
 	}
-	for name := range pack.Versions {
-		if name != "minecraft" && !loader.Valid(name) {
-			return invalid("the pack needs %s; only %s is supported", strconv.Quote(name), loader.Supported())
-		}
+	packLoader, err := findLoader(pack.Versions, loader.Loader.Name)
+	if err != nil {
+		return err
 	}
-	if err := b.setVersions(pack.Name, pack.Version, pack.Versions["minecraft"], pack.Versions[model.LoaderNeoForge]); err != nil {
+	if err := b.setVersions(pack.Name, pack.Version, pack.Versions["minecraft"], packLoader); err != nil {
 		return err
 	}
 	b.out.Manifest.Summary = truncate(pack.Description, 256)

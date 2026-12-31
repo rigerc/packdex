@@ -13,6 +13,7 @@ import (
 	"strings"
 
 	"github.com/rigerc/packdex/internal/fetch"
+	"github.com/rigerc/packdex/internal/loader"
 	"github.com/rigerc/packdex/internal/model"
 )
 
@@ -88,6 +89,10 @@ func buildMrpack(ctx context.Context, o ExportOptions, p plan) ([]zipEntry, erro
 	if err != nil {
 		return nil, err
 	}
+	packLoader, err := loader.Get(o.Manifest.Loader.Name)
+	if err != nil {
+		return nil, err
+	}
 	index := mrIndex{
 		FormatVersion: 1,
 		Game:          "minecraft",
@@ -96,8 +101,8 @@ func buildMrpack(ctx context.Context, o ExportOptions, p plan) ([]zipEntry, erro
 		Summary:       o.Manifest.Summary,
 		Files:         []mrFile{},
 		Dependencies: map[string]string{
-			"minecraft":            o.Manifest.Minecraft,
-			o.Manifest.Loader.Name: o.Manifest.Loader.Version,
+			"minecraft":           o.Manifest.Minecraft,
+			packLoader.ExportID(): o.Manifest.Loader.Version,
 		},
 	}
 	var entries []zipEntry

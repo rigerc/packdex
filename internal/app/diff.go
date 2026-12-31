@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/rigerc/packdex/internal/loader"
 	"github.com/rigerc/packdex/internal/lock"
 	"github.com/rigerc/packdex/internal/model"
 )
@@ -48,17 +49,20 @@ type DiffResult struct {
 	Ref       string         `json:"ref"`
 	Minecraft *VersionChange `json:"minecraft,omitempty"`
 	Loader    *VersionChange `json:"loader,omitempty"`
-	Added     []DiffEntry    `json:"added"`
-	Removed   []DiffEntry    `json:"removed"`
-	Updated   []DiffUpdate   `json:"updated"`
-	Markdown  string         `json:"markdown"`
+	// LoaderName is set with Loader; From and To differ when the pack moved to
+	// another loader.
+	LoaderName *VersionChange `json:"loader_name,omitempty"`
+	Added      []DiffEntry    `json:"added"`
+	Removed    []DiffEntry    `json:"removed"`
+	Updated    []DiffUpdate   `json:"updated"`
+	Markdown   string         `json:"markdown"`
 }
 
 // Diff reads the lock as committed at a ref and compares it with the one on
 // disk.
 func (d *Deps) Diff(ctx context.Context, q DiffRequest) (DiffResult, []model.Warning, error) {
 	res := DiffResult{
-		Ref: q.Ref, Minecraft: nil, Loader: nil,
+		Ref: q.Ref, Minecraft: nil, Loader: nil, LoaderName: nil,
 		Added: []DiffEntry{}, Removed: []DiffEntry{}, Updated: []DiffUpdate{}, Markdown: "",
 	}
 	if res.Ref == "" {
@@ -136,6 +140,7 @@ func compareLocks(res *DiffResult, old, cur *lock.Lock) {
 	}
 	if old.Loader != cur.Loader {
 		res.Loader = &VersionChange{From: old.Loader.Version, To: cur.Loader.Version}
+		res.LoaderName = &VersionChange{From: old.Loader.Name, To: cur.Loader.Name}
 	}
 	entry := func(key string, e lock.Entry) DiffEntry {
 		return DiffEntry{Key: key, Type: e.Type, Name: e.Name, Version: e.Version}
@@ -183,7 +188,12 @@ func changelog(res DiffResult) string {
 			line("- Minecraft %s -> %s", c.From, c.To)
 		}
 		if c := res.Loader; c != nil {
-			line("- NeoForge %s -> %s", c.From, c.To)
+			from, to := loader.Display(res.LoaderName.From), loader.Display(res.LoaderName.To)
+			if from == to {
+				line("- %s %s -> %s", from, c.From, c.To)
+			} else {
+				line("- %s %s -> %s %s", from, c.From, to, c.To)
+			}
 		}
 	}
 	section := func(title string, entries []DiffEntry) {

@@ -22,7 +22,8 @@ type InitRequest struct {
 	Name          string // default: the folder name
 	Version       string // default 0.1.0
 	Minecraft     string
-	LoaderVersion string // "" picks the newest NeoForge release for Minecraft
+	Loader        string // "" is loader.Default
+	LoaderVersion string // "" picks the newest loader release for Minecraft
 }
 
 // InitResult says what init made.
@@ -31,6 +32,7 @@ type InitResult struct {
 	Name          string `json:"name"`
 	Version       string `json:"version"`
 	Minecraft     string `json:"minecraft"`
+	Loader        string `json:"loader"`
 	LoaderVersion string `json:"loader_version"`
 	// LoaderNotice is set when the loader version came from the built-in
 	// table instead of the maven, and may be older than the latest.
@@ -49,8 +51,14 @@ func (d *Deps) Init(ctx context.Context, q InitRequest) (InitResult, error) {
 	if q.Version == "" {
 		q.Version = DefaultPackVersion
 	}
+	if q.Loader == "" {
+		q.Loader = loader.Default
+	}
+	if !loader.Valid(q.Loader) {
+		return res, usage(fmt.Sprintf("unsupported loader %q", q.Loader), "Use "+loader.Names())
+	}
 	if q.Minecraft == "" {
-		return res, usage("--minecraft is needed", "For example --minecraft 1.21.1; the newest NeoForge for it is picked")
+		return res, usage("--minecraft is needed", "For example --minecraft 1.21.1; the newest "+loader.Display(q.Loader)+" for it is picked")
 	}
 	if err := model.CheckMinecraft(q.Minecraft); err != nil {
 		var bad *model.Error
@@ -59,7 +67,7 @@ func (d *Deps) Init(ctx context.Context, q InitRequest) (InitResult, error) {
 		}
 		return res, err
 	}
-	chosen, notice, err := d.initLoader(ctx, q.Minecraft, q.LoaderVersion)
+	chosen, notice, err := d.initLoader(ctx, q.Loader, q.Minecraft, q.LoaderVersion)
 	if err != nil {
 		return res, err
 	}
@@ -69,7 +77,7 @@ func (d *Deps) Init(ctx context.Context, q InitRequest) (InitResult, error) {
 			return res, usage(q.Dir+" already holds "+name, "Choose another folder")
 		}
 	}
-	packLoader := model.Loader{Name: model.LoaderNeoForge, Version: chosen.Version}
+	packLoader := chosen
 	src, err := manifest.Render(&manifest.Manifest{
 		Format: manifest.Format, Name: q.Name, Version: q.Version, Summary: "", Authors: nil, License: "",
 		Minecraft: q.Minecraft, AcceptMinecraft: nil, Loader: packLoader, ServerModsOnClient: false, Targets: nil, Prefer: nil,
@@ -95,16 +103,20 @@ func (d *Deps) Init(ctx context.Context, q InitRequest) (InitResult, error) {
 		}
 	}
 	res.Dir, res.Name, res.Version, res.Minecraft = q.Dir, q.Name, q.Version, q.Minecraft
-	res.LoaderVersion = chosen.Version
+	res.Loader, res.LoaderVersion = chosen.Name, chosen.Version
 	return res, nil
 }
 
-// initLoader resolves the NeoForge version of a new pack. An explicit
+// initLoader resolves the version of a pack's loader. An explicit
 // version is validated and stands; an empty one is the maven's newest
 // release for the line, or the built-in table with a notice.
-func (d *Deps) initLoader(ctx context.Context, minecraft, version string) (model.Loader, string, error) {
+func (d *Deps) initLoader(ctx context.Context, name, minecraft, version string) (model.Loader, string, error) {
+	l, err := loader.Get(name)
+	if err != nil {
+		return model.Loader{}, "", err
+	}
 	if version != "" {
-		if err := model.CheckLoaderVersion(minecraft, version); err != nil {
+		if err := loader.CheckLine(name, minecraft, version); err != nil {
 			var bad *model.Error
 			if !errors.As(err, &bad) {
 				return model.Loader{}, "", err
@@ -113,30 +125,30 @@ func (d *Deps) initLoader(ctx context.Context, minecraft, version string) (model
 				Code: model.CodeUsage, Message: bad.Message, Hint: bad.Hint, Entries: nil, Err: err,
 			}
 		}
-		return model.Loader{Name: model.LoaderNeoForge, Version: version}, "", nil
+		return model.Loader{Name: name, Version: version}, "", nil
 	}
 	if d.Loader != nil {
-		latest, err := d.Loader.Latest(ctx, minecraft)
+		latest, err := d.Loader.Latest(ctx, name, minecraft)
 		switch {
 		case ctx.Err() != nil:
-			return model.Loader{}, "", fmt.Errorf("looking up NeoForge: %w", ctx.Err())
+			return model.Loader{}, "", fmt.Errorf("looking up %s: %w", l.Display(), ctx.Err())
 		case err == nil:
-			return model.Loader{Name: model.LoaderNeoForge, Version: latest}, "", nil
+			return model.Loader{Name: name, Version: latest}, "", nil
 		case model.CodeOf(err) == model.CodeNoVersion:
 			return model.Loader{}, "", err // the maven's answer is the most specific
 		}
 	}
-	fallback, ok := loader.Fallback(minecraft)
+	fallback, ok := l.Fallback(minecraft)
 	if !ok {
 		return model.Loader{}, "", &model.Error{
 			Code:    model.CodeNoVersion,
-			Message: "no known NeoForge release for Minecraft " + minecraft,
+			Message: "no known " + l.Display() + " release for Minecraft " + minecraft,
 			Hint:    "Check --minecraft, or pass --loader-version",
 			Entries: nil, Err: nil,
 		}
 	}
-	return model.Loader{Name: model.LoaderNeoForge, Version: fallback},
-		"could not read the NeoForge version list; using the built-in NeoForge " + fallback + ", which may be older than the latest", nil
+	return model.Loader{Name: name, Version: fallback},
+		"could not read the " + l.Display() + " version list; using the built-in " + l.Display() + " " + fallback + ", which may be older than the latest", nil
 }
 
 // ignored is what stays out of a pack's Git repository. packdex reads no .env

@@ -7,16 +7,17 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/rigerc/packdex/internal/app"
+	"github.com/rigerc/packdex/internal/loader"
 )
 
 func (r *runner) initCommand() *cobra.Command {
-	q := app.InitRequest{Dir: "", Name: "", Version: "", Minecraft: "", LoaderVersion: ""}
+	q := app.InitRequest{Dir: "", Name: "", Version: "", Minecraft: "", Loader: "", LoaderVersion: ""}
 	cmd := &cobra.Command{
 		Use:   "init [dir]",
 		Short: "Start a new pack",
 		Long: "Start a new pack. With prompts allowed, packdex asks for what no flag gave, and\n" +
-			"offers the Minecraft versions Mojang publishes and the NeoForge releases of the\n" +
-			"chosen line to pick from.",
+			"offers the loaders, the Minecraft versions Mojang publishes and the loader's\n" +
+			"releases to pick from.",
 		Args: cobra.MaximumNArgs(1),
 	}
 	cmd.RunE = func(cmd *cobra.Command, args []string) error {
@@ -40,7 +41,8 @@ func (r *runner) initCommand() *cobra.Command {
 			return Output{
 				Data: JSON[app.InitResult]{res},
 				Text: text(func(p *printer) {
-					p.line("Created %s %s in %s (Minecraft %s, NeoForge %s)", res.Name, res.Version, res.Dir, res.Minecraft, res.LoaderVersion)
+					p.line("Created %s %s in %s (Minecraft %s, %s %s)", res.Name, res.Version, res.Dir, res.Minecraft,
+						loader.Display(res.Loader), res.LoaderVersion)
 					if res.LoaderNotice != "" {
 						p.line("Note: %s", res.LoaderNotice)
 					}
@@ -53,6 +55,16 @@ func (r *runner) initCommand() *cobra.Command {
 	f.StringVar(&q.Name, "name", "", "pack name (default: the folder name)")
 	f.StringVar(&q.Version, "pack-version", "", "pack version (default "+app.DefaultPackVersion+")")
 	f.StringVar(&q.Minecraft, "minecraft", "", "Minecraft version, such as 1.21.1")
-	f.StringVar(&q.LoaderVersion, "loader-version", "", "NeoForge version (default: the newest release for --minecraft)")
+	f.StringVar(&q.Loader, "loader", "", "mod loader: neoforge, fabric or quilt (default "+loader.Default+")")
+	f.StringVar(&q.LoaderVersion, "loader-version", "", "loader version (default: the newest release for --minecraft)")
+	_ = cmd.RegisterFlagCompletionFunc("loader", cobra.FixedCompletions(loaderNames(), cobra.ShellCompDirectiveNoFileComp))
 	return cmd
+}
+
+func loaderNames() []string {
+	var out []string
+	for _, l := range loader.All() {
+		out = append(out, l.Name())
+	}
+	return out
 }

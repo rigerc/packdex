@@ -9,9 +9,9 @@ A local-first Git workspace for managing multiple independent [Packdex](https://
 - Git
 - [Packdex](https://github.com/rigerc/packdex) installed and available as `packdex`
 - Bash (Linux/macOS; on Windows, use Git Bash or WSL)
-- A supported Java runtime for the Minecraft/NeoForge version you choose
+- A supported Java runtime for the Minecraft version you choose
 
-Check the Packdex repository for its current supported Minecraft and NeoForge versions, installation instructions, and launcher support. Packdex currently focuses on NeoForge; do not assume Forge, Fabric, or Quilt compatibility.
+Check the Packdex repository for its current supported Minecraft versions and loaders, installation instructions, and launcher support. Packdex supports NeoForge, Fabric and Quilt, but not Forge.
 
 ## Create your first pack
 
@@ -127,4 +127,4 @@ The repository includes a validation workflow and, when it was made with `packde
 
 ## License
 
-Packdex, Minecraft, NeoForge, mod platforms, and third-party mods are separate projects with their own licenses and terms. The license of this workspace and of the packs in it is the owner's choice.
+Packdex, Minecraft, the mod loaders, mod platforms, and third-party mods are separate projects with their own licenses and terms. The license of this workspace and of the packs in it is the owner's choice.

@@ -35,7 +35,7 @@ type prompter interface {
 	Confirm(ctx context.Context, label string) (bool, error)
 	// Init asks for a new pack in one screen when the prompter can, or one by
 	// one. Only the values that no flag gave are asked. The prompter may offer
-	// the Minecraft and NeoForge releases to pick from.
+	// the loaders and the releases to pick from.
 	Init(ctx context.Context, d *app.Deps, q *app.InitRequest) error
 }
 

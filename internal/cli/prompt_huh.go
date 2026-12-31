@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"path/filepath"
@@ -9,6 +10,7 @@ import (
 	"charm.land/huh/v2"
 
 	"github.com/rigerc/packdex/internal/app"
+	"github.com/rigerc/packdex/internal/loader"
 	"github.com/rigerc/packdex/internal/model"
 )
 
@@ -137,9 +139,20 @@ func (h huhPrompt) Confirm(ctx context.Context, label string) (bool, error) {
 
 // Init asks the init questions in one screen, only for the values that no flag
 // gave. The Minecraft version is a pick of the releases Mojang publishes when
-// they were found, and the NeoForge version is a pick of the releases the maven
-// has for the line.
+// they were found, and the loader version is a pick of the loader's releases for it.
 func (h huhPrompt) Init(ctx context.Context, d *app.Deps, q *app.InitRequest) error {
+	// The loader comes first: it decides which Minecraft versions have a release.
+	// A version without a loader is one of the default.
+	if q.Loader == "" && q.LoaderVersion == "" {
+		q.Loader = loader.Default
+		options := make([]huh.Option[string], 0, len(loader.All()))
+		for _, l := range loader.All() {
+			options = append(options, huh.NewOption(l.Display(), l.Name()))
+		}
+		if err := h.run(ctx, huh.NewSelect[string]().Title("Mod loader").Options(options...).Value(&q.Loader)); err != nil {
+			return err
+		}
+	}
 	var fields []huh.Field
 	name := ""
 	if q.Name == "" {
@@ -154,7 +167,7 @@ func (h huhPrompt) Init(ctx context.Context, d *app.Deps, q *app.InitRequest) er
 	if minecraft == "" {
 		// Without the list the version is asked as text.
 		if versions, err := d.MinecraftVersions(ctx); err == nil && len(versions) > 0 {
-			minecraft = d.DefaultMinecraft(ctx, versions, q.LoaderVersion)
+			minecraft = d.DefaultMinecraft(ctx, versions, q.Loader, q.LoaderVersion)
 			fields = append(fields, h.minecraftSelect(versions).Value(&minecraft))
 		} else {
 			fields = append(fields, h.minecraftField().Value(&minecraft))
@@ -175,13 +188,13 @@ func (h huhPrompt) Init(ctx context.Context, d *app.Deps, q *app.InitRequest) er
 	return h.askLoader(ctx, d, q)
 }
 
-// askLoader offers the NeoForge releases of the pack's Minecraft version when
-// no flag pinned one and the maven answered. Newest stands as the default.
+// askLoader offers the loader's releases for the pack's Minecraft version when
+// no flag pinned one and the list was found. Newest stands as the default.
 func (h huhPrompt) askLoader(ctx context.Context, d *app.Deps, q *app.InitRequest) error {
 	if q.LoaderVersion != "" || q.Minecraft == "" || d == nil || d.Loader == nil {
 		return nil
 	}
-	loaders, err := d.LoaderVersions(ctx, q.Minecraft)
+	loaders, err := d.LoaderVersions(ctx, q.Loader, q.Minecraft)
 	if err != nil || len(loaders) == 0 {
 		return nil // the default, the newest release, stands
 	}
@@ -191,7 +204,7 @@ func (h huhPrompt) askLoader(ctx context.Context, d *app.Deps, q *app.InitReques
 		options = append(options, huh.NewOption(v, v))
 	}
 	var picked string
-	field := huh.NewSelect[string]().Title("NeoForge version").Options(options...).Value(&picked)
+	field := huh.NewSelect[string]().Title(loader.Display(cmp.Or(q.Loader, loader.Default)) + " version").Options(options...).Value(&picked)
 	if err := h.run(ctx, field); err != nil {
 		return err
 	}

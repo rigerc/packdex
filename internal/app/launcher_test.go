@@ -56,7 +56,7 @@ func (f *fakeLauncher) Create(_ context.Context, s launcher.Spec) (launcher.Inst
 	if path == "" {
 		path = filepath.Join(s.Name, "minecraft")
 	}
-	return launcher.Instance{Name: s.Name, Path: path, Minecraft: s.Minecraft, LoaderVersion: s.LoaderVersion}, nil
+	return launcher.Instance{Name: s.Name, Path: path, Minecraft: s.Minecraft, Loader: s.Loader, LoaderVersion: s.LoaderVersion}, nil
 }
 
 func (f *fakeLauncher) SetVersions(_ context.Context, i launcher.Instance, s launcher.Spec) error {
@@ -68,7 +68,7 @@ func (f *fakeLauncher) SetVersions(_ context.Context, i launcher.Instance, s lau
 	}
 	for n := range f.instances {
 		if f.instances[n].Name == i.Name {
-			f.instances[n].Minecraft, f.instances[n].LoaderVersion = s.Minecraft, s.LoaderVersion
+			f.instances[n].Minecraft, f.instances[n].Loader, f.instances[n].LoaderVersion = s.Minecraft, s.Loader, s.LoaderVersion
 		}
 	}
 	return nil
@@ -250,6 +250,15 @@ func TestPlayVersionMismatch(t *testing.T) {
 			t.Fatal("installed after version refusal")
 		}
 	})
+	t.Run("unmanaged with another loader", func(t *testing.T) {
+		s := newLauncherSetup(t, linked())
+		s.fake.instances[0].Loader = "fabric"
+		_, _, err := s.d.Play(context.Background(), PlayRequest{WorkDir: s.pack})
+		wantCode(t, err, model.CodeConflict)
+		if !strings.Contains(err.Error(), "Fabric 21.1.200") || !strings.Contains(err.Error(), "NeoForge 21.1.200") {
+			t.Fatalf("error = %v", err)
+		}
+	})
 	t.Run("unmanaged unknown versions", func(t *testing.T) {
 		s := newLauncherSetup(t, linked())
 		s.fake.instances[0].Minecraft, s.fake.instances[0].LoaderVersion = "", ""
@@ -269,7 +278,7 @@ func TestPlayVersionMismatch(t *testing.T) {
 		if !res.Updated || !res.Managed || !res.Started || res.Minecraft != "1.21.1" || res.LoaderVersion != "21.1.200" {
 			t.Fatalf("res = %+v", res)
 		}
-		if len(s.fake.set) != 1 || s.fake.set[0] != (launcher.Spec{Name: "inst", Minecraft: "1.21.1", LoaderVersion: "21.1.200"}) ||
+		if len(s.fake.set) != 1 || s.fake.set[0] != (launcher.Spec{Name: "inst", Minecraft: "1.21.1", Loader: "neoforge", LoaderVersion: "21.1.200"}) ||
 			len(s.fake.setInstances) != 1 || s.fake.setInstances[0].Path != s.game {
 			t.Fatalf("set = %+v %+v", s.fake.set, s.fake.setInstances)
 		}
@@ -570,7 +579,7 @@ func TestLauncherCreate(t *testing.T) {
 		res.Minecraft != "1.21.1" || res.LoaderVersion != "21.1.200" {
 		t.Fatalf("res = %+v", res)
 	}
-	if len(s.fake.created) != 1 || s.fake.created[0] != (launcher.Spec{Name: "new-pack", Minecraft: "1.21.1", LoaderVersion: "21.1.200"}) {
+	if len(s.fake.created) != 1 || s.fake.created[0] != (launcher.Spec{Name: "new-pack", Minecraft: "1.21.1", Loader: "neoforge", LoaderVersion: "21.1.200"}) {
 		t.Fatalf("created = %+v", s.fake.created)
 	}
 	local, err := install.ReadLocal(s.pack)

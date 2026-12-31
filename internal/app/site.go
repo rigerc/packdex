@@ -155,7 +155,7 @@ func (d *Deps) jarNames(ctx context.Context, p *Pack, details map[string]site.De
 	}
 	for key, file := range got {
 		// A broken jar was reported when it was resolved.
-		read, _ := jar.Read(file.Path)
+		read, _ := jar.Read(file.Path, p.Lock.Loader.Name)
 		named := details[key]
 		named.Name = read.Name
 		details[key] = named

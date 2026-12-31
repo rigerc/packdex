@@ -35,7 +35,7 @@ sodium = { side = "client" }
 | `name`, `version` | yes | Used in export file names |
 | `minecraft` | yes | An exact release, 1.20.1 or later |
 | `accept_minecraft` | no | Other Minecraft versions whose files will do, see below |
-| `loader.name`, `loader.version` | yes | Name is `neoforge`. For 1.20.1 the version is like `47.1.106`, without `1.20.1-` |
+| `loader.name`, `loader.version` | yes | Name is `neoforge`, `fabric` or `quilt`. For NeoForge on 1.20.1 the version is like `47.1.106`, without `1.20.1-` |
 | `summary`, `authors`, `license` | no | Pack metadata |
 | `server_mods_on_client` | no | `true` installs server-only mods on the client too, see below. Default: `false` |
 | `targets` | no | `modrinth` and/or `curseforge`. Accepted, but no command reads it yet |

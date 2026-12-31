@@ -2,7 +2,7 @@
 
 ## Purpose and boundaries
 
-packdex builds and maintains NeoForge modpacks for Modrinth and CurseForge. It is
+packdex builds and maintains NeoForge, Fabric and Quilt modpacks for Modrinth and CurseForge. It is
 a Cobra CLI (`cmd/packdex`) with a layered architecture. The file formats and
 behaviour are defined in `spec/SPEC.md`, which is the authority;
 `spec/IMPLEMENTATION.md` has the package plan and the task list.
@@ -61,7 +61,7 @@ explicit requirement.
 - `internal/secrets/`: credentials in the system keyring.
 - `internal/launcher/`: launcher adapters (`prism`, `pandora`, `cmdlauncher`)
   and the logic behind `launcher` and `play`.
-- `internal/server/`: `run server` support: NeoForge install, Java, EULA,
+- `internal/server/`: `run server` support: loader install, Java, EULA,
   readiness and crash reports.
 - `scripts/`: coverage gate, fuzzing, completions, agent skill, `paircheck`.
 - `skills/packdex/`: generated agent skill for packdex users.

@@ -46,7 +46,7 @@ func TestHuhWants(t *testing.T) {
 // TestInitFormSkipsAskedFields: a form with nothing to ask does not run.
 func TestInitFormSkipsAskedFields(t *testing.T) {
 	t.Parallel()
-	q := app.InitRequest{Name: "p", Version: "1", Minecraft: "1.21.1"}
+	q := app.InitRequest{Name: "p", Version: "1", Minecraft: "1.21.1", Loader: "fabric"}
 	p := huhPrompt{r: &runner{}}
 	if err := p.Init(t.Context(), nil, &q); err != nil {
 		t.Fatalf("Init: %v", err)

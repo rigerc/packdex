@@ -12,14 +12,15 @@ packdex launcher create prism my-pack
 
 `packdex play` uses an instance of a launcher that keeps the account, Java and
 game process. Prism, Pandora and cmd-launcher are supported.
+Pandora cannot run Quilt; use one of the others for a Quilt pack.
 
 `launcher list [launcher]` lists the instances with their game folder, Minecraft
-and NeoForge versions. Without a name it uses the pack's linked launcher, else
+and loader versions. Without a name it uses the pack's linked launcher, else
 `prism`. The linked instance is marked.
 
 `launcher link <launcher> <instance>` links an existing instance to the pack in
 `.packdex/local.toml`, which is not for Git. `launcher create <launcher>
-<instance>` creates an instance with the pack's Minecraft and NeoForge versions
+<instance>` creates an instance with the pack's Minecraft and loader versions
 and links it as managed. It never overwrites an existing folder. With prompts
 allowed, missing names are asked for: link picks from the instances the launcher
 has, create asks for a name. `play` updates

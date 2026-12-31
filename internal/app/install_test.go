@@ -97,7 +97,7 @@ func TestLoaderWarning(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			got := loaderWarning(game, tt.minecraft, tt.version)
+			got := loaderWarning(game, tt.minecraft, model.Loader{Name: model.LoaderNeoForge, Version: tt.version})
 			if (len(got) == 1) != tt.warn {
 				t.Errorf("warnings = %+v", got)
 			}

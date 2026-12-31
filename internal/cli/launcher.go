@@ -6,6 +6,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/rigerc/packdex/internal/app"
+	"github.com/rigerc/packdex/internal/loader"
 )
 
 func (r *runner) launcherStreams() app.LauncherStreams {
@@ -58,8 +59,8 @@ func (r *runner) launcherList() *cobra.Command {
 						if inst.Linked {
 							note = " (linked)"
 						}
-						p.line("%s\t%s\tMinecraft %s, NeoForge %s%s", inst.Name, inst.Path,
-							showVersion(inst.Minecraft), showVersion(inst.LoaderVersion), note)
+						p.line("%s\t%s\tMinecraft %s, %s %s%s", inst.Name, inst.Path,
+							showVersion(inst.Minecraft), showLoader(inst.Loader), showVersion(inst.LoaderVersion), note)
 					}
 				}),
 				Warnings: nil,
@@ -93,8 +94,8 @@ func (r *runner) launcherLink() *cobra.Command {
 			return Output{
 				Data: JSON[app.LauncherLinkResult]{res},
 				Text: text(func(p *printer) {
-					p.line("Linked %s instance %s at %s (Minecraft %s, NeoForge %s)",
-						res.Launcher, res.Instance, res.Path, showVersion(res.Minecraft), showVersion(res.LoaderVersion))
+					p.line("Linked %s instance %s at %s (Minecraft %s, %s %s)",
+						res.Launcher, res.Instance, res.Path, showVersion(res.Minecraft), showLoader(res.Loader), showVersion(res.LoaderVersion))
 				}),
 				Warnings: nil,
 			}, nil
@@ -108,7 +109,7 @@ func (r *runner) launcherCreate() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "create [launcher] [instance]",
 		Short: "Create a launcher instance for this pack",
-		Long: "Create an instance with the pack's Minecraft and NeoForge versions, without\n" +
+		Long: "Create an instance with the pack's Minecraft and loader versions, without\n" +
 			"overwriting anything, and link it to this pack for packdex play.",
 		Args: r.exactArgsOrAsk(2),
 	}
@@ -127,8 +128,8 @@ func (r *runner) launcherCreate() *cobra.Command {
 			return Output{
 				Data: JSON[app.LauncherLinkResult]{res},
 				Text: text(func(p *printer) {
-					p.line("Created %s instance %s at %s (Minecraft %s, NeoForge %s)",
-						res.Launcher, res.Instance, res.Path, showVersion(res.Minecraft), showVersion(res.LoaderVersion))
+					p.line("Created %s instance %s at %s (Minecraft %s, %s %s)",
+						res.Launcher, res.Instance, res.Path, showVersion(res.Minecraft), showLoader(res.Loader), showVersion(res.LoaderVersion))
 				}),
 				Warnings: nil,
 			}, nil
@@ -182,8 +183,8 @@ func (r *runner) playCommand() *cobra.Command {
 
 func playText(p *printer, res app.PlayResult) {
 	if res.Updated {
-		p.line("Updated instance %s to Minecraft %s and NeoForge %s", res.Instance,
-			showVersion(res.Minecraft), showVersion(res.LoaderVersion))
+		p.line("Updated instance %s to Minecraft %s and %s %s", res.Instance,
+			showVersion(res.Minecraft), showLoader(res.Loader), showVersion(res.LoaderVersion))
 	}
 	if res.Changed {
 		p.line("Installed %d changes into %s", len(res.Actions), res.Path)
@@ -191,6 +192,14 @@ func playText(p *printer, res app.PlayResult) {
 		p.line("No changes: %s is up to date", res.Path)
 	}
 	p.line("Started %s instance %s", res.Launcher, res.Instance)
+}
+
+// showLoader names an instance's loader. Some launchers do not tell it.
+func showLoader(name string) string {
+	if name == "" {
+		return "loader"
+	}
+	return loader.Display(name)
 }
 
 func showVersion(v string) string {
