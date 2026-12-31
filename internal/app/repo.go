@@ -18,20 +18,24 @@ import (
 
 // WarnRepoPin says that CI cannot install packdex until a pin is given.
 // WarnRepoGit says that git init was skipped because Git is not installed.
+// WarnRepoSkill says that a skill folder is behind a symlink and was left out.
 const (
-	WarnRepoPin model.Code = "repo_pin_missing"
-	WarnRepoGit model.Code = "repo_git_missing"
+	WarnRepoPin   model.Code = "repo_pin_missing"
+	WarnRepoGit   model.Code = "repo_git_missing"
+	WarnRepoSkill model.Code = "repo_skill_linked"
 )
 
 // RepoRequest describes packdex repo. Dir is absolute.
 type RepoRequest struct {
-	Dir     string
-	Pages   bool   // add the GitHub Pages workflow, which publishes
-	Pin     string // packdex ref for CI; "" derives it from the version
-	NoCI    bool   // write no .github files
-	NoGit   bool   // do not run git init
-	DryRun  bool   // plan and report, write nothing
-	Environ []string
+	Dir          string
+	Pages        bool   // add the GitHub Pages workflow, which publishes
+	Pin          string // packdex ref for CI; "" derives it from the version
+	NoCI         bool   // write no .github files
+	NoGit        bool   // do not run git init
+	NoSkills     bool   // write no agent skill
+	UpdateSkills bool   // bring an agent skill that is there up to date
+	DryRun       bool   // plan and report, write nothing
+	Environ      []string
 }
 
 // RepoResult says what repo did or would do.
@@ -71,6 +75,9 @@ func checkRepo(q RepoRequest) error {
 	if q.Pages && q.NoCI {
 		return usage("--no-ci leaves out the workflows that --pages adds", "Drop one of the two flags")
 	}
+	if q.NoSkills && q.UpdateSkills {
+		return usage("--no-skills leaves out the agent skill that --update-skills updates", "Drop one of the two flags")
+	}
 	if _, err := FindPack(q.Dir); err == nil {
 		return usage(q.Dir+" is in or below a pack", "Create the workspace next to it, not inside a pack")
 	}
@@ -85,8 +92,8 @@ func checkRepo(q RepoRequest) error {
 
 // Repo writes a workspace for several packs into a folder. It never overwrites
 // a file: existing ones are kept, .gitignore and .gitattributes only gain
-// missing lines, and the setup action only gets another pin. It refuses to run
-// in or below a pack.
+// missing lines, the setup action only gets another pin, and the agent skill
+// only changes with UpdateSkills. It refuses to run in or below a pack.
 func (d *Deps) Repo(ctx context.Context, q RepoRequest) (RepoResult, []model.Warning, error) {
 	res := RepoResult{Dir: q.Dir, Created: []string{}, Updated: []string{}, Skipped: []string{}, DryRun: q.DryRun}
 	if err := checkRepo(q); err != nil {
@@ -111,6 +118,19 @@ func (d *Deps) Repo(ctx context.Context, q RepoRequest) (RepoResult, []model.War
 	plan.Items = slices.DeleteFunc(plan.Items, func(item workspace.Planned) bool {
 		return q.NoCI && strings.HasPrefix(item.Path, ".github/") || !q.Pages && item.Path == workspace.SiteWorkflow
 	})
+	if !q.NoSkills {
+		linked, err := plan.AddSkills(q.UpdateSkills)
+		if err != nil {
+			return res, warnings, err
+		}
+		for _, dir := range linked {
+			warnings = append(warnings, model.Warning{
+				Code:    WarnRepoSkill,
+				Message: dir + " is behind a symlink: the agent skill was not written there",
+				Entries: nil,
+			})
+		}
+	}
 	for _, item := range plan.Items {
 		switch item.Decision {
 		case workspace.Create:
