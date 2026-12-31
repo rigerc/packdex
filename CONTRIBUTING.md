@@ -26,7 +26,7 @@ just test           # fast tests
 make check          # format, vet, lint, race tests, coverage, build, secrets, agent skill
 make check-fast     # format, vet, tests only — fast feedback, NOT a substitute for make check
 make skill          # update the agent skill
-make fuzz           # every fuzz target, briefly
+make fuzz           # every fuzz target, briefly; failing inputs are not minimized
 go test -tags live ./tests/live   # read-only calls to the real services
 ```
 

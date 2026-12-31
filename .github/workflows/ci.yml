@@ -27,10 +27,24 @@ jobs:
         with:
           persist-credentials: false
       - name: Set up Go
+        id: go
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
+      - name: Restore the custom linter
+        id: linter
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: custom-gcl
+          key: custom-gcl-${{ runner.os }}-${{ runner.arch }}-${{ steps.go.outputs.go-version }}-${{ hashFiles('.custom-gcl.yml') }}
+      # make rebuilds a linter that is older than its configuration, and the
+      # cache keeps the time of the build.
+      - name: Mark the cached linter as current
+        if: steps.linter.outputs.cache-hit == 'true'
+        run: touch custom-gcl
+      # This action also builds custom-gcl, so it is skipped on a cache hit.
       - name: Install golangci-lint builder for anti-slop-go
+        if: steps.linter.outputs.cache-hit != 'true'
         uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a # v9
         with:
           version: v2.15.0
@@ -42,7 +56,27 @@ jobs:
         env:
           GOFLAGS: -count=1
         run: make check CHECK_SECRETS=0
-      - name: Fuzz briefly
+
+  fuzz:
+    name: Fuzz briefly
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          # A cache of its own: this job must not save the key that the
+          # quality job restores.
+          cache-dependency-path: |
+            go.sum
+            scripts/fuzz.sh
+      - name: Fuzz every target
         run: make fuzz FUZZTIME=20s
 
   portability:
@@ -155,12 +189,13 @@ jobs:
   ci_result:
     name: CI result
     if: always()
-    needs: [quality, portability, dependency_review, vulnerability_report, workflow_security, secrets]
+    needs: [quality, fuzz, portability, dependency_review, vulnerability_report, workflow_security, secrets]
     runs-on: ubuntu-latest
     steps:
       - name: Require successful applicable checks
         env:
           QUALITY: ${{ needs.quality.result }}
+          FUZZ: ${{ needs.fuzz.result }}
           PORTABILITY: ${{ needs.portability.result }}
           DEPENDENCY: ${{ needs.dependency_review.result }}
           VULNERABILITY: ${{ needs.vulnerability_report.result }}
@@ -169,7 +204,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          for result in "$QUALITY" "$PORTABILITY" "$DEPENDENCY" "$VULNERABILITY" "$WORKFLOWS" "$SECRETS"; do
+          for result in "$QUALITY" "$FUZZ" "$PORTABILITY" "$DEPENDENCY" "$VULNERABILITY" "$WORKFLOWS" "$SECRETS"; do
             case "$result" in
               success|skipped) ;;
               *) echo "::error::Applicable CI job finished with $result"; exit 1 ;;
