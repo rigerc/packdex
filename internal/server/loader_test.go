@@ -101,6 +101,16 @@ func loaderTestSource(url, jar string) *javaTestSource {
 	}
 }
 
+func loaderTestEnv() []string {
+	env := []string{javaTestEnv + "=1"}
+	// The fake java is this race-instrumented test binary re-execed. Without the
+	// parent's GORACE it falls back to atexit_sleep_ms=1000 and sleeps 1s on exit.
+	if v, ok := os.LookupEnv("GORACE"); ok {
+		env = append(env, "GORACE="+v)
+	}
+	return env
+}
+
 func loaderTestQuery(t *testing.T, behaviour ...string) (LoaderQuery, *javaTestSource, *bytes.Buffer) {
 	t.Helper()
 	program := javaTestInstall(t, t.TempDir(), append([]string{"install=neoforge/21.1.269"}, behaviour...)...)
@@ -109,7 +119,7 @@ func loaderTestQuery(t *testing.T, behaviour ...string) (LoaderQuery, *javaTestS
 	return LoaderQuery{
 		Dir: filepath.Join(t.TempDir(), "server"), Minecraft: "1.21.1", Loader: "neoforge", Version: "21.1.269",
 		Java: Java{Path: program, Major: 21, Version: "21"}, CacheDir: t.TempDir(), Source: src,
-		Env: []string{javaTestEnv + "=1"}, Log: log,
+		Env: loaderTestEnv(), Log: log,
 	}, src, log
 }
 
