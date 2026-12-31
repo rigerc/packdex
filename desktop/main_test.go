@@ -49,7 +49,7 @@ func TestView(t *testing.T) {
 			m := library.NewModel(eng, store)
 			m.SetWatchDisabled(true)
 			m.RefreshAllSync()
-			v := view.New(m)
+			v := view.New(m, eng, nil)
 			v.PickFolder = func() (string, error) { return "", nil }
 
 			tt := ui.NewTester(func() { v.View() }, tc.width, tc.height)

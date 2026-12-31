@@ -76,7 +76,7 @@ func TestViewRendersPacksAndOpensContent(t *testing.T) {
 	m.RefreshAllSync()
 	m.LoadList(packDir, true)
 
-	v := New(m)
+	v := New(m, eng, nil)
 	v.PickFolder = func() (string, error) { return "", nil }
 
 	tt := ui.NewTester(func() { v.View() }, 1100, 720)
@@ -133,7 +133,7 @@ func TestViewRefreshShowsHandEdit(t *testing.T) {
 	m.RefreshAllSync()
 	m.LoadList(packDir, true)
 
-	v := New(m)
+	v := New(m, eng, nil)
 	tt := ui.NewTester(func() { v.View() }, 1100, 720)
 	tt.Frame()
 	waitForText(t, tt, "My Pack")
@@ -197,7 +197,7 @@ func TestViewRendersManyPacksFastPath(t *testing.T) {
 	// test deterministic, while still exercising the same fake-engine render path.
 	m.RefreshAllSync()
 
-	v := New(m)
+	v := New(m, eng, nil)
 	tt := ui.NewTester(func() { v.View() }, 1100, 720)
 	tt.Frame()
 

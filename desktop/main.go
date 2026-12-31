@@ -12,6 +12,7 @@ import (
 
 	"github.com/rigerc/packdex/desktop/internal/engine"
 	"github.com/rigerc/packdex/desktop/internal/library"
+	"github.com/rigerc/packdex/desktop/internal/tasks"
 	"github.com/rigerc/packdex/desktop/internal/view"
 	"github.com/rigerc/packdex/internal/manifest"
 	"github.com/rigerc/packdex/internal/workspace"
@@ -29,7 +30,7 @@ const (
 	minHeight     = 560
 )
 
-// app holds what the window and the app's callbacks share.
+// desktopApp holds what the window and the app's callbacks share.
 type desktopApp struct {
 	window  *mygo.Window
 	library *library.Model
@@ -62,8 +63,9 @@ func main() {
 
 		eng := engine.NewDefault(appVersion)
 		a.library = library.NewModel(eng, storePath)
+		taskMgr := tasks.NewManager(3)
 
-		v := view.New(a.library)
+		v := view.New(a.library, eng, taskMgr)
 
 		a.window = mygo.NewWindow(mygo.WindowOptions{
 			Title:     appName,
@@ -75,9 +77,31 @@ func main() {
 			Content:   ui.View(v.View),
 		})
 
+		v.Window = a.window
 		a.library.Start(func(fn func()) {
 			a.window.Update(fn)
 		})
+
+		a.window.OnClose(func(e *mygo.CloseEvent) {
+			if !taskMgr.HasRunning() {
+				return
+			}
+			res, err := mygo.Dialog.Message(mygo.MessageOptions{
+				Parent:        a.window,
+				Type:          mygo.MessageWarning,
+				Title:         "Tasks are running",
+				Message:       "Tasks are still running.",
+				Detail:        "Quit anyway? Running tasks will be cancelled. A game that was already started will keep running.",
+				Buttons:       []string{"Quit", "Keep running"},
+				DefaultButton: 1,
+				CancelButton:  1,
+			})
+			if err != nil || res.Button != 0 {
+				e.PreventDefault()
+			}
+		})
+
+		go v.PollGameStatus(a.window)
 	})
 
 	if err := mygo.App.Run(); err != nil {

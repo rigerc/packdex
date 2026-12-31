@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"context"
 	"sync"
 
 	"github.com/rigerc/packdex/internal/app"
@@ -19,12 +20,30 @@ type Fake struct {
 	OverviewCalls []string
 	ListCalls     []app.ListRequest
 	WhyCalls      []WhyCall
+
+	PlayFn         func(ctx context.Context, req app.PlayRequest) (app.PlayResult, []model.Warning, error)
+	PlayCalls      []app.PlayRequest
+	GameStatusFn   func(dir string) (app.GameStatusResult, error)
+	StatusCalls    []string
+	StopGameFn     func(ctx context.Context, dir string) (bool, error)
+	StopCalls      []string
+	ConfigGetFn    func(key string) (app.ConfigEntry, error)
+	ConfigSetFn    func(ctx context.Context, key, value string) (app.ConfigEntry, error)
+	ConfigSetCalls []ConfigSetCall
+
+	config map[string]app.ConfigEntry
 }
 
 // WhyCall records a Why call.
 type WhyCall struct {
 	Dir string
 	Key string
+}
+
+// ConfigSetCall records a ConfigSet call.
+type ConfigSetCall struct {
+	Key   string
+	Value string
 }
 
 // NewFake returns an empty Fake engine.
@@ -35,6 +54,7 @@ func NewFake() *Fake {
 		whys:      map[string]app.WhyResult{},
 		warnings:  map[string][]model.Warning{},
 		errs:      map[string]error{},
+		config:    map[string]app.ConfigEntry{},
 	}
 }
 
@@ -65,6 +85,13 @@ func (f *Fake) SetWhy(dir, key string, r app.WhyResult, warnings []model.Warning
 func (f *Fake) SetErr(key string, err error) {
 	f.mu.Lock()
 	f.errs[key] = err
+	f.mu.Unlock()
+}
+
+// SetConfig sets a config entry returned by ConfigGet.
+func (f *Fake) SetConfig(key string, e app.ConfigEntry) {
+	f.mu.Lock()
+	f.config[key] = e
 	f.mu.Unlock()
 }
 
@@ -111,4 +138,71 @@ func (f *Fake) Why(dir, key string) (app.WhyResult, []model.Warning, error) {
 	}
 	w := f.warnings["why:"+k]
 	return r, w, nil
+}
+
+// Play returns the configured play result.
+func (f *Fake) Play(ctx context.Context, req app.PlayRequest) (app.PlayResult, []model.Warning, error) {
+	f.mu.Lock()
+	f.PlayCalls = append(f.PlayCalls, req)
+	fn := f.PlayFn
+	f.mu.Unlock()
+	if fn != nil {
+		return fn(ctx, req)
+	}
+	return app.PlayResult{}, nil, nil
+}
+
+// GameStatus returns the configured game status.
+func (f *Fake) GameStatus(dir string) (app.GameStatusResult, error) {
+	f.mu.Lock()
+	f.StatusCalls = append(f.StatusCalls, dir)
+	fn := f.GameStatusFn
+	f.mu.Unlock()
+	if fn != nil {
+		return fn(dir)
+	}
+	return app.GameStatusResult{Dir: dir, Log: ""}, nil
+}
+
+// StopGame returns the configured stop result.
+func (f *Fake) StopGame(ctx context.Context, dir string) (bool, error) {
+	f.mu.Lock()
+	f.StopCalls = append(f.StopCalls, dir)
+	fn := f.StopGameFn
+	f.mu.Unlock()
+	if fn != nil {
+		return fn(ctx, dir)
+	}
+	return false, nil
+}
+
+// ConfigGet returns a configured config entry.
+func (f *Fake) ConfigGet(key string) (app.ConfigEntry, error) {
+	f.mu.Lock()
+	fn := f.ConfigGetFn
+	e, ok := f.config[key]
+	f.mu.Unlock()
+	if fn != nil {
+		return fn(key)
+	}
+	if ok {
+		return e, nil
+	}
+	return app.ConfigEntry{Key: key}, nil
+}
+
+// ConfigSet records and stores a config value.
+func (f *Fake) ConfigSet(ctx context.Context, key, value string) (app.ConfigEntry, error) {
+	f.mu.Lock()
+	f.ConfigSetCalls = append(f.ConfigSetCalls, ConfigSetCall{Key: key, Value: value})
+	fn := f.ConfigSetFn
+	f.mu.Unlock()
+	if fn != nil {
+		return fn(ctx, key, value)
+	}
+	e := app.ConfigEntry{Key: key, Value: value}
+	f.mu.Lock()
+	f.config[key] = e
+	f.mu.Unlock()
+	return e, nil
 }
