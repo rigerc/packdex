@@ -1,6 +1,6 @@
 # Desktop app: plan
 
-Status: agreed on 2026-12-31, step 1 is built. packdex becomes a launcher itself, plays offline without
+Status: agreed on 2026-12-31, steps 1–3 are built. packdex becomes a launcher itself, plays offline without
 sign-in, and Linux and NeoForge come first. Researched against packdex `bd307bc`, mcl `c277694` and
 MyGo 1.0.0-beta.20. Once built, [SPEC.md](SPEC.md) wins where it differs.
 
@@ -168,8 +168,10 @@ shared folder; packs that need the same version wait for each other, others go o
 ### 4.4 The running game
 
 - Its output goes to a file, not through a pipe, so the game goes on when packdex is closed. The app follows the file.
-- The process ID and start time are written to `run/client/.packdex/`. `GameStatus` reads them, so the app and the command
-  line both know what runs, also after a restart. While it runs, installing into that folder is refused.
+- The process ID and start time are written to `run/client/.packdex/`. `GameStatus` reads them, and the
+  newest crash report with its reasons, so the app and the command line both know what runs, also after a restart;
+  it works before the game was first played. `StopGame` stops a running game with the same 10 s grace as `play`.
+  While it runs, installing into that folder is refused.
 - `packdex play` waits for the game to end, as with cmd-launcher.
 - After a crash the reasons come from the crash report, with the reader that `run server` has.
 
@@ -323,6 +325,9 @@ player in a network namespace without any connection, on a virtual display with 
   both were set for X11.
 - Mojang publishes no native libraries for Linux on ARM, hence x86-64 only in D8.
 - Java 25 came from Adoptium and matched its published SHA-256.
+- `packdex play` downloaded Temurin 25 (62 MB) itself into a fresh shared folder, then started Minecraft 26.4.1 with
+  NeoForge 26.4.1.9-beta to the first screen offline, in a network namespace with every system Java hidden.
+- A real NeoForge 1.21.1 loading-failure report named the suspected mod `jei`.
 
 Not tried: a real window of the app, native dialogs, `mygo build` packages, `mygo vet`; the game with a pack's mods,
 with real graphics, in a world, or joining a server.

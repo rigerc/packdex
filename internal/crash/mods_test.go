@@ -22,6 +22,14 @@ func TestSuspectedModsInTestdata(t *testing.T) {
 				"Suspected mod: create (create-1.21.1-6.0.10.jar)",
 			},
 		},
+		"neoforge loading report": {
+			file:     "crash-neoforge-loading.txt",
+			suspects: []string{"jei (jei-1.21.1-neoforge-19.76.1.484.jar)"},
+			reasons: []string{
+				"Mod jei requires mezz_config 0.6.10 or above, and below 1.0.0; Currently, mezz_config is not installed",
+				"Suspected mod: jei (jei-1.21.1-neoforge-19.76.1.484.jar)",
+			},
+		},
 		"forge loading": {
 			file:     "crash-forge-loading.txt",
 			suspects: []string{"create (create-0.5.1.f.jar)"},
@@ -73,6 +81,10 @@ func TestSuspectedModsFormats(t *testing.T) {
 			report: "Description: Ticking entity\n\njava.lang.Error: boom\n\n-- Head --\nThread: Server thread\n" +
 				"-- Suspected Mods --\nDetails:\n\tSuspected Mod: create (create-1.21.1-6.0.10.jar)\n\n-- System Details --\n" + modList,
 			want: []string{"create (create-1.21.1-6.0.10.jar)"},
+		},
+		"suspected mods none": {
+			report: "Description: x\n\njava.lang.Error: boom\n\n-- Head --\nSuspected Mods: None\n\n-- System Details --\nDetails:\n",
+			want:   nil,
 		},
 		"jar marker only": {
 			report: "Description: x\n\njava.lang.Error: boom\n\tat com.example.MyMod.tick(MyMod.java:1) ~[my-mod-1.0.jar%23123!/:?] {re:classloading}\n",

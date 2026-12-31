@@ -359,7 +359,8 @@ func isNotMod(id string) bool {
 	switch strings.ToLower(id) {
 	case "minecraft", "neoforge", "forge", "fml", "fml_loader", "fabric", "fabricloader", "fabric_loader", "fabric-loader",
 		"quilt", "quilt_loader", "quiltloader", "quilt-loader", "java", "modlauncher", "bootstraplauncher", "securejarhandler",
-		"eventbus", "bus", "sponge", "mixin", "cpw.mods.modlauncher", "cpw.mods.bootstraplauncher":
+		"eventbus", "bus", "sponge", "mixin", "cpw.mods.modlauncher", "cpw.mods.bootstraplauncher",
+		"none", "unknown", "vanilla", "n/a":
 		return true
 	}
 	return false

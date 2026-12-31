@@ -78,7 +78,8 @@ for this run only.
 
 `play` waits until the game ends, unless `--detach` returns once it has started.
 A game that ends at an error screen is `game_failed`, with its reasons, the
-crash report, the log and its last lines. Ctrl+C stops the game. While the game
+crash report, the log and its last lines. When the report identifies a mod, the
+reasons name it as `Suspected mod: <modid> (<jar>)`. Ctrl+C stops the game. While the game
 runs, `play` and `install` refuse the game folder.
 
 `--prepare` downloads and installs everything without starting the game, so that

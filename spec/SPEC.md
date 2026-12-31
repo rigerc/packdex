@@ -495,7 +495,8 @@ something really is. A line says where the log is when the game starts.
 
 `play` ends with 0 when the game ended cleanly. A game that ends badly by itself — an exit code other than
 0, or a new crash report — is `game_failed`, exit 8, with its reasons, the crash report, the log and its
-last lines, as `run server` reports a server that failed. Ending `play` with Ctrl+C stops the game with a
+last lines, as `run server` reports a server that failed. The reasons name the suspected mods that the
+report identifies, as `Suspected mod: <modid> (<jar>)`. Ending `play` with Ctrl+C stops the game with a
 grace of 10 s and reports it as stopped, not as an error. While the game runs, `play` and `install` refuse
 the target (`conflict`).
 
@@ -535,7 +536,9 @@ in the progress line and in `java_settings` of the result.
 The server is ready when it logs `Done (<seconds>s)! For help, type "help"`, with the prefix of its loader. Nothing
 else counts: NeoForge exits with code 0 even when a mod fails to load. A server that ends before it is ready, in either
 mode, exits 8 with the reasons from the crash report, its path and the last log lines. Fabric writes no report when
-mods do not fit; the reasons are then taken from the console.
+mods do not fit; the reasons are then taken from the console. Reasons also name the suspected mods that the report
+identifies, as `Suspected mod: <modid> (<jar>)`, from the loader's loading issues, `Suspected Mods` entries, stack
+frames and Mixin errors.
 
 `--check` is for CI. It uses its own folder, `run/check`, which it empties first except for
 `libraries/` and what the loader's installer puts beside it, and a free port on 127.0.0.1. Once the server is ready it sends `stop` and exits 0. No result

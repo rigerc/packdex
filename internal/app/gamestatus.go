@@ -11,10 +11,6 @@ import (
 	"github.com/rigerc/packdex/internal/model"
 )
 
-// stopGameGrace is how long a game gets to close when StopGame asks it to,
-// the same grace as play and run server.
-const stopGameGrace = 10 * time.Second
-
 // GameStatusResult is what the game of a pack is doing and what it left
 // behind. It is safe to show before the game was ever played.
 type GameStatusResult struct {
@@ -24,7 +20,7 @@ type GameStatusResult struct {
 	Running bool `json:"running"`
 	// PID and Started identify the running game.
 	PID     int       `json:"pid,omitempty"`
-	Started time.Time `json:"started,omitempty"`
+	Started time.Time `json:"started,omitzero"`
 	// Log is where the game writes its output.
 	Log string `json:"log"`
 	// CrashReport is the absolute path of the newest crash report, if any.
@@ -85,7 +81,7 @@ func (d *Deps) StopGame(ctx context.Context, workDir string) (bool, error) {
 	if err := ctx.Err(); err != nil {
 		return false, err
 	}
-	if err := game.StopRunning(dir, stopGameGrace); err != nil {
+	if err := game.StopRunning(dir, stopGrace); err != nil {
 		return false, err
 	}
 	return true, nil
