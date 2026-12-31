@@ -1,10 +1,13 @@
 package app
 
 import (
+	"archive/tar"
 	"archive/zip"
 	"bytes"
+	"compress/gzip"
 	"context"
 	"crypto/sha1" //nolint:gosec // Mojang publishes SHA-1
+	"crypto/sha256"
 	"crypto/sha512"
 	"encoding/hex"
 	"errors"
@@ -20,6 +23,8 @@ import (
 	"time"
 
 	"github.com/rigerc/packdex/internal/game"
+	"github.com/rigerc/packdex/internal/java"
+	"github.com/rigerc/packdex/internal/model"
 	"github.com/rigerc/packdex/internal/userconfig"
 )
 
@@ -112,7 +117,54 @@ func zipOf(t *testing.T, files map[string]string) []byte {
 	return out.Bytes()
 }
 
-const modURL = "https://example.org/extra.jar"
+const (
+	modURL           = "https://example.org/extra.jar"
+	adoptiumAPIURL   = "https://api.adoptium.net/v3/assets/latest/21/hotspot?architecture=x64&image_type=jre&os=linux&vendor=eclipse"
+	adoptiumArchive  = "https://github.com/adoptium/temurin21-binaries/releases/download/jdk-21.0.13.1%2B2/OpenJDK21U-jre_x64_linux_hotspot_21.0.13.1_2.tar.gz"
+	adoptiumFileName = "OpenJDK21U-jre_x64_linux_hotspot_21.0.13.1_2.tar.gz"
+)
+
+// adoptium adds Eclipse Adoptium's answer for Java 21 on Linux x86-64 and a
+// small archive that holds this test binary as bin/java. The binary acts as a
+// Java that reports 21.0.2 when probed.
+func (s *playServices) adoptium(t *testing.T) {
+	t.Helper()
+	self, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	binary, err := os.ReadFile(self) // #nosec G304 -- this test binary
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out bytes.Buffer
+	gz := gzip.NewWriter(&out)
+	tw := tar.NewWriter(gz)
+	if err := tw.WriteHeader(&tar.Header{
+		Name: "jdk-21.0.13.1+2-jre/bin/java", Mode: 0o755, Size: int64(len(binary)), Typeflag: tar.TypeReg,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tw.Write(binary); err != nil {
+		t.Fatal(err)
+	}
+	if err := tw.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := gz.Close(); err != nil {
+		t.Fatal(err)
+	}
+	archive := out.Bytes()
+	sum := sha256.Sum256(archive)
+	body := fmt.Sprintf(`[{"binary":{"os":"linux","architecture":"x64","image_type":"jre",`+
+		`"package":{"checksum":%q,"link":%q,"name":%q,"size":%d}},`+
+		`"release_name":"jdk-21.0.13.1+2","version":{"major":21,"openjdk_version":"21.0.13.1+2-LTS"},"vendor":"eclipse"}]`,
+		hex.EncodeToString(sum[:]), adoptiumArchive, adoptiumFileName, len(archive))
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.bodies[adoptiumAPIURL] = []byte(body)
+	s.bodies[adoptiumArchive] = archive
+}
 
 // modJar is a NeoForge mod that needs needs, when that is not "".
 func modJar(t *testing.T, needs string) []byte {
@@ -175,6 +227,8 @@ type playSetup struct {
 	config   userconfig.Config
 	services *playServices
 	messages []string
+	// findJava replaces the search for Java on this computer when it is set.
+	findJava func(context.Context, java.Query) (java.Java, []model.Warning, error)
 }
 
 // newPlaySetup makes a pack with one mod that needs the mod needs, or none.
@@ -235,6 +289,9 @@ func (s *playSetup) deps() *Deps {
 		s.t.Fatal(err)
 	}
 	d.GameDir, d.gameOS, d.gameArch = s.gameDir, "linux", "amd64"
+	if s.findJava != nil {
+		d.findJava = s.findJava
+	}
 	return d
 }
 

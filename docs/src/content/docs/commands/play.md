@@ -61,6 +61,14 @@ else `~/.local/share/packdex/game`, on macOS
 `%LocalAppData%\packdex\game`. The folder `.packdex` in the game folder of the
 pack holds the record of the running game and its output, `game.log`.
 
+Java goes into that shared folder too, under `java/`. When the exact major
+version that Minecraft needs is not installed, packdex downloads Eclipse
+Adoptium's Temurin JRE for this system, checks its published SHA-256 and unpacks
+it there. Later starts reuse it without a network, and `--prepare` downloads it
+once so that play afterwards needs no connection. Without a connection, `play`
+says which Java version needs downloading, and that `java_paths` in
+[`config.toml`](/packdex/configuration/) can name an installed Java instead.
+
 `play` needs Minecraft's EULA accepted once: with `--accept-eula`, with
 `accept_eula = true` in `config.toml`, or when you answered yes earlier. The
 answer is remembered in the shared game folder, not in the pack. When the player

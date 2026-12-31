@@ -16,7 +16,9 @@ no sign-in, you still need to own Minecraft, and servers that check accounts
 refuse you. So far this works for NeoForge on Linux on x86-64; for other packs
 packdex asks which instance to link. The pack is installed into run/client,
 Minecraft and NeoForge into a folder that all packs share, and play waits until
-the game ends. A pack that was played once starts again without a network.
+the game ends. A pack that was played once starts again without a network. When
+the exact Java version is not installed, play downloads Eclipse Adoptium's
+Temurin JRE into the shared folder and reuses it afterwards.
 
 ```
 packdex play [flags]

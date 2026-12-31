@@ -139,9 +139,10 @@ Minecraft 1.21.1 takes about 950 MB there, nearly all of it assets. Versions sha
    - **NeoForge:** run its official installer with `--install-client` (`--installClient` for 1.20.1), as `run server` does
      for the server. It needs a `launcher_profiles.json` to exist. The client jar also has to exist under the name of the
      profile: NeoForge fails to start with the plain one.
-5. Find Java with `FindJava`. Without the exact version, download it from Adoptium: one archive with a published SHA-256.
-   For the game a newer Java is not accepted silently, since mods break on it. Until that download exists, a
-   version other than the one asked for is `java_missing`, which names `java_paths`.
+5. Find Java with `FindJava`. Without the exact version, download Eclipse Adoptium's Temurin JRE of that major:
+   one archive with a published SHA-256, unpacked into `java/` in the shared game folder and reused without a
+   network. For the game a newer Java is not accepted silently, since mods break on it. A download that cannot
+   reach Adoptium names the Java version, the connection it needs and `java_paths`.
 6. Check for missing mods, as `play` does now. In the code this sits directly after the install, before the
    game is prepared, so that a pack with a missing mod does not download anything of the game.
 7. Build the command from the version's and the loader's arguments, with the memory and flags of SPEC 2.4 and 2.5.

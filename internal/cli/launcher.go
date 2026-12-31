@@ -170,7 +170,9 @@ func (r *runner) playCommand() *cobra.Command {
 			"refuse you. So far this works for NeoForge on Linux on x86-64; for other packs\n" +
 			"packdex asks which instance to link. The pack is installed into run/client,\n" +
 			"Minecraft and NeoForge into a folder that all packs share, and play waits until\n" +
-			"the game ends. A pack that was played once starts again without a network.",
+			"the game ends. A pack that was played once starts again without a network. When\n" +
+			"the exact Java version is not installed, play downloads Eclipse Adoptium's\n" +
+			"Temurin JRE into the shared folder and reuses it afterwards.",
 		Args: cobra.NoArgs,
 	}
 	cmd.RunE = func(cmd *cobra.Command, _ []string) error {

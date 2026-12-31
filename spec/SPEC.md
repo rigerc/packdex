@@ -479,8 +479,13 @@ play. The target holds the record `.packdex/game.json` of the running game and t
 4. Prepare the shared game folder: Mojang's data, the client, its libraries and sounds, and the loader's
    installer, as `run server` installs the loader. A version that is there needs no request, so a pack
    that was played or prepared once starts again without a network. `--prepare` stops after step 6.
-5. Java as in 4.5, but only the exact version that Mojang's data asks for; a newer one is `java_missing`,
-   which names `java_paths`. (Downloading Java comes later.)
+5. Java as in 4.5, but only the exact version that Mojang's data asks for; a newer one is not used. When
+   that version is not on this computer, packdex downloads Eclipse Adoptium's Temurin JRE of that
+   major for this system into `java/` in the shared game folder, checks its published SHA-256 and
+   unpacks it there, and reuses it without a network afterwards. The same major is kept once for all
+   packs. The download needs a connection: without one the error is `network`, names the Java
+   version and `java_paths` as the alternative. `java_missing` remains when neither the computer
+   nor Adoptium has that major.
 6. Java gets the effective client settings of 2.4; without a memory, the estimate of 2.5, at least
    `min_memory`. No player is needed for the steps so far.
 7. Start, and wait until the game ends, unless `--detach` returns once it has started.

@@ -347,16 +347,48 @@ func gameFailed(result game.Result, out *PlayGame) error {
 // makes no request.
 func (d *Deps) prepareGame(ctx context.Context, q PlayRequest, run ownRun) (game.Version, java.Java, []model.Warning, error) {
 	var warnings []model.Warning
-	findJava := func(ctx context.Context, major int) (java.Java, error) {
-		found, more, err := d.findJava(ctx, java.Query{Major: major, Paths: d.Config.JavaPaths})
-		warnings = append(warnings, more...)
-		return exactJava(major, found, err)
-	}
 	m := run.pack.Manifest
 	report := &gameReporter{
 		progress: q.Progress, inner: serverSource{d.files}, mu: sync.Mutex{}, said: "",
 		state:     game.PrepareProgress{Stage: "", Done: 0, Total: 0, Bytes: 0, TotalBytes: 0},
 		minecraft: m.Minecraft, loader: loader.Display(m.Loader.Name) + " " + m.Loader.Version,
+	}
+	findJava := func(ctx context.Context, major int) (java.Java, error) {
+		found, more, err := d.findJava(ctx, java.Query{Major: major, Paths: d.Config.JavaPaths})
+		if err == nil && found.Major == major {
+			warnings = append(warnings, more...)
+			return found, nil
+		}
+		if err != nil && model.CodeOf(err) != model.CodeJavaMissing {
+			return java.Java{}, err
+		}
+		_, exactErr := exactJava(major, found, err)
+		if exactErr == nil {
+			return found, nil
+		}
+		managed, ensureErr := java.Ensure(ctx, java.EnsureQuery{
+			Major: major, Dir: filepath.Join(d.GameDir, "java"), OS: d.gameOS, Arch: d.gameArch,
+			Fetcher: serverSource{d.files}, Progress: report.javaProgress,
+		})
+		if ensureErr == nil {
+			return managed, nil
+		}
+		if model.CodeOf(ensureErr) == model.CodeNetwork {
+			return java.Java{}, ensureErr
+		}
+		var platform *model.Error
+		if errors.As(ensureErr, &platform) && platform.Code == model.CodePlatform {
+			// Adoptium does not offer this Java here: say that it is missing, as
+			// before, and why the download did not happen.
+			var missing *model.Error
+			if errors.As(exactErr, &missing) {
+				kept := *missing
+				kept.Hint = kept.Hint + "\n" + platform.Message
+				kept.Err = exactErr
+				return java.Java{}, &kept
+			}
+		}
+		return java.Java{}, ensureErr
 	}
 	version, chosen, err := game.Prepare(ctx, game.PrepareQuery{
 		Dir: d.GameDir, CacheDir: d.cacheDir, Minecraft: m.Minecraft, Loader: m.Loader.Name, LoaderVersion: m.Loader.Version,
@@ -442,6 +474,20 @@ func (r *gameReporter) fetching() {
 	case game.PrepareLoader:
 		r.progress.say(StageGame, "installing %s", r.loader)
 	case game.PrepareJava:
+	}
+}
+
+// javaProgress passes the progress of downloading Java to the command's
+// progress. A new download starts its own batch of bytes.
+func (r *gameReporter) javaProgress(p java.EnsureProgress) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if p.Message != "" {
+		r.progress.say(StageGame, "%s", p.Message)
+		return
+	}
+	if p.TotalBytes > 0 || p.Done > 0 {
+		r.progress(Event{Stage: StageGame, Message: "", Done: p.Done, Total: p.Total, Bytes: p.Bytes, TotalBytes: p.TotalBytes})
 	}
 }
 
