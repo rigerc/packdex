@@ -86,6 +86,19 @@ func TestHashFingerprint(t *testing.T) {
 	}
 }
 
+func TestSpoolThreshold(t *testing.T) {
+	for input, spills := range map[string]bool{"abc": false, "abcd": true} {
+		s := &spool{limit: 3, mem: bytes.Buffer{}, file: nil}
+		t.Cleanup(s.remove)
+		if _, err := s.Write([]byte(input)); err != nil {
+			t.Fatal(err)
+		}
+		if got := s.file != nil; got != spills {
+			t.Errorf("write of %d bytes: spilled = %v, want %v", len(input), got, spills)
+		}
+	}
+}
+
 func TestHashDigests(t *testing.T) {
 	got, _, err := HashAll(bytes.NewReader([]byte("abc")))
 	if err != nil {

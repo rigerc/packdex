@@ -11,6 +11,10 @@ TEST_LOG := dist/test.log
 # controlled fake-Java subprocesses use 0ms (see loaderTestEnv) because their
 # lifecycle is deterministic. race-selftest checks that race reports still fail.
 RACE_OPTIONS ?= atexit_sleep_ms=100
+# The caller's GORACE is kept; for an option set in both, the last one wins.
+# GORACE is not part of Go's test cache key: after changing either, run with
+# GOFLAGS=-count=1, as CI does.
+RACE_ENV = $(strip $(GORACE) $(RACE_OPTIONS))
 VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
 LDFLAGS := -X main.version=$(VERSION)
 # Parallelism. JOBS is the outer `make check` fan-out (default 3). TEST_PROCS is
@@ -83,14 +87,12 @@ lint-custom: $(LINTER_BIN)
 lint: vet lint-custom
 
 test:
-	GORACE='$(RACE_OPTIONS)' $(GO) test -race -count=1 ./...
+	GORACE='$(RACE_ENV)' $(GO) test -race ./...
 
-# -count=1: GORACE is not part of Go's test cache key, so a cached result could
-# come from a run with different race options. The race gate must actually run.
 test-coverage:
 	@mkdir -p dist
-	@echo '$(GO) test -race -count=1 -covermode=atomic ./...'
-	@GORACE='$(RACE_OPTIONS)' $(GO) test -race -count=1 -p $(TEST_PROCS) -covermode=atomic -coverprofile=$(COVERAGE_FILE) ./... >$(TEST_LOG) 2>&1; \
+	@echo '$(GO) test -race -covermode=atomic ./...'
+	@GORACE='$(RACE_ENV)' $(GO) test -race -p $(TEST_PROCS) -covermode=atomic -coverprofile=$(COVERAGE_FILE) ./... >$(TEST_LOG) 2>&1; \
 	  status=$$?; cat $(TEST_LOG); exit $$status
 	@gated="$$($(GO) list $(COVERED_PACKAGES))" && \
 	  awk -v min=$(COVERAGE_MIN) -v gated="$$gated" -f scripts/covergate.awk $(TEST_LOG)
@@ -125,7 +127,7 @@ secrets-selftest:
 # Verifies ordinary concurrent race detection remains enabled under RACE_OPTIONS.
 # It does not prove that races first occurring during the exit grace period are caught.
 race-selftest:
-	sh scripts/race-selftest.sh '$(RACE_OPTIONS)'
+	sh scripts/race-selftest.sh '$(RACE_ENV)'
 
 # The agent skill in skills/packdex is generated from the --help text. `build`
 # does not update it: `check` would then hide an outdated one. `skill` builds

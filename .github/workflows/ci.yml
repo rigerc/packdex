@@ -37,6 +37,10 @@ jobs:
           install-only: true
       - name: Verify all application checks
         # Secrets are scanned by the dedicated secrets job (full history + selftest).
+        # The restored Go cache can hold test results from other GORACE
+        # options, which are not part of the cache key.
+        env:
+          GOFLAGS: -count=1
         run: make check CHECK_SECRETS=0
       - name: Fuzz briefly
         run: make fuzz FUZZTIME=20s

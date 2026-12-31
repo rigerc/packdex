@@ -32,7 +32,11 @@ func TestRace(t *testing.T) {
 }
 TEST
 
-(cd "$dir" && go test -race -c -o race.test . >/dev/null 2>&1)
+if ! out=$(cd "$dir" && go test -race -c -o race.test . 2>&1); then
+	echo "race self-test: the test binary did not build" >&2
+	echo "$out" >&2
+	exit 1
+fi
 
 set +e
 out=$(cd "$dir" && GORACE="$gorace" ./race.test -test.run TestRace 2>&1)
