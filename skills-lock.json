@@ -84,6 +84,20 @@
       "source": "newbpydev/skills-charmbracelet",
       "sourceType": "github"
     },
+    "mygo": {
+      "commit": "ab6b7beab43fd163558f39525d9da4361eba5f80",
+      "computedHash": "22df0e5272fa3180699cac329c890c04dd179e9bd7897abbb853f5edbc1fa60a",
+      "skillPath": "cmd/mygo/skills/mygo/SKILL.md",
+      "source": "egoist/mygo",
+      "sourceType": "github"
+    },
+    "mygo-automation": {
+      "commit": "ab6b7beab43fd163558f39525d9da4361eba5f80",
+      "computedHash": "7dbfdf098b30b9177a88b1348dbedc7d421a5aedb64b0671fb4fde5e203010e2",
+      "skillPath": "cmd/mygo/skills/automation/SKILL.md",
+      "source": "egoist/mygo",
+      "sourceType": "github"
+    },
     "mygo-components": {
       "commit": "af5a60ddaac647381004903e3245151d38698ca9",
       "computedHash": "71172a662ffe7bf06f4bbbb61a4bbf2d54c755ab45fa1e3410e13e7ffa620cb5",
@@ -105,6 +119,13 @@
       "source": "transmit-bug/mygo-skills",
       "sourceType": "github"
     },
+    "mygo-maintenance": {
+      "commit": "ab6b7beab43fd163558f39525d9da4361eba5f80",
+      "computedHash": "58e9ebed8e4ad12cd88fa7bf8d8110ebb65a410e93026a14315601b8186de8eb",
+      "skillPath": "cmd/mygo/skills/maintenance/SKILL.md",
+      "source": "egoist/mygo",
+      "sourceType": "github"
+    },
     "mygo-mobile": {
       "commit": "af5a60ddaac647381004903e3245151d38698ca9",
       "computedHash": "c3437a8434216446842e75081af96e75034de971bdbb10dfb6ea6292cccc3ead",
@@ -117,6 +138,13 @@
       "computedHash": "1b747651cbfd53470a08ab5706fcbf20b94e62979cc07584021b26499d788ad7",
       "skillPath": "skills/mygo-motion/SKILL.md",
       "source": "transmit-bug/mygo-skills",
+      "sourceType": "github"
+    },
+    "mygo-native-modules": {
+      "commit": "ab6b7beab43fd163558f39525d9da4361eba5f80",
+      "computedHash": "669be6771ad80db880ef4dc85a1173ab4a68efaf5b3970955c7dba057ae9f7f0",
+      "skillPath": "cmd/mygo/skills/native-modules/SKILL.md",
+      "source": "egoist/mygo",
       "sourceType": "github"
     },
     "mygo-plugins": {
