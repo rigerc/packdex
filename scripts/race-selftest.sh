@@ -1,6 +1,7 @@
 #!/bin/sh
 # Proves the race detector still reports and fails on a real data race when run
-# with the GORACE options used by the Makefile. Usage: race-selftest.sh [GORACE]
+# with the GORACE options used by the Makefile (i.e. RACE_OPTIONS does not
+# silence detection or suppress a failing exit). Usage: race-selftest.sh [GORACE]
 set -eu
 gorace=${1:-atexit_sleep_ms=0}
 dir=$(mktemp -d)
@@ -13,25 +14,21 @@ MOD
 cat >"$dir/race_test.go" <<'TEST'
 package racetest
 
-import (
-	"sync"
-	"testing"
-)
+import "testing"
 
 func TestRace(t *testing.T) {
-	var wg sync.WaitGroup
+	// The background goroutine is never joined: the test returns (and the
+	// process exits) while the race is still possible. This guards the
+	// atexit_sleep_ms=0 setting against dropping a report at exit.
 	n := 0
-	for i := 0; i < 4; i++ {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
-			for j := 0; j < 1000; j++ {
-				n++
-			}
-		}()
+	go func() {
+		for {
+			n++
+		}
+	}()
+	for i := 0; i < 100000; i++ {
+		n++
 	}
-	wg.Wait()
-	_ = n
 }
 TEST
 

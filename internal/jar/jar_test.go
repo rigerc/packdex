@@ -37,9 +37,9 @@ func TestMurmur2SMHasherVerification(t *testing.T) {
 // The first two vectors are the fixtures and expected values of
 // github.com/meza/curseforge-fingerprint (src/index.test.ts).
 func TestHashFingerprint(t *testing.T) {
-	// Filtered form of this payload ("abc" repeated) is 120 bytes, which is
-	// comfortably over the tiny limits used below, so those cases exercise the
-	// temp-file spill and rewind path without hashing a multi-megabyte fixture.
+	// Filtered form of this payload ("abc" repeated) is 120 bytes, so the limit
+	// cases below cross the in-memory spool threshold and force the temp-file
+	// spill+rewind path without hashing a multi-megabyte fixture.
 	spill := bytes.Repeat([]byte("ab \tc\r\n"), 40)
 	tests := []struct {
 		name  string
@@ -51,10 +51,10 @@ func TestHashFingerprint(t *testing.T) {
 		{name: "second", input: []byte("# This is the second test file\n"), want: 3493718775},
 		{name: "whitespace ignored", input: []byte("#This\tis the\r\nfirsttest file"), want: 3608199863},
 		{name: "empty", input: nil, want: 0},
-		// These cross the spill threshold: HashAll must keep filtered bytes in a
-		// temp file and rewind it. HalfReader still exercises chunked reads.
-		{name: "spills to disk", input: spill, limit: 8},
-		{name: "spills at boundary", input: spill, limit: 1},
+		// Filtered spill is 120 bytes: 120 fits in memory, 119 spills to a temp file.
+		{name: "spool exact fit", input: spill, limit: 120},
+		{name: "spills over limit", input: spill, limit: 119},
+		{name: "spills with limit 1", input: spill, limit: 1},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
