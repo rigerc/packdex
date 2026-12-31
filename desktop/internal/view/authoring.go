@@ -1,0 +1,520 @@
+package view
+
+import (
+	"context"
+	"fmt"
+	"path/filepath"
+	"slices"
+	"strings"
+
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
+
+	"github.com/rigerc/packdex/internal/app"
+	"github.com/rigerc/packdex/internal/model"
+
+	"github.com/rigerc/packdex/desktop/internal/tasks"
+	"github.com/rigerc/packdex/desktop/internal/view/kit"
+)
+
+// authoring is what the content screen of one pack needs to change it: the
+// dialogs, and the tasks they start. Every change shows its effect first where
+// internal/app can tell it (a dry run of add, a check of update and of new
+// versions), and is then made by a task of the pack, so that two changes of one
+// pack never run together.
+type authoring struct {
+	a    *App
+	dir  string
+	name string
+
+	// entry finds an entry of the pack that the screen lists.
+	entry func(key string) (app.ListEntry, bool)
+
+	addOpen      *ui.Signal[bool]
+	updateOpen   *ui.Signal[bool]
+	updateKey    *ui.Signal[string] // "" updates the whole pack
+	versionsOpen *ui.Signal[bool]
+	settingsOpen *ui.Signal[bool]
+	removeKey    *ui.Signal[string] // the entry to confirm removing; "" when none
+	editKey      *ui.Signal[string] // the entry whose settings are edited; "" when none
+	dismissed    *ui.Signal[int64]  // the task whose line was dismissed
+}
+
+func (a *App) newAuthoring(dir string, entry func(string) (app.ListEntry, bool)) *authoring {
+	name := filepath.Base(dir)
+	if p, ok := a.packByDir(dir); ok {
+		name = p.DisplayName()
+	}
+	return &authoring{
+		a: a, dir: dir, name: name, entry: entry,
+		addOpen: ui.NewSignal(false), updateOpen: ui.NewSignal(false), updateKey: ui.NewSignal(""),
+		versionsOpen: ui.NewSignal(false), settingsOpen: ui.NewSignal(false),
+		removeKey: ui.NewSignal(""), editKey: ui.NewSignal(""), dismissed: ui.NewSignal(int64(0)),
+	}
+}
+
+// dialogs makes the dialogs. They only open when a button asks.
+func (au *authoring) dialogs() {
+	au.addDialog()
+	au.updateDialog()
+	au.versionsDialog()
+	au.settingsDialog()
+	au.removeDialog()
+	au.editDialog()
+}
+
+// ready reports whether the engine and the tasks that a change needs are there.
+func (au *authoring) ready() bool { return au.a.Engine != nil && au.a.Tasks != nil }
+
+// overview is what the library knows of the pack.
+func (au *authoring) overview() app.OverviewResult {
+	p, _ := au.a.packByDir(au.dir)
+	return p.Overview
+}
+
+// run starts a task of the pack that changes it, and has the library read the
+// pack again once the task has succeeded.
+func (au *authoring) run(kind tasks.Kind, work func(ctx context.Context, task *tasks.Task) (tasks.Result, error)) {
+	if !au.ready() {
+		return
+	}
+	a, dir := au.a, au.dir
+	a.problem.Set(kit.Problem{})
+	a.Tasks.Submit(kind, dir, au.name, func(ctx context.Context, task *tasks.Task) (tasks.Result, error) {
+		res, err := work(ctx, task)
+		if err != nil {
+			return res, err
+		}
+		for _, c := range res.Changes {
+			task.Log(kit.ChangeLine(c))
+		}
+		task.SetMessage(res.Summary)
+		if kind.ChangesPack() {
+			// On the window's thread, where the library's signals are written.
+			a.post(func() { a.Library.RefreshPack(dir) })
+		}
+		return res, nil
+	})
+}
+
+func logWarnings(task *tasks.Task, warnings []model.Warning) {
+	for _, w := range warnings {
+		task.Log("warning: " + w.Message)
+	}
+}
+
+func (au *authoring) submitAdd(refs []string, typ model.Type) {
+	au.run(tasks.KindAdd, func(ctx context.Context, task *tasks.Task) (tasks.Result, error) {
+		task.Log("Adding " + strings.Join(refs, ", "))
+		res, warnings, err := au.a.Engine.Add(ctx, au.dir, app.AddOptions{Refs: refs, Type: typ})
+		logWarnings(task, warnings)
+		if err != nil {
+			return tasks.Result{}, err
+		}
+		return tasks.Result{Changes: res.Changes, Summary: kit.Summary(res.Changes)}, nil
+	})
+}
+
+func (au *authoring) submitRemove(key string) {
+	au.run(tasks.KindRemove, func(ctx context.Context, task *tasks.Task) (tasks.Result, error) {
+		task.Log("Removing " + key)
+		res, warnings, err := au.a.Engine.Remove(ctx, au.dir, []string{key})
+		logWarnings(task, warnings)
+		if err != nil {
+			return tasks.Result{}, err
+		}
+		for _, k := range res.Kept {
+			task.Log(fmt.Sprintf("%s stays: %s needs it", k.Key, strings.Join(k.NeededBy, ", ")))
+		}
+		return tasks.Result{Changes: res.Changes, Summary: kit.Summary(res.Changes)}, nil
+	})
+}
+
+func (au *authoring) submitUpdate(keys []string) {
+	au.run(tasks.KindUpdate, func(ctx context.Context, task *tasks.Task) (tasks.Result, error) {
+		task.Log("Updating " + orAll(keys))
+		res, warnings, err := au.a.Engine.Update(ctx, au.dir, keys, false, false)
+		logWarnings(task, warnings)
+		for _, sk := range res.Skipped {
+			task.Log(sk.Key + " stays: " + sk.Reason)
+		}
+		if err != nil {
+			return tasks.Result{}, err
+		}
+		return tasks.Result{Changes: res.Changes, Summary: kit.Summary(res.Changes)}, nil
+	})
+}
+
+func (au *authoring) submitVersions(q app.VersionsRequest) {
+	q.WorkDir, q.Check = au.dir, false
+	au.run(tasks.KindVersions, func(ctx context.Context, task *tasks.Task) (tasks.Result, error) {
+		task.Log("Moving the pack to the new versions")
+		res, warnings, err := au.a.Engine.UpdateVersions(ctx, q)
+		logWarnings(task, warnings)
+		if err != nil {
+			return tasks.Result{}, err
+		}
+		summary := kit.Summary(res.Changes)
+		if len(res.Dropped) > 0 {
+			summary += "; dropped " + strings.Join(res.Dropped, ", ")
+		}
+		return tasks.Result{Changes: res.Changes, Summary: summary}, nil
+	})
+}
+
+func (au *authoring) submitPin(key string, unpin bool) {
+	au.run(tasks.KindPin, func(ctx context.Context, task *tasks.Task) (tasks.Result, error) {
+		res, warnings, err := au.a.Engine.Pin(ctx, au.dir, key, "", unpin)
+		logWarnings(task, warnings)
+		if err != nil {
+			return tasks.Result{}, err
+		}
+		summary := key + " is held at " + res.Version
+		if unpin {
+			summary = key + " can be updated again"
+		}
+		return tasks.Result{Changes: res.Changes, Summary: summary}, nil
+	})
+}
+
+func (au *authoring) submitPair(key string) {
+	au.run(tasks.KindPair, func(ctx context.Context, task *tasks.Task) (tasks.Result, error) {
+		task.Log("Looking for " + key + " on the other platform")
+		res, warnings, err := au.a.Engine.Pair(ctx, au.dir, key, "")
+		logWarnings(task, warnings)
+		if err != nil {
+			return tasks.Result{}, err
+		}
+		summary := "pairing of " + key + " unchanged"
+		for _, p := range res.Entries {
+			summary = fmt.Sprintf("%s: pairing %s", p.Key, p.To)
+		}
+		return tasks.Result{Summary: summary}, nil
+	})
+}
+
+func (au *authoring) submitEditEntry(q app.EditEntryRequest) {
+	q.WorkDir = au.dir
+	au.run(tasks.KindEdit, func(ctx context.Context, task *tasks.Task) (tasks.Result, error) {
+		res, warnings, err := au.a.Engine.EditEntry(ctx, q)
+		logWarnings(task, warnings)
+		if err != nil {
+			return tasks.Result{}, err
+		}
+		summary := "settings of " + q.Key + " saved"
+		if !res.Changed {
+			summary = "settings of " + q.Key + " were as they are"
+		}
+		return tasks.Result{Changes: res.Changes, Summary: summary}, nil
+	})
+}
+
+func (au *authoring) submitEditPack(q app.EditPackRequest) {
+	q.WorkDir = au.dir
+	au.run(tasks.KindEdit, func(_ context.Context, _ *tasks.Task) (tasks.Result, error) {
+		res, err := au.a.Engine.EditPack(q)
+		if err != nil {
+			return tasks.Result{}, err
+		}
+		summary := "pack settings saved"
+		if !res.Changed {
+			summary = "pack settings were as they are"
+		}
+		return tasks.Result{Summary: summary}, nil
+	})
+}
+
+func orAll(keys []string) string {
+	if len(keys) == 0 {
+		return "all entries"
+	}
+	return strings.Join(keys, ", ")
+}
+
+// toolbar is the row of buttons that start a change of the whole pack.
+func (au *authoring) toolbar() {
+	ui.Row().Style(s.Width(s.Fill), s.Padding(8, 16), s.Gap(8), s.Align(s.Center), s.Wrap(true)).Children(func() {
+		ui.PrimaryButton("Add mods…").OnClick(func() { au.addOpen.Set(true) })
+		ui.Button("Update all…").OnClick(func() {
+			au.updateKey.Set("")
+			au.updateOpen.Set(true)
+		})
+		ui.Button("New versions…").OnClick(func() { au.versionsOpen.Set(true) })
+		ui.Button("Pack settings…").OnClick(func() { au.settingsOpen.Set(true) })
+	})
+}
+
+// latestChange is the newest task of the pack that changes it.
+func (au *authoring) latestChange() (tasks.View, bool) {
+	if au.a.Tasks == nil {
+		return tasks.View{}, false
+	}
+	dir := filepath.Clean(au.dir)
+	for _, v := range au.a.Tasks.Snapshots() {
+		if v.PackDir == dir && v.Kind.ChangesPack() {
+			return v, true
+		}
+	}
+	return tasks.View{}, false
+}
+
+// taskStrip says what the last change of the pack is doing or did.
+func (au *authoring) taskStrip() {
+	rev := au.a.TaskRev
+	ui.Dynamic(func() {
+		if rev != nil {
+			_ = rev.Get()
+		}
+		v, ok := au.latestChange()
+		if !ok || v.ID == au.dismissed.Get() {
+			return
+		}
+		dismiss := func() { au.dismissed.Set(v.ID) }
+		ui.Row().Style(s.Width(s.Fill), s.Padding(0, 16, 8, 16), s.Gap(8), s.Align(s.Start)).Children(func() {
+			switch v.Status {
+			case tasks.StatusWaiting, tasks.StatusRunning:
+				ui.Text(v.Kind.Label()+": "+v.Message).Style(s.Width(s.Fill), s.TextColor(s.Palette.TextMuted))
+				ui.Button("Cancel").OnClick(func() { au.a.Tasks.Cancel(v.ID) })
+			case tasks.StatusFailed:
+				ui.Column().Style(s.Width(s.Fill)).Children(func() {
+					p := kit.Problem{Message: v.Kind.Label() + " failed: " + v.Err, Hint: v.Hint, Entries: strings.Join(v.Entries, "\n")}
+					kit.ErrorBlock(func() kit.Problem { return p })
+				})
+				ui.Button("Dismiss").OnClick(dismiss)
+			case tasks.StatusCancelled:
+				ui.Text(v.Kind.Label()+" cancelled").Style(s.Width(s.Fill), s.TextColor(s.Palette.TextMuted))
+				ui.Button("Dismiss").OnClick(dismiss)
+			default:
+				ui.Text(v.Kind.Label()+": "+valueOr(v.Result.Summary, "done")).Style(s.Width(s.Fill), s.TextColor(s.Palette.Success))
+				ui.Button("Dismiss").OnClick(dismiss)
+			}
+		})
+	})
+}
+
+func valueOr(v, fallback string) string {
+	if strings.TrimSpace(v) == "" {
+		return fallback
+	}
+	return v
+}
+
+// pinnable reports whether the entry can be held at a version: single files
+// are always exact, and an entry the lock lacks has no version yet.
+func pinnable(e app.ListEntry) bool {
+	return e.Locked && e.Source != model.URL && e.Source != model.Local
+}
+
+// entryActions are the buttons of the details of one entry.
+func (au *authoring) entryActions(e app.ListEntry) {
+	ui.Row().Style(s.Width(s.Fill), s.Gap(8), s.Wrap(true)).Children(func() {
+		if e.Locked {
+			ui.Button("Update…").OnClick(func() {
+				au.updateKey.Set(e.Key)
+				au.updateOpen.Set(true)
+			})
+		}
+		if pinnable(e) {
+			if e.Pin != "" {
+				ui.Button("Unpin").OnClick(func() { au.submitPin(e.Key, true) })
+			} else {
+				ui.Button("Pin").OnClick(func() { au.submitPin(e.Key, false) })
+			}
+		}
+		if e.Locked && (e.Source == model.Modrinth || e.Source == model.CurseForge) {
+			ui.Button("Pair").OnClick(func() { au.submitPair(e.Key) })
+		}
+		if !e.Dependency {
+			ui.Button("Edit…").OnClick(func() { au.editKey.Set(e.Key) })
+			ui.Button("Remove…").OnClick(func() { au.removeKey.Set(e.Key) })
+		}
+	})
+	if e.Dependency {
+		ui.Text("Only a dependency: remove what needs it, or pin it to keep it.").Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
+	}
+}
+
+// removeDialog asks before it takes an entry out.
+func (au *authoring) removeDialog() {
+	ui.DialogFor(au.removeKey, func(key string, panel ui.Element) {
+		panel.Style(s.Width(440))
+		ui.Column().Style(s.Gap(12)).Children(func() {
+			ui.Text("Remove "+key+"?").Style(s.FontSize(18), s.FontWeight(s.Bold))
+			ui.Text("It leaves packdex.toml, with the dependencies that nothing else needs. The game folder is not touched until the next install.").Style(s.TextColor(s.Palette.TextMuted))
+			ui.Row().Style(s.Gap(8), s.Justify(s.End)).Children(func() {
+				ui.Button("Cancel").OnClick(func() { au.removeKey.Set("") })
+				ui.PrimaryButton("Remove").OnClick(func() {
+					au.removeKey.Set("")
+					au.submitRemove(key)
+				})
+			})
+		})
+	})
+}
+
+// The choices of the settings of an entry, and the settings they stand for.
+var (
+	sideChoices    = []string{"as detected", "both", "client", "server"}
+	channelChoices = []string{"as the pack says", "release", "beta", "alpha"}
+)
+
+func sideChoice(side model.Side) string {
+	if side == "" {
+		return sideChoices[0]
+	}
+	return string(side)
+}
+
+func channelChoice(c model.Channel) string {
+	if c == "" {
+		return channelChoices[0]
+	}
+	return string(c)
+}
+
+func sideOfChoice(choice string) model.Side {
+	if choice == sideChoices[0] {
+		return ""
+	}
+	return model.Side(choice)
+}
+
+func channelOfChoice(choice string) model.Channel {
+	if choice == channelChoices[0] {
+		return ""
+	}
+	return model.Channel(choice)
+}
+
+// editRequest is what changes an entry from how it is to how the dialog has it.
+// It names a field only when it differs, so that a field that is left alone
+// stays as the file has it.
+func editRequest(e app.ListEntry, side, channel string, optional bool) (app.EditEntryRequest, bool) {
+	q := app.EditEntryRequest{Key: e.Key}
+	if want := sideOfChoice(side); want != e.Side {
+		q.Side = &want
+	}
+	if optional != e.Optional {
+		q.Optional = &optional
+	}
+	if want := channelOfChoice(channel); want != e.Channel {
+		q.Channel = &want
+	}
+	return q, q.Side != nil || q.Optional != nil || q.Channel != nil
+}
+
+// editDialog edits the side, optional and channel of an entry.
+func (au *authoring) editDialog() {
+	ui.DialogFor(au.editKey, func(key string, panel ui.Element) {
+		panel.Style(s.Width(440))
+		e, _ := au.entry(key)
+		side := ui.NewSignal(sideChoice(e.Side))
+		channel := ui.NewSignal(channelChoice(e.Channel))
+		optional := ui.NewSignal(e.Optional)
+		ui.Column().Style(s.Gap(12)).Children(func() {
+			ui.Text("Settings of "+valueOr(e.Name, key)).Style(s.FontSize(18), s.FontWeight(s.Bold))
+			ui.Select(side, sideChoices).Label("Side")
+			ui.Text("Where the mod is installed. Detected from the jar unless it is set here.").Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
+			ui.Select(channel, channelChoices).Label("Release channel")
+			ui.Text("Beta and alpha files are chosen only when it says so. A new channel resolves the entry again.").Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
+			ui.Checkbox(optional, "Optional: players can switch it off")
+			ui.Row().Style(s.Gap(8), s.Justify(s.End)).Children(func() {
+				ui.Button("Cancel").OnClick(func() { au.editKey.Set("") })
+				ui.PrimaryButton("Save").OnClick(func() {
+					q, changed := editRequest(e, side.Get(), channel.Get(), optional.Get())
+					au.editKey.Set("")
+					if changed {
+						au.submitEditEntry(q)
+					}
+				})
+			})
+		})
+	})
+}
+
+// settingsDialog edits the name, version and summary of the pack.
+func (au *authoring) settingsDialog() {
+	ui.Dialog(au.settingsOpen, func(panel ui.Element) {
+		panel.Style(s.Width(480))
+		ov := au.overview()
+		name, version, summary := ui.NewSignal(ov.Name), ui.NewSignal(ov.Version), ui.NewSignal(ov.Summary)
+		problem := ui.NewSignal("")
+		ui.Column().Style(s.Gap(12)).Children(func() {
+			ui.Text("Pack settings").Style(s.FontSize(18), s.FontWeight(s.Bold))
+			ui.TextInput(name).Label("Name").Placeholder("Name")
+			ui.TextInput(version).Label("Version").Placeholder("Version")
+			ui.TextInput(summary).Label("Summary").Placeholder("A line about the pack")
+			ui.Show(func() bool { return problem.Get() != "" }, func() {
+				ui.Text(problem.Get).Style(s.TextColor(s.Palette.Danger))
+			})
+			ui.Row().Style(s.Gap(8), s.Justify(s.End)).Children(func() {
+				ui.Button("Cancel").OnClick(func() { au.settingsOpen.Set(false) })
+				ui.PrimaryButton("Save").OnClick(func() {
+					q, msg := packRequest(ov, name.Get(), version.Get(), summary.Get())
+					if msg != "" {
+						problem.Set(msg)
+						return
+					}
+					au.settingsOpen.Set(false)
+					if q.Name != nil || q.Version != nil || q.Summary != nil {
+						au.submitEditPack(q)
+					}
+				})
+			})
+		})
+	})
+}
+
+// packRequest is what changes the pack from how it is to how the dialog has it,
+// or what is wrong with the dialog's values.
+func packRequest(ov app.OverviewResult, name, version, summary string) (app.EditPackRequest, string) {
+	name, version, summary = strings.TrimSpace(name), strings.TrimSpace(version), strings.TrimSpace(summary)
+	var q app.EditPackRequest
+	switch {
+	case name == "" || len([]rune(name)) > 100:
+		return q, "The name takes 1 to 100 characters."
+	case version == "" || len([]rune(version)) > 64:
+		return q, "The version takes 1 to 64 characters."
+	case len([]rune(summary)) > 256:
+		return q, "The summary takes up to 256 characters."
+	}
+	if name != ov.Name {
+		q.Name = &name
+	}
+	if version != ov.Version {
+		q.Version = &version
+	}
+	if summary != ov.Summary {
+		q.Summary = &summary
+	}
+	return q, ""
+}
+
+// typeOfChoice maps what the type selector shows to the entry type.
+func typeOfChoice(choice string) model.Type {
+	switch choice {
+	case "resourcepacks":
+		return model.TypeResourcePack
+	case "shaders":
+		return model.TypeShader
+	default:
+		return model.TypeMod
+	}
+}
+
+var addTypes = []string{"mods", "resourcepacks", "shaders"}
+
+// sortedKeys is the keys of a set in a fixed order.
+func sortedKeys(set *ui.Set[string]) []string {
+	keys := set.Keys()
+	slices.Sort(keys)
+	return keys
+}
+
+// room is a height that follows the window: what is left of it once the part of
+// a dialog that does not scale has its share, kept between least and most. Made
+// while a view is made.
+func room(taken, least, most float32) func() float32 {
+	size := ui.Current().Size()
+	return func() float32 { return min(most, max(least, size.Get().Height-taken)) }
+}

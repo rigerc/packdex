@@ -318,3 +318,16 @@ func TestTaskProgressAndHint(t *testing.T) {
 		t.Errorf("%+v", v)
 	}
 }
+
+func TestKindsThatChangeAPack(t *testing.T) {
+	for _, k := range []Kind{KindAdd, KindRemove, KindUpdate, KindVersions, KindPin, KindPair, KindEdit} {
+		if !k.ChangesPack() || k.Label() == string(k) {
+			t.Errorf("%s: changes = %t, label %q", k, k.ChangesPack(), k.Label())
+		}
+	}
+	for _, k := range []Kind{KindPlay, KindPrepare, KindStop} {
+		if k.ChangesPack() {
+			t.Errorf("%s changes a pack", k)
+		}
+	}
+}

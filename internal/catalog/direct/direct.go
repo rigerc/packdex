@@ -107,7 +107,7 @@ func merge(lists [][]platform.Project, limit int) []catalog.Hit {
 				Summary:  p.Summary,
 				From:     []string{string(p.Source)},
 				PageURL:  p.PageURL,
-				Rating:   nil,
+				Rating:   nil, IconURL: p.IconURL, Downloads: p.Downloads,
 			})
 		}
 	}

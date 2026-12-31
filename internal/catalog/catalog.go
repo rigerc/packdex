@@ -55,6 +55,10 @@ type Hit struct {
 	From     []string // "moddex", "modrinth", "curseforge"
 	PageURL  string
 	Rating   *Rating
+	// IconURL is the project's icon on its platform, and Downloads how often it
+	// was downloaded. Both are zero when the catalog does not know them.
+	IconURL   string
+	Downloads int64
 }
 
 // Disclosure is a ModDex note such as telemetry or AI use.

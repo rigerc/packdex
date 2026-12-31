@@ -5,6 +5,7 @@ import (
 	"slices"
 
 	"github.com/rigerc/packdex/internal/lock"
+	"github.com/rigerc/packdex/internal/manifest"
 	"github.com/rigerc/packdex/internal/model"
 )
 
@@ -29,6 +30,10 @@ type ListEntry struct {
 	// Minecraft is set when the file is for another version than the pack.
 	Minecraft string `json:"minecraft,omitempty"`
 	Optional  bool   `json:"optional"`
+	// Pin is the version, file or tag that the entry is held at.
+	Pin string `json:"pin,omitempty"`
+	// Channel is the release channel the entry asks for, when it names one.
+	Channel model.Channel `json:"channel,omitempty"`
 	// Locked is false for a manifest entry the lock does not have yet.
 	Locked bool `json:"locked"`
 }
@@ -63,7 +68,8 @@ func (d *Deps) List(q ListRequest) (ListResult, []model.Warning, error) {
 		rule, _, _ := p.Manifest.Find(key)
 		rows[key] = ListEntry{
 			Key: key, Type: e.Type, Name: e.Name, Version: e.Version, Side: e.EffectiveSide(p.Manifest, key),
-			Source: e.Source, Pairing: e.Pairing, Dependency: e.Request == nil, Minecraft: e.Minecraft, Optional: rule.Optional, Locked: true,
+			Source: e.Source, Pairing: e.Pairing, Dependency: e.Request == nil, Minecraft: e.Minecraft, Optional: rule.Optional,
+			Pin: pinOf(rule), Channel: rule.Channel, Locked: true,
 		}
 	}
 	for _, t := range model.Types() {
@@ -71,7 +77,7 @@ func (d *Deps) List(q ListRequest) (ListResult, []model.Warning, error) {
 			if _, ok := rows[key]; !ok {
 				rows[key] = ListEntry{
 					Key: key, Type: t, Name: "", Version: "", Side: rule.Side, Source: rule.Source, Pairing: "",
-					Dependency: false, Minecraft: "", Optional: rule.Optional, Locked: false,
+					Dependency: false, Minecraft: "", Optional: rule.Optional, Pin: pinOf(rule), Channel: rule.Channel, Locked: false,
 				}
 			}
 		}
@@ -85,4 +91,12 @@ func (d *Deps) List(q ListRequest) (ListResult, []model.Warning, error) {
 		res.Entries = append(res.Entries, row)
 	}
 	return res, warnings, nil
+}
+
+// pinOf is what holds a manifest entry at one version.
+func pinOf(rule manifest.Entry) string {
+	if rule.Pin != "" {
+		return rule.Pin
+	}
+	return rule.Tag
 }

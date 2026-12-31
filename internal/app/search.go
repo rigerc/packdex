@@ -1,6 +1,7 @@
 package app
 
 import (
+	"cmp"
 	"context"
 
 	"github.com/rigerc/packdex/internal/catalog"
@@ -16,7 +17,15 @@ type SearchOptions struct {
 	Query string
 	Type  model.Type // "" means mod
 	Limit int
+	// Offset skips that many of the first results, to show the next ones. The
+	// platforms answer with 50 to 100 results at most, so an offset reaches
+	// that far and no further.
+	Offset int
 }
+
+// searchPage is how many results a page has when an offset is given without a
+// limit.
+const searchPage = 20
 
 // Rating is a ModDex review summary with its attribution.
 type Rating struct {
@@ -37,6 +46,9 @@ type SearchHit struct {
 	ModrinthID   string     `json:"modrinth_id,omitempty"`
 	CurseForgeID string     `json:"curseforge_id,omitempty"`
 	Rating       *Rating    `json:"rating"` // null: unavailable
+	// IconURL is on the platform's own host, and Downloads is what it counts.
+	IconURL   string `json:"icon_url,omitempty"`
+	Downloads int64  `json:"downloads,omitempty"`
 }
 
 // SearchResult is the data of packdex search.
@@ -60,6 +72,11 @@ func (d *Deps) Search(ctx context.Context, dir string, o SearchOptions) (SearchR
 		o.Type = model.TypeMod
 	}
 	q := platform.Query{Text: o.Query, Type: o.Type, Minecraft: "", Loader: "", Limit: o.Limit}
+	limit := o.Limit
+	if o.Offset > 0 {
+		limit = cmp.Or(o.Limit, searchPage)
+		q.Limit = o.Offset + limit
+	}
 	pack, err := d.openIfClear(dir)
 	switch {
 	case model.CodeOf(err) == model.CodePackNotFound:
@@ -76,10 +93,15 @@ func (d *Deps) Search(ctx context.Context, dir string, o SearchOptions) (SearchR
 	if err != nil {
 		return out, err
 	}
+	hits = hits[min(max(o.Offset, 0), len(hits)):]
+	if limit > 0 && len(hits) > limit {
+		hits = hits[:limit]
+	}
 	for _, h := range hits {
 		out.Hits = append(out.Hits, SearchHit{
 			Name: h.Identity.Name, Slug: h.Identity.Slug, Type: h.Identity.Type, Summary: h.Summary, From: h.From,
 			PageURL: h.PageURL, ModrinthID: h.Identity.ModrinthID, CurseForgeID: h.Identity.CurseForgeID, Rating: ratingOf(h.Rating),
+			IconURL: h.IconURL, Downloads: h.Downloads,
 		})
 	}
 	return out, nil

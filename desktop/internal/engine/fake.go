@@ -2,6 +2,9 @@ package engine
 
 import (
 	"context"
+	"fmt"
+	"slices"
+	"strings"
 	"sync"
 
 	"github.com/rigerc/packdex/internal/app"
@@ -32,6 +35,168 @@ type Fake struct {
 	ConfigSetCalls []ConfigSetCall
 
 	config map[string]app.ConfigEntry
+
+	// Each of these answers its call when set; the call is recorded either way.
+	SearchFn         func(ctx context.Context, dir string, o app.SearchOptions) (app.SearchResult, error)
+	InfoFn           func(ctx context.Context, dir, ref string) (app.InfoResult, error)
+	AddFn            func(ctx context.Context, dir string, o app.AddOptions) (app.AddResult, []model.Warning, error)
+	RemoveFn         func(ctx context.Context, dir string, keys []string) (app.RemoveResult, []model.Warning, error)
+	UpdateFn         func(ctx context.Context, dir string, keys []string, check, force bool) (app.UpdateResult, []model.Warning, error)
+	UpdateVersionsFn func(ctx context.Context, q app.VersionsRequest) (app.VersionsResult, []model.Warning, error)
+	MinecraftFn      func(ctx context.Context) ([]string, error)
+	LoaderFn         func(ctx context.Context, loader, minecraft string) ([]string, error)
+	PinFn            func(ctx context.Context, dir, key, version string, remove bool) (app.PinResult, []model.Warning, error)
+	PairFn           func(ctx context.Context, dir, key, fileID string) (app.PairResult, []model.Warning, error)
+	EditEntryFn      func(ctx context.Context, q app.EditEntryRequest) (app.EditEntryResult, []model.Warning, error)
+	EditPackFn       func(q app.EditPackRequest) (app.EditPackResult, error)
+
+	// Calls lists the calls of the methods above, in order, as "Name dir key…".
+	Calls []string
+}
+
+// record notes a call. Nothing is held while a Fn runs.
+func (f *Fake) record(call string) {
+	f.mu.Lock()
+	f.Calls = append(f.Calls, call)
+	f.mu.Unlock()
+}
+
+// CallsOf returns the recorded calls that start with name.
+func (f *Fake) CallsOf(name string) []string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	var out []string
+	for _, c := range f.Calls {
+		if c == name || strings.HasPrefix(c, name+" ") {
+			out = append(out, c)
+		}
+	}
+	return out
+}
+
+// Search answers with SearchFn.
+func (f *Fake) Search(ctx context.Context, dir string, o app.SearchOptions) (app.SearchResult, error) {
+	f.record(fmt.Sprintf("Search %s %q type=%s offset=%d", dir, o.Query, o.Type, o.Offset))
+	if f.SearchFn != nil {
+		return f.SearchFn(ctx, dir, o)
+	}
+	return app.SearchResult{}, nil
+}
+
+// Info answers with InfoFn.
+func (f *Fake) Info(ctx context.Context, dir, ref string) (app.InfoResult, error) {
+	f.record("Info " + dir + " " + ref)
+	if f.InfoFn != nil {
+		return f.InfoFn(ctx, dir, ref)
+	}
+	return app.InfoResult{}, nil
+}
+
+// Add answers with AddFn.
+func (f *Fake) Add(ctx context.Context, dir string, o app.AddOptions) (app.AddResult, []model.Warning, error) {
+	f.record(fmt.Sprintf("Add %s %s dry=%t", dir, strings.Join(o.Refs, ","), o.DryRun))
+	if f.AddFn != nil {
+		return f.AddFn(ctx, dir, o)
+	}
+	return app.AddResult{DryRun: o.DryRun}, nil, nil
+}
+
+// Remove answers with RemoveFn.
+func (f *Fake) Remove(ctx context.Context, dir string, keys []string) (app.RemoveResult, []model.Warning, error) {
+	f.record("Remove " + dir + " " + strings.Join(keys, ","))
+	if f.RemoveFn != nil {
+		return f.RemoveFn(ctx, dir, keys)
+	}
+	return app.RemoveResult{}, nil, nil
+}
+
+// Update answers with UpdateFn.
+func (f *Fake) Update(ctx context.Context, dir string, keys []string, check, force bool) (app.UpdateResult, []model.Warning, error) {
+	f.record(fmt.Sprintf("Update %s %s check=%t force=%t", dir, strings.Join(keys, ","), check, force))
+	if f.UpdateFn != nil {
+		return f.UpdateFn(ctx, dir, keys, check, force)
+	}
+	return app.UpdateResult{Check: check}, nil, nil
+}
+
+// UpdateVersions answers with UpdateVersionsFn.
+func (f *Fake) UpdateVersions(ctx context.Context, q app.VersionsRequest) (app.VersionsResult, []model.Warning, error) {
+	f.record(fmt.Sprintf("UpdateVersions %s mc=%s loader=%s check=%t drop=%t", q.WorkDir, q.Minecraft, q.LoaderVersion, q.Check, q.DropMissing))
+	if f.UpdateVersionsFn != nil {
+		return f.UpdateVersionsFn(ctx, q)
+	}
+	return app.VersionsResult{Check: q.Check}, nil, nil
+}
+
+// MinecraftVersions answers with MinecraftFn.
+func (f *Fake) MinecraftVersions(ctx context.Context) ([]string, error) {
+	f.record("MinecraftVersions")
+	if f.MinecraftFn != nil {
+		return f.MinecraftFn(ctx)
+	}
+	return nil, nil
+}
+
+// LoaderVersions answers with LoaderFn.
+func (f *Fake) LoaderVersions(ctx context.Context, loader, minecraft string) ([]string, error) {
+	f.record("LoaderVersions " + loader + " " + minecraft)
+	if f.LoaderFn != nil {
+		return f.LoaderFn(ctx, loader, minecraft)
+	}
+	return nil, nil
+}
+
+// Pin answers with PinFn.
+func (f *Fake) Pin(ctx context.Context, dir, key, version string, remove bool) (app.PinResult, []model.Warning, error) {
+	f.record(fmt.Sprintf("Pin %s %s version=%s remove=%t", dir, key, version, remove))
+	if f.PinFn != nil {
+		return f.PinFn(ctx, dir, key, version, remove)
+	}
+	return app.PinResult{Key: key}, nil, nil
+}
+
+// Pair answers with PairFn.
+func (f *Fake) Pair(ctx context.Context, dir, key, fileID string) (app.PairResult, []model.Warning, error) {
+	f.record("Pair " + dir + " " + key + " " + fileID)
+	if f.PairFn != nil {
+		return f.PairFn(ctx, dir, key, fileID)
+	}
+	return app.PairResult{}, nil, nil
+}
+
+// EditEntry answers with EditEntryFn.
+func (f *Fake) EditEntry(ctx context.Context, q app.EditEntryRequest) (app.EditEntryResult, []model.Warning, error) {
+	var parts []string
+	if q.Side != nil {
+		parts = append(parts, "side="+string(*q.Side))
+	}
+	if q.Optional != nil {
+		parts = append(parts, fmt.Sprintf("optional=%t", *q.Optional))
+	}
+	if q.Channel != nil {
+		parts = append(parts, "channel="+string(*q.Channel))
+	}
+	f.record("EditEntry " + q.WorkDir + " " + q.Key + " " + strings.Join(parts, " "))
+	if f.EditEntryFn != nil {
+		return f.EditEntryFn(ctx, q)
+	}
+	return app.EditEntryResult{Key: q.Key}, nil, nil
+}
+
+// EditPack answers with EditPackFn.
+func (f *Fake) EditPack(q app.EditPackRequest) (app.EditPackResult, error) {
+	var parts []string
+	for name, v := range map[string]*string{"name": q.Name, "version": q.Version, "summary": q.Summary} {
+		if v != nil {
+			parts = append(parts, name+"="+*v)
+		}
+	}
+	slices.Sort(parts)
+	f.record("EditPack " + q.WorkDir + " " + strings.Join(parts, " "))
+	if f.EditPackFn != nil {
+		return f.EditPackFn(q)
+	}
+	return app.EditPackResult{}, nil
 }
 
 // WhyCall records a Why call.
