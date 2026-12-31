@@ -7,6 +7,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -441,5 +442,30 @@ func TestExportRecommendsMemory(t *testing.T) {
 	_, files, _ = export(t, o)
 	if text := files["manifest.json"]; strings.Contains(text, "recommendedRam") {
 		t.Error(text)
+	}
+}
+
+// A start script must still start after it went through a zip.
+func TestExportKeepsExecutable(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Windows has no executable bit")
+	}
+	o := tablePack(t)
+	writeFiles(t, o.PackDir, map[string]string{"files/server/start.sh": "#!/bin/sh\n"})
+	if err := os.Chmod(filepath.Join(o.PackDir, "files", "server", "start.sh"), 0o700); err != nil { //nolint:gosec // the bit under test
+		t.Fatal(err)
+	}
+	for target, script := range map[Target]string{TargetServer: "start.sh", TargetModrinth: "server-overrides/start.sh"} {
+		o.Target = target
+		report, _, _ := export(t, o)
+		for name, mode := range zipModes(t, report.Output) {
+			want := os.FileMode(0o644)
+			if name == script {
+				want = 0o755
+			}
+			if mode != want {
+				t.Errorf("%s: %s has mode %v, want %v", target, name, mode, want)
+			}
+		}
 	}
 }

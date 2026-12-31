@@ -618,7 +618,8 @@ downloaded for it.
 
 ## 6. Import and export
 
-Exports MUST be reproducible: fixed zip timestamps (1980-01-01), sorted entries, no local paths.
+Exports MUST be reproducible: fixed zip timestamps (1980-01-01), sorted entries, no local paths. A file of `files/` that
+is executable is stored as executable; everything else is not.
 Default name: `dist/<slug of name>-<version>-<target>.<ext>`.
 
 ### 6.1 Modrinth `.mrpack`

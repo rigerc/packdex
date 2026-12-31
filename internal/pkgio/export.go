@@ -99,13 +99,16 @@ type localFile struct {
 	rel  string // slash path in the game folder
 	abs  string
 	data []byte // the content when it is not that of abs
+	exec bool   // the file under files/ is executable
 }
 
 func (f localFile) entry(prefix string) zipEntry {
 	if f.data != nil {
 		return dataEntry(prefix+f.rel, f.data)
 	}
-	return fileEntry(prefix+f.rel, f.abs)
+	e := fileEntry(prefix+f.rel, f.abs)
+	e.exec = f.exec
+	return e
 }
 
 type plan struct {
@@ -409,7 +412,11 @@ func collectFiles(o ExportOptions, p *plan, installed map[string]string) error {
 			if key, ok := installed[model.FoldPath(rel)]; ok {
 				return failf(model.CodeConflict, "Remove the file or the entry", "files/%s/%s has the same path as the entry %s", side, rel, key)
 			}
-			p.files[side] = append(p.files[side], localFile{rel: rel, abs: abs, data: nil})
+			info, err := d.Info()
+			if err != nil {
+				return err
+			}
+			p.files[side] = append(p.files[side], localFile{rel: rel, abs: abs, data: nil, exec: info.Mode()&0o111 != 0})
 			return nil
 		})
 		if err != nil {

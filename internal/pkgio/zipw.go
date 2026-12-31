@@ -22,14 +22,15 @@ type zipEntry struct {
 	name string
 	data []byte
 	path string // used when set
+	exec bool   // stored as executable
 }
 
 func dataEntry(name string, data []byte) zipEntry {
-	return zipEntry{name: name, data: data, path: ""}
+	return zipEntry{name: name, data: data, path: "", exec: false}
 }
 
 func fileEntry(name, abs string) zipEntry {
-	return zipEntry{name: name, data: nil, path: abs}
+	return zipEntry{name: name, data: nil, path: abs, exec: false}
 }
 
 // writeZip writes a reproducible archive: the same entries give the same bytes.
@@ -68,6 +69,9 @@ func addEntry(zw *zip.Writer, e zipEntry) error {
 	}
 	h.ModifiedDate = dosEpoch //nolint:staticcheck // the only way to set a date without an extended field
 	h.SetMode(0o644)
+	if e.exec {
+		h.SetMode(0o755)
+	}
 	w, err := zw.CreateHeader(&h)
 	if err != nil {
 		return err
