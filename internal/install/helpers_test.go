@@ -176,3 +176,10 @@ func errorText(err error) string {
 	}
 	return me.Error() + "\n" + me.Hint
 }
+
+func removeIn(t *testing.T, root, rel string) {
+	t.Helper()
+	if err := os.Remove(filepath.Join(root, filepath.FromSlash(rel))); err != nil {
+		t.Fatal(err)
+	}
+}

@@ -41,6 +41,8 @@ Every jar in it is redistributed, so the table applies to all of them.
 
 ## Before you publish
 
+- If the pack has an `options.txt`, add a mod that protects the players' own
+  settings. See [default options](/packdex/guides/default-options/).
 - packdex warns about pairs that were matched by size only, or not yet looked
   up. Those two files may differ.
 - The CurseForge loader ID for Minecraft 1.20.1 is unverified.

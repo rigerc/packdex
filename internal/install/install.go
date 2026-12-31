@@ -1,9 +1,11 @@
 package install
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"maps"
 	"os"
@@ -118,7 +120,7 @@ func dryRun(game string, opts Options) (Result, error) {
 // moves reports whether an action touches a game file.
 func moves(a Action) bool {
 	switch a.Op {
-	case OpWrite, OpReplace, OpBackup, OpDelete:
+	case OpWrite, OpReplace, OpBackup, OpMerge, OpDelete:
 		return true
 	case OpKeep:
 		return !a.NewDone
@@ -145,6 +147,11 @@ func plan(game string, opts Options) (Result, State, error) {
 		return res, State{}, err
 	}
 	res.Actions = PlanInstall(want, state, disk)
+	if want.Side == model.SideClient {
+		if err := planOptions(game, want, res.Actions); err != nil {
+			return res, State{}, err
+		}
+	}
 	if err := checkBlocked(game, res.Actions); err != nil {
 		return res, State{}, err
 	}
@@ -262,6 +269,12 @@ func apply(ctx context.Context, game string, opts Options, next State, res *Resu
 	}
 	a.tx.State = string(data)
 	ops, sources := operations(res.Actions)
+	merged := map[string][]byte{}
+	for _, action := range res.Actions {
+		if action.Op == OpMerge {
+			merged[action.Path] = action.Content
+		}
+	}
 	a.tx.Ops = ops
 	old, err := os.ReadFile(a.meta(stateName))
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
@@ -270,7 +283,7 @@ func apply(ctx context.Context, game string, opts Options, next State, res *Resu
 	if len(ops) == 0 && string(old) == a.tx.State {
 		return nil
 	}
-	if err := a.stage(ctx, opts, sources); err != nil {
+	if err := a.stage(ctx, opts, sources, merged); err != nil {
 		return err
 	}
 	if err := a.unchanged(); err != nil {
@@ -312,6 +325,11 @@ func operations(actions []Action) (ops []txOp, sources []string) {
 				Remove: a.Disk.Name, RemoveSHA: a.Disk.SHA512, Backup: a.Op == OpBackup,
 				Write: a.Path, WriteSHA: sum,
 			}, a.Path)
+		case OpMerge:
+			add(txOp{
+				Remove: a.Disk.Name, RemoveSHA: a.Disk.SHA512, Backup: true,
+				Write: a.Path, WriteSHA: hashOf(a.Content),
+			}, a.Path)
 		case OpDelete:
 			add(txOp{Remove: a.Disk.Name, RemoveSHA: a.Disk.SHA512, Backup: false, Write: "", WriteSHA: ""}, "")
 		case OpKeep:
@@ -339,8 +357,9 @@ func backupID(dir string, now time.Time) string {
 	return id
 }
 
-// stage downloads and copies every new file into staging and verifies it.
-func (a *applier) stage(ctx context.Context, opts Options, sources []string) error {
+// stage downloads and copies every new file into staging and verifies it. merged
+// holds the content of files that packdex made itself, by path.
+func (a *applier) stage(ctx context.Context, opts Options, sources []string, merged map[string][]byte) error {
 	downloads := map[string]model.FileRef{}
 	for _, p := range sources {
 		if f, ok := opts.Wanted.Files[p]; ok && f.From.Entry != "" {
@@ -369,7 +388,14 @@ func (a *applier) stage(ctx context.Context, opts Options, sources []string) err
 		if f.From.Entry != "" {
 			source = fetched[f.From.Entry].Path
 		}
-		if err := a.stageOne(i, source, f); err != nil {
+		content, isMerged := merged[p]
+		var err error
+		if isMerged {
+			err = a.stageFrom(i, bytes.NewReader(content), f)
+		} else {
+			err = a.stageOne(i, source, f)
+		}
+		if err != nil {
 			return errors.Join(err, os.RemoveAll(a.meta(stagingName)))
 		}
 		if err := a.step("staged %d", i); err != nil {
@@ -385,6 +411,10 @@ func (a *applier) stageOne(i int, source string, f WantedFile) error {
 		return ioFail(err, "cannot read %s%s", f.From.File, f.From.Entry)
 	}
 	defer func() { _ = in.Close() }()
+	return a.stageFrom(i, in, f)
+}
+
+func (a *applier) stageFrom(i int, in io.Reader, f WantedFile) error {
 	// A replaced file keeps its permissions, such as a private server.properties.
 	mode := fileMode
 	if f.Exec {

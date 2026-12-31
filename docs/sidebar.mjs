@@ -8,6 +8,7 @@ const sidebar = [
   { label: 'Install', link: '/install' },
   { label: 'Guides', items: [
     { label: 'Importing', link: '/guides/importing' },
+    { label: 'Default options', link: '/guides/default-options' },
     { label: 'Exporting', link: '/guides/exporting' },
     { label: 'Publishing a page', link: '/guides/publishing-a-page' },
     { label: 'Servers', link: '/guides/servers' },

@@ -2,7 +2,9 @@ package app
 
 import (
 	"path/filepath"
+	"slices"
 
+	"github.com/rigerc/packdex/internal/gameopts"
 	"github.com/rigerc/packdex/internal/install"
 	"github.com/rigerc/packdex/internal/model"
 )
@@ -12,6 +14,7 @@ type CaptureRequest struct {
 	WorkDir string
 	Side    model.Side // "" is client
 	Paths   []string   // game folder paths; none only lists
+	Options []string   // globs over the keys of options.txt; implies its path
 }
 
 // CapturedFile is a game file that differs from the pack.
@@ -37,6 +40,19 @@ func (d *Deps) Capture(q CaptureRequest) (CaptureResult, error) {
 	if q.Side != model.SideClient && q.Side != model.SideServer {
 		return res, usage("--side must be client or server", "")
 	}
+	if len(q.Options) > 0 {
+		if q.Side != model.SideClient {
+			return res, usage("--option is for the client", "A server has no options.txt")
+		}
+		for _, pattern := range q.Options {
+			if gameopts.CheckPattern(pattern) != nil {
+				return res, usage("--option "+pattern+" is not a valid pattern", "Use a key or a glob, such as 'key_*'")
+			}
+		}
+		if !slices.Contains(q.Paths, gameopts.Filename) {
+			q.Paths = append(slices.Clone(q.Paths), gameopts.Filename)
+		}
+	}
 	root, err := FindPack(q.WorkDir)
 	if err != nil {
 		return res, err
@@ -61,7 +77,7 @@ func (d *Deps) Capture(q CaptureRequest) (CaptureResult, error) {
 			Entries: nil, Err: nil,
 		}
 	}
-	done, err := install.Capture(install.CaptureOptions{GameDir: res.GameDir, PackDir: root, State: state, Paths: q.Paths})
+	done, err := install.Capture(install.CaptureOptions{GameDir: res.GameDir, PackDir: root, State: state, Paths: q.Paths, Options: q.Options})
 	if err != nil {
 		return res, err
 	}

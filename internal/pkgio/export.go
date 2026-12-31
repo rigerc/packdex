@@ -12,6 +12,7 @@ import (
 	"strings"
 
 	"github.com/rigerc/packdex/internal/fetch"
+	"github.com/rigerc/packdex/internal/gameopts"
 	"github.com/rigerc/packdex/internal/license"
 	"github.com/rigerc/packdex/internal/lock"
 	"github.com/rigerc/packdex/internal/manifest"
@@ -25,6 +26,7 @@ const (
 	WarnOptionalBundled model.Code = "optional_bundled"
 	WarnLoaderID        model.Code = "loader_id_unverified"
 	WarnImport          model.Code = "import_adjusted"
+	WarnOptions         model.Code = "options_replaced"
 )
 
 // Fetcher downloads verified files; *fetch.Fetcher satisfies it.
@@ -94,8 +96,16 @@ func (it item) path() string { return it.entry.Type.Folder() + "/" + it.ref.File
 
 // localFile is a file under files/.
 type localFile struct {
-	rel string // slash path in the game folder
-	abs string
+	rel  string // slash path in the game folder
+	abs  string
+	data []byte // the content when it is not that of abs
+}
+
+func (f localFile) entry(prefix string) zipEntry {
+	if f.data != nil {
+		return dataEntry(prefix+f.rel, f.data)
+	}
+	return fileEntry(prefix+f.rel, f.abs)
 }
 
 type plan struct {
@@ -211,7 +221,10 @@ func makePlan(o ExportOptions, report *Report) (plan, error) {
 			Entries: unproven,
 		})
 	}
-	return p, collectFiles(o, &p, paths)
+	if err := collectFiles(o, &p, paths); err != nil {
+		return p, err
+	}
+	return p, routeOptions(o, &p, report)
 }
 
 func decideBundle(report *Report, it item) {
@@ -274,7 +287,11 @@ func verdict(o ExportOptions, report *Report) error {
 	var keys []string
 	for _, w := range report.Warnings {
 		// The loader ID note is about packdex itself; strict cannot fix it.
-		if w.Code != WarnLoaderID {
+		switch w.Code {
+		case WarnLoaderID:
+		case WarnOptions, gameopts.WarnNoVersion:
+			keys = append(keys, gameopts.Filename)
+		default:
 			keys = append(keys, w.Entries...)
 		}
 	}
@@ -392,7 +409,7 @@ func collectFiles(o ExportOptions, p *plan, installed map[string]string) error {
 			if key, ok := installed[model.FoldPath(rel)]; ok {
 				return failf(model.CodeConflict, "Remove the file or the entry", "files/%s/%s has the same path as the entry %s", side, rel, key)
 			}
-			p.files[side] = append(p.files[side], localFile{rel: rel, abs: abs})
+			p.files[side] = append(p.files[side], localFile{rel: rel, abs: abs, data: nil})
 			return nil
 		})
 		if err != nil {

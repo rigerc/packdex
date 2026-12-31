@@ -54,6 +54,7 @@ explicit requirement.
   downloads, jar metadata and hashes.
 - `internal/install/`: install plan, transaction, state, `local.toml`, Git
   sources.
+- `internal/gameopts/`: combines `options.txt` files; no I/O.
 - `internal/pkgio/`, `internal/license/`: importers, exporters, bundling rules.
 - `internal/site/`: the web page of a pack; no network code. `assets/` has its
   template, styles, script and font.

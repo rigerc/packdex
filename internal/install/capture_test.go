@@ -32,7 +32,7 @@ func TestCapture(t *testing.T) {
 		"cache/x": "x", "debug.log": "x",
 	})
 	capture := func(paths ...string) (CaptureResult, error) {
-		return Capture(CaptureOptions{GameDir: dir, PackDir: opts.PackDir, State: state, Paths: paths})
+		return Capture(CaptureOptions{GameDir: dir, PackDir: opts.PackDir, State: state, Paths: paths, Options: nil})
 	}
 	list, err := capture()
 	if err != nil {
