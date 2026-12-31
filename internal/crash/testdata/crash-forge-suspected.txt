@@ -1,0 +1,25 @@
+---- Minecraft Crash Report ----
+// Quite honestly, I wouldn't worry myself about that.
+
+Time: 2025-02-03 09:15:42
+Description: Ticking entity
+
+java.lang.NullPointerException: Cannot invoke "net.minecraft.client.KeyMapping.consumeClick()" because "com.example.OculusClient.KEY" is null
+	at com.example.oculus.OculusClient.tick(OculusClient.java:59) ~[oculus-mc1.20.1-1.8.0.jar%23112!/:?] {re:classloading}
+	at net.minecraft.client.Minecraft.m_91271_(Minecraft.java:1000) ~[client-1.20.1.jar%23500!/:?] {re:classloading}
+
+A detailed walkthrough of the error, its code path and all known details is as follows:
+---------------------------------------------------------------------------------------
+
+-- Head --
+Thread: Render thread
+Suspected Mods: Oculus (oculus), Version: 1.8.0
+Stacktrace:
+	at com.example.oculus.OculusClient.tick(OculusClient.java:59) ~[oculus-mc1.20.1-1.8.0.jar%23112!/:?] {re:classloading}
+
+-- System Details --
+Details:
+	Minecraft Version: 1.20.1
+	Mod List: 
+		oculus-mc1.20.1-1.8.0.jar                     |Oculus                        |oculus                        |1.8.0               |Manifest: NOSIGNATURE
+		embeddium-0.3.31.jar                          |Embeddium                     |embeddium                     |0.3.31              |Manifest: NOSIGNATURE

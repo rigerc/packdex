@@ -168,6 +168,7 @@ func TestRunCheckStopsOnceReady(t *testing.T) {
 
 func TestRunOutcomes(t *testing.T) {
 	const reason = "Mod jei requires mezz_config 0.6.10 or above, and below 1.0.0; Currently, mezz_config is not installed"
+	const suspected = "Suspected mod: jei (jei-1.21.1-neoforge-19.76.1.484.jar)"
 	const report = "crash-reports/crash-2026-12-29_21.11.35-fml.txt"
 	for _, tc := range []struct {
 		mode    string
@@ -176,8 +177,8 @@ func TestRunOutcomes(t *testing.T) {
 		reasons []string
 		tail    string
 	}{
-		{"missing", flags{ready: false, stopped: false, timedOut: false, killed: false}, report, []string{reason}, "Failed to start"},
-		{"crash-on-stop", flags{ready: true, stopped: true, timedOut: false, killed: false}, report, []string{reason}, "Stopping"},
+		{"missing", flags{ready: false, stopped: false, timedOut: false, killed: false}, report, []string{reason, suspected}, "Failed to start"},
+		{"crash-on-stop", flags{ready: true, stopped: true, timedOut: false, killed: false}, report, []string{reason, suspected}, "Stopping"},
 		{"exit-on-stop", flags{ready: true, stopped: true, timedOut: false, killed: false}, "",
 			[]string{"the server ended with exit status 3"}, "Stopping"},
 		{"jvm", flags{ready: false, stopped: false, timedOut: false, killed: false}, "",

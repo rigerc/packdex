@@ -110,9 +110,15 @@ func TestLoaderRefusals(t *testing.T) {
 
 func TestReportOfAMissingDependency(t *testing.T) {
 	data := Read("testdata", "crash-missing-dependency.txt")
-	want := []string{"Mod jei requires mezz_config 0.6.10 or above, and below 1.0.0; Currently, mezz_config is not installed"}
+	want := []string{
+		"Mod jei requires mezz_config 0.6.10 or above, and below 1.0.0; Currently, mezz_config is not installed",
+		"Suspected mod: jei (jei-1.21.1-neoforge-19.76.1.484.jar)",
+	}
 	if got := Reasons(data); !slices.Equal(got, want) {
 		t.Errorf("got %q", got)
+	}
+	if got := SuspectedMods(data); !slices.Equal(got, []string{"jei (jei-1.21.1-neoforge-19.76.1.484.jar)"}) {
+		t.Errorf("suspects %q", got)
 	}
 }
 

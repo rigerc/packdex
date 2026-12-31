@@ -9,6 +9,7 @@ import (
 	"os"
 	"path"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 	"unicode"
@@ -17,9 +18,10 @@ import (
 )
 
 const (
-	crashDir   = "crash-reports"
-	crashLimit = 1 << 20 // bytes of a report that are read
-	maxReasons = 20
+	crashDir    = "crash-reports"
+	crashLimit  = 1 << 20 // bytes of a report that are read
+	maxReasons  = 20
+	maxSuspects = 5
 	// MaxText is the most characters that CleanText keeps.
 	MaxText = 500
 )
@@ -168,33 +170,44 @@ func quiltFailures(lines []string) []string {
 }
 
 // Reasons finds what a report blames: the loader's loading failures, or else
-// the description and exception of an ordinary crash. There are at most 20.
+// the description and exception of an ordinary crash, and the suspected mods
+// that the report names. There are at most 20.
 func Reasons(report string) []string {
 	lines := strings.Split(report, "\n")
+	var reasons []string
 	if failures := loadingFailures(lines); len(failures) > 0 {
-		return failures
-	}
-	if failures := quiltFailures(lines); len(failures) > 0 {
-		return failures
-	}
-	for i, line := range lines {
-		description, ok := strings.CutPrefix(line, "Description:")
-		if !ok {
-			continue
-		}
-		reason := CleanText(description)
-		for _, next := range lines[i+1:] {
-			if exception := CleanText(next); exception != "" {
-				reason = clip(reason + ": " + exception)
-				break
+		reasons = failures
+	} else if failures := quiltFailures(lines); len(failures) > 0 {
+		reasons = failures
+	} else {
+		for i, line := range lines {
+			description, ok := strings.CutPrefix(line, "Description:")
+			if !ok {
+				continue
 			}
+			reason := CleanText(description)
+			for _, next := range lines[i+1:] {
+				if exception := CleanText(next); exception != "" {
+					reason = clip(reason + ": " + exception)
+					break
+				}
+			}
+			if reason != "" {
+				reasons = []string{reason}
+			}
+			break
 		}
-		if reason == "" {
-			return nil
-		}
-		return []string{reason}
 	}
-	return nil
+	for _, mod := range SuspectedMods(report) {
+		if len(reasons) >= maxReasons {
+			break
+		}
+		entry := "Suspected mod: " + mod
+		if !slices.Contains(reasons, entry) {
+			reasons = append(reasons, entry)
+		}
+	}
+	return reasons
 }
 
 func loadingFailures(lines []string) []string {
@@ -236,7 +249,10 @@ func cutFold(s, prefix string) (string, bool) {
 
 // CleanText makes text written by a mod safe to print: no escape sequences,
 // control or invisible formatting characters, and at most MaxText characters.
-func CleanText(s string) string {
+func CleanText(s string) string { return clip(cleanLine(s)) }
+
+// cleanLine is CleanText without the length limit, for reading a whole line.
+func cleanLine(s string) string {
 	s = ansi.Strip(strings.ToValidUTF8(s, ""))
 	s = strings.Map(func(r rune) rune {
 		switch {
@@ -247,7 +263,7 @@ func CleanText(s string) string {
 		}
 		return r
 	}, s)
-	return clip(strings.TrimSpace(s))
+	return strings.TrimSpace(s)
 }
 
 func clip(s string) string {
