@@ -2,13 +2,16 @@ package cli
 
 import (
 	"context"
+	"fmt"
 	"path/filepath"
 	"slices"
+	"strings"
 
 	"github.com/spf13/cobra"
 
 	"github.com/rigerc/packdex/internal/app"
 	"github.com/rigerc/packdex/internal/model"
+	"github.com/rigerc/packdex/internal/workspace"
 )
 
 func (r *runner) repoCommand() *cobra.Command {
@@ -16,9 +19,10 @@ func (r *runner) repoCommand() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "repo [dir]",
 		Short: "Create a workspace for several packs",
-		Long: "Create a workspace for several packs: a packs folder, scripts, docs and GitHub\n" +
-			"Actions. Existing files are kept. With prompts allowed, packdex asks for the pin\n" +
-			"when this build has no version to pin, and whether to add the Pages workflow.",
+		Long: "Create a workspace for several packs: a packs folder, scripts, docs, GitHub\n" +
+			"Actions, and AGENTS.md and the packdex skill for coding agents. Existing files\n" +
+			"are kept. With prompts allowed, packdex asks for the pin when this build has no\n" +
+			"version to pin, and whether to add the Pages workflow.",
 		Args: cobra.MaximumNArgs(1),
 	}
 	cmd.RunE = func(cmd *cobra.Command, args []string) error {
@@ -50,13 +54,13 @@ func (r *runner) repoCommand() *cobra.Command {
 						verb = "Would write"
 					}
 					p.line("%s %d files into %s", verb, len(res.Created)+len(res.Updated), res.Dir)
-					for _, f := range res.Created {
+					for _, f := range foldSkills(res.Created) {
 						p.line("  create %s", f)
 					}
-					for _, f := range res.Updated {
+					for _, f := range foldSkills(res.Updated) {
 						p.line("  update %s", f)
 					}
-					for _, f := range res.Skipped {
+					for _, f := range foldSkills(res.Skipped) {
 						p.line("  keep   %s", f)
 					}
 					if res.GitInitialized {
@@ -86,8 +90,30 @@ func (r *runner) repoCommand() *cobra.Command {
 	f.StringVar(&q.Pin, "pin", "", "packdex tag or commit that CI installs (default: this packdex's version)")
 	f.BoolVar(&q.NoCI, "no-ci", false, "write no GitHub Actions workflows")
 	f.BoolVar(&q.NoGit, "no-git", false, "do not run git init")
+	f.BoolVar(&q.NoSkills, "no-skills", false, "do not write the packdex skill for coding agents")
+	f.BoolVar(&q.UpdateSkills, "update-skills", false, "bring an existing packdex skill up to date")
 	f.BoolVar(&q.DryRun, "dry-run", false, "show what would happen and write nothing")
 	return cmd
+}
+
+// foldSkills replaces the many files of each skill folder with one line.
+func foldSkills(paths []string) []string {
+	var out []string
+	count := map[string]int{}
+	for _, path := range paths {
+		i := slices.IndexFunc(workspace.SkillDirs(), func(dir string) bool { return strings.HasPrefix(path, dir+"/") })
+		if i < 0 {
+			out = append(out, path)
+			continue
+		}
+		count[workspace.SkillDirs()[i]]++
+	}
+	for _, dir := range workspace.SkillDirs() {
+		if n := count[dir]; n > 0 {
+			out = append(out, fmt.Sprintf("%s/ (files: %d)", dir, n))
+		}
+	}
+	return out
 }
 
 // askRepo asks for what no flag gave and the folder does not hold yet. The

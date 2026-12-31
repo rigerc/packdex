@@ -18,3 +18,18 @@ func TestRepoWithoutGitInstalled(t *testing.T) {
 		t.Errorf("a repository is reported: %s", stdout)
 	}
 }
+
+// TestRepoFoldsTheSkill: the text has one line for each skill folder.
+func TestRepoFoldsTheSkill(t *testing.T) {
+	p := newEditPack(t)
+	args := []string{"repo", "../ws", "--pin", "v1.2.3", "--no-git"}
+	for _, verb := range []string{"create", "keep  "} {
+		code, stdout, stderr := p.run(args...)
+		if code != 0 {
+			t.Fatalf("exit %d: %s%s", code, stdout, stderr)
+		}
+		if !strings.Contains(stdout, "  "+verb+" .claude/skills/packdex/ (files: ") || strings.Contains(stdout, "SKILL.md") {
+			t.Errorf("want one line for the skill: %s", stdout)
+		}
+	}
+}

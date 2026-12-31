@@ -269,3 +269,51 @@ func readFile(t *testing.T, path string) string {
 	}
 	return string(data)
 }
+
+func TestRepoWritesForAgents(t *testing.T) {
+	skill := filepath.Join(".claude", "skills", "packdex", "SKILL.md")
+	dir := filepath.Join(t.TempDir(), "ws")
+	if _, _, err := runRepo(t, "v1.2.3", app.RepoRequest{Dir: dir, NoGit: true, NoSkills: true}); err != nil {
+		t.Fatal(err)
+	}
+	if !exists(t, filepath.Join(dir, "AGENTS.md")) || exists(t, filepath.Join(dir, skill)) {
+		t.Fatal("want AGENTS.md and no skill with NoSkills")
+	}
+	if _, _, err := runRepo(t, "v1.2.3", app.RepoRequest{Dir: dir, NoGit: true}); err != nil {
+		t.Fatal(err)
+	}
+	if !exists(t, filepath.Join(dir, skill)) {
+		t.Fatal("a later run did not add the skill")
+	}
+	if err := os.WriteFile(filepath.Join(dir, skill), []byte("old"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	res, _, err := runRepo(t, "v1.2.3", app.RepoRequest{Dir: dir, NoGit: true, UpdateSkills: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(res.Updated) != 1 || res.Updated[0] != filepath.ToSlash(skill) {
+		t.Errorf("updated: %v", res.Updated)
+	}
+}
+
+func TestRepoSkillFlagsConflict(t *testing.T) {
+	_, _, err := runRepo(t, "v1.2.3", app.RepoRequest{Dir: t.TempDir(), NoSkills: true, UpdateSkills: true})
+	if model.CodeOf(err) != model.CodeUsage {
+		t.Errorf("--no-skills with --update-skills: %v, want usage", err)
+	}
+}
+
+func TestRepoWarnsAboutALinkedSkillFolder(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.Symlink(t.TempDir(), filepath.Join(dir, ".claude")); err != nil {
+		t.Fatal(err)
+	}
+	res, warnings, err := runRepo(t, "v1.2.3", app.RepoRequest{Dir: dir, NoGit: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(warnings) != 1 || warnings[0].Code != app.WarnRepoSkill || slicesContainsPrefix(res.Created, ".claude/") {
+		t.Errorf("linked skill folder: %v, created %v", warnings, res.Created)
+	}
+}
