@@ -6,6 +6,9 @@
 {{- if .URL}}<a class="stop" href="{{.URL}}"{{if .Twin}} data-mod="{{.Twin}}"{{end}}>{{template "disc" .}}</a>
 {{- else}}<span class="stop"{{if .Twin}} data-mod="{{.Twin}}"{{end}}>{{template "disc" .}}</span>{{end}}</li>{{end -}}
 
+{{define "settings"}}<details class="pack-settings"><summary>Pack settings</summary><dl>
+{{- range .}}<div><dt>{{.Label}}</dt><dd>{{range .Flags}}<code>{{.}}</code> {{else}}{{.Value}}{{end}}</dd></div>{{end}}</dl></details>{{end -}}
+
 {{define "mesh"}}<div class="mesh" aria-hidden="true">{{range .}}<i style="{{.}}"></i>{{end}}</div>{{end -}}
 
 {{define "head"}}<script>

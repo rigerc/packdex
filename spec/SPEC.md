@@ -738,6 +738,7 @@ differ.
 | On the page | From |
 |---|---|
 | Name, version, summary, Minecraft, loader | manifest |
+| Settings: `authors`, `license`, `java`, `accept_minecraft` and `server_mods_on_client` | manifest, only those that are set. `local.toml` MUST NOT be used |
 | Project name | The platform, else the lock. For `url` and `local` mods the name that the jar gives itself, else its mod ID |
 | Description, icon | Modrinth, else the catalog |
 | Categories, and the order of well-known mods | Modrinth |
@@ -754,6 +755,7 @@ differ.
   over 32 KiB without comments, are only named, and so are the files of quest mods. packdex does not look for
   credentials in them: a pack gives these files to every player anyway.
 - All other files in `files/` are listed by path only.
+- A comparison of two packs has a row for each pack setting that a pack on the site has.
 - The page MUST NOT show the names of downloaded jars, hashes, download counts or the contents of files that are not config files. Files in `mods/`,
   `resourcepacks/` and `shaderpacks/` below `files/` are only counted. Hidden files and
   `config/embersquesting/`, whose names give away hidden quests, are left out.

@@ -12,10 +12,10 @@ The page goes into the folder website in the pack. To publish it, upload that
 folder to any web host. A site with several packs belongs to none of them, so
 name a folder for it with --output.
 
-The name, version and summary come from packdex.toml, and the descriptions, icons
-and categories of the projects from Modrinth and CurseForge. The page shows
-the settings in config files, so keep passwords and tokens out of files/. The lock
-must be up to date.
+The name, version, summary and pack settings, such as the recommended memory, come
+from packdex.toml, and the descriptions, icons and categories of the projects from
+Modrinth and CurseForge. The page shows the settings in config files, so keep
+passwords and tokens out of files/. The lock must be up to date.
 
 ```
 packdex site [pack folder...] [flags]

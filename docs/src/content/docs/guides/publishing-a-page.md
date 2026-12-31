@@ -19,7 +19,8 @@ top and in search results.
 The page is public once it is online. It lists your mods and the names of the
 files in `files/`, and shows the settings in your config files. packdex does not
 look for passwords or tokens in them, so look through the **Config files** tab
-before you publish.
+before you publish. The page also shows settings from `packdex.toml`, such as the
+authors and the recommended memory.
 
 ## Upload the folder
 

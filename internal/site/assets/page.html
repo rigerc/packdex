@@ -65,6 +65,8 @@
 <p class="facts">{{.Facts}}{{with .Platforms}}<span class="where">, {{.}}</span>{{end}}</p>
 {{- with .Page.Summary}}
 <div class="about"><p class="tagline">{{.}}</p></div>{{end}}
+{{- with .Page.Settings}}
+{{template "settings" .}}{{end}}
 </div>
 <header class="head" id="head">
 <div class="find" role="search"><input id="q" class="search" type="search" placeholder="{{.Search}}" aria-label="{{.Search}}" autocomplete="off" spellcheck="false"></div>
