@@ -38,6 +38,10 @@ explicit requirement.
   read-only requests. Normal tests must not use the network.
 - `just hooks-install` enables the pre-commit hook. `make secrets` (part of
   `make check`) scans the branch history for credentials using `.gitleaks.toml`.
+- `t3.json` has the T3 Code actions. `scripts/worktree-setup.sh` runs in each new
+  worktree: it enables the hook and gets the Go and docs dependencies. Update the
+  third-party skills (`.agents/skills/`, `skills-lock.json`) with the "Update
+  skills" action, in a change of its own.
 - Never commit `.env`, local secrets, coverage reports, or binaries.
 
 ## Structure
@@ -66,7 +70,8 @@ explicit requirement.
   readiness and crash reports.
 - `internal/memory/`, `internal/sysmem/`: the memory estimate of a pack, and the
   memory of this computer.
-- `scripts/`: coverage gate, fuzzing, completions, agent skill, `paircheck`.
+- `scripts/`: coverage gate, fuzzing, completions, agent skill, worktree
+  setup, `paircheck`.
 - `skills/packdex/`: generated agent skill for packdex users. `skills/embed.go`
   embeds it, and `packdex repo` writes it into a workspace.
 - `tests/live/`: live contract tests behind the `live` build tag.

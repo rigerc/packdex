@@ -11,6 +11,10 @@ cd packdex
 make check
 ```
 
+In [T3 Code](https://t3.codes), import the actions of `t3.json` once in Settings →
+Projects → Actions. "Set up worktree" then prepares every new worktree;
+elsewhere, run `sh scripts/worktree-setup.sh` yourself.
+
 Read [AGENTS.md](AGENTS.md) for the rules and the layout, and
 [spec/SPEC.md](spec/SPEC.md) for the file formats.
 
