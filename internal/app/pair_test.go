@@ -62,3 +62,24 @@ func TestPairByHand(t *testing.T) {
 		t.Fatalf("file = %s", got)
 	}
 }
+
+func TestWithFingerprint(t *testing.T) {
+	w := standard(t)
+	ctx := context.Background()
+	w.add("jei")
+	e := w.pack().Lock.Entries["jei"]
+	file := e.File()
+	if e.Source != model.Modrinth || file.Hashes.Fingerprint != 0 {
+		t.Fatalf("the lock stores a fingerprint for %+v", file)
+	}
+	if got := withFingerprint(ctx, w.d.Fetcher(w.dir), e); got.File().Hashes.Fingerprint == 0 {
+		t.Error("a cached file has no fingerprint")
+	}
+	if e.File().Hashes.Fingerprint != 0 {
+		t.Error("the entry of the lock was changed")
+	}
+	w.d.cacheDir = t.TempDir()
+	if got := withFingerprint(ctx, w.d.Fetcher(w.dir), e); got.File().Hashes.Fingerprint != 0 {
+		t.Error("a file that is not cached has a fingerprint")
+	}
+}

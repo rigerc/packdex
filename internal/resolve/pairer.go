@@ -30,19 +30,29 @@ type Pairer struct {
 	Fingerprint func(ctx context.Context, f model.FileRef) (uint32, error)
 }
 
-// WarmPairing fetches from Modrinth in bulk what pairing entries asks for.
+// WarmPairing fetches in bulk what pairing entries asks for.
 func WarmPairing(ctx context.Context, platforms map[model.Source]platform.Platform, entries []lock.Entry) {
-	needs := platform.Needs{Projects: nil, Releases: nil, Hashes: nil, Newest: nil}
+	all := platform.NeedsOf{}
 	for _, e := range entries {
-		switch {
-		case e.Pairing.Exact():
-		case e.Source == model.Modrinth:
-			needs.Projects = append(needs.Projects, e.File().ProjectID)
-		case e.Source == model.CurseForge && e.File().Hashes.SHA1 != "":
-			needs.Hashes = append(needs.Hashes, model.Hashes{SHA1: e.File().Hashes.SHA1, SHA512: "", Fingerprint: 0})
+		other := e.Source.Counterpart()
+		if other == "" || e.Pairing.Exact() {
+			continue
+		}
+		own, needs := all.On(e.Source), all.On(other)
+		own.Projects = append(own.Projects, e.File().ProjectID)
+		if id := e.Files[other].ProjectID; id != "" {
+			needs.Projects = append(needs.Projects, id)
+		}
+		// Each platform knows a file by its own hash.
+		hash := model.Hashes{SHA1: e.File().Hashes.SHA1, SHA512: "", Fingerprint: 0}
+		if other == model.CurseForge {
+			hash = model.Hashes{SHA1: "", SHA512: "", Fingerprint: e.File().Hashes.Fingerprint}
+		}
+		if hash != (model.Hashes{}) {
+			needs.Hashes = append(needs.Hashes, hash)
 		}
 	}
-	platform.Warm(ctx, platforms[model.Modrinth], needs)
+	all.Warm(ctx, platforms)
 }
 
 // Subject is what is being paired.
