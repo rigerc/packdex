@@ -11,8 +11,10 @@ import (
 	"testing"
 
 	"github.com/rigerc/packdex/internal/fetch"
+	"github.com/rigerc/packdex/internal/install"
 	"github.com/rigerc/packdex/internal/lock"
 	"github.com/rigerc/packdex/internal/model"
+	"github.com/rigerc/packdex/internal/pkgio"
 	"github.com/rigerc/packdex/internal/platform"
 	"github.com/rigerc/packdex/internal/platform/curseforge"
 )
@@ -164,4 +166,57 @@ func TestInstallWithoutKey(t *testing.T) {
 	q.WorkDir = t.TempDir()
 	_, _, err = withoutKey(w.d).Install(context.Background(), q)
 	wantCode(t, err, model.CodeKeyMissing)
+}
+
+func TestInstallArchive(t *testing.T) {
+	t.Parallel()
+	w := standard(t)
+	w.write("mine.jar", makeJar(t, "mine", "1"))
+	w.add("jei", filepath.Join(w.dir, "mine.jar"))
+	w.write("files/client/config/a.toml", []byte("a = 1\n"))
+	report, err := w.d.Export(context.Background(), ExportRequest{WorkDir: w.dir, Target: pkgio.TargetPackdex, Check: false, Strict: false, Progress: nil})
+	if err != nil {
+		t.Fatal(err)
+	}
+	q := request(t.TempDir())
+	q.Source = report.Output
+	res := w.install(q)
+	if res.Source != install.OriginArchive || res.Side != model.SideClient {
+		t.Fatalf("install = %+v", res)
+	}
+	for _, name := range []string{"mods/jei-1.0.jar", "mods/mine.jar", "config/a.toml"} {
+		if _, err := os.Stat(filepath.Join(q.WorkDir, name)); err != nil {
+			t.Error(err)
+		}
+	}
+	if res := w.install(request(q.WorkDir)); res.Changed {
+		t.Errorf("again = %+v", res)
+	}
+}
+
+func TestArchiveHint(t *testing.T) {
+	t.Parallel()
+	no := false
+	l := &lock.Lock{Minecraft: "", Loader: model.Loader{Name: "", Version: ""}, Entries: map[string]lock.Entry{
+		"mod": {Source: model.CurseForge, Files: map[model.Source]model.FileRef{model.CurseForge: {Distribution: &no}}},
+	}}
+	plain := errors.New("x")
+	if got := archiveHint(plain, l); got != plain { //nolint:errorlint // it must be the same value
+		t.Errorf("got %v", got)
+	}
+	for _, tt := range []struct {
+		code  model.Code
+		entry string
+		want  bool
+	}{
+		{model.CodeManualDownload, "other", true},
+		{model.CodeNetwork, "mod", true}, // several entries failed in different ways
+		{model.CodeNetwork, "other", false},
+	} {
+		in := &model.Error{Code: tt.code, Message: "", Hint: "by hand", Entries: []string{tt.entry}, Err: nil}
+		var out *model.Error
+		if !errors.As(archiveHint(in, l), &out) || strings.Contains(out.Hint, "packdex import") != tt.want || !strings.HasPrefix(out.Hint, "by hand") {
+			t.Errorf("%+v: got %+v", tt, out)
+		}
+	}
 }

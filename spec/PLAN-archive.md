@@ -1,7 +1,7 @@
-# packdex archive export: plan
+# packdex archives: plan
 
-Status: agreed on 2026-12-31. Checked against `a828d12`. Once built, [SPEC.md](SPEC.md) wins where
-it differs.
+Status: agreed on 2026-12-31. All steps are built, with the assumptions of section 10. Researched against `a828d12`.
+[SPEC.md](SPEC.md) wins where it differs.
 
 `packdex export packdex` writes a pack as one zip that packdex itself can read, with `import` and `install`. It is for
 handing a pack to someone without a Git repository: a co-author, a tester or a server host. A pack may mix CurseForge and
@@ -192,7 +192,7 @@ never set it.
 ## 8. Risks
 
 - **An export that cannot be read back.** A file over 1 MiB that compresses better than 200:1 passes the export and fails
-  the import. Export must check its own zip against the import limits, and name the file.
+  the import. As built, every export stores such a file unpacked, and `export packdex` refuses a pack over the other limits.
 - **Local jars count as redistributed** even when the archive goes to one friend. The warning stays; the person who exports
   decides.
 - **Secrets in `url` entries.** `packdex.toml` goes in as it is, with any token in a URL's query. Git has the same problem.

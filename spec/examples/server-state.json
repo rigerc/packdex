@@ -45,5 +45,5 @@
     "version": "0.1.0"
   },
   "side": "server",
-  "state_version": 1
+  "state_version": 2
 }

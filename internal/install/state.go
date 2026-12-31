@@ -19,12 +19,13 @@ import (
 )
 
 // StateVersion is the state format this build writes.
-const StateVersion = 1
+const StateVersion = 2
 
 // Origin types.
 const (
-	OriginGit    = "git"
-	OriginFolder = "folder"
+	OriginGit     = "git"
+	OriginFolder  = "folder"
+	OriginArchive = "archive" // since version 2
 )
 
 // State is the content of .packdex/state.json: what packdex installed.
@@ -44,7 +45,7 @@ type PackInfo struct {
 }
 
 // Origin says where the pack came from. URL, Ref and Commit belong to git;
-// Path to folder.
+// Path to folder and archive.
 type Origin struct {
 	Type   string
 	URL    string
@@ -169,8 +170,11 @@ func ParseState(data []byte) (State, error) {
 	if _, err := dec.Token(); !errors.Is(err, io.EOF) {
 		return State{}, invalidState(nil, "state.json has data after the object")
 	}
-	if w.Version != StateVersion || !sameShape(data, w) {
+	if w.Version < 1 || !sameShape(data, w) {
 		return State{}, invalidState(nil, "state.json has missing, null, misspelled or repeated fields")
+	}
+	if w.Version < 2 && w.Pack.Origin.Type == OriginArchive {
+		return State{}, invalidState(nil, "state.json has an origin that its version does not know")
 	}
 	s := State{
 		Side: w.Side,
@@ -233,14 +237,14 @@ func invalidState(cause error, message string) error {
 func validateState(s State) error {
 	o := s.Pack.Origin
 	git := o.Type == OriginGit && o.URL != "" && commitPattern.MatchString(o.Commit) && o.Path == ""
-	folder := o.Type == OriginFolder && o.Path != "" && o.URL == "" && o.Ref == "" && o.Commit == ""
+	local := (o.Type == OriginFolder || o.Type == OriginArchive) && o.Path != "" && o.URL == "" && o.Ref == "" && o.Commit == ""
 	okLoader := loader.Valid(s.Loader.Name)
 	switch {
 	case s.Side != model.SideClient && s.Side != model.SideServer:
 		return invalidState(nil, "state has no client or server side")
 	case s.Pack.Name == "" || s.Pack.Version == "":
 		return invalidState(nil, "state has no pack name or version")
-	case !git && !folder:
+	case !git && !local:
 		return invalidState(nil, "state has an incomplete pack origin")
 	case o.Type == OriginGit && StripCredentials(o.URL) != o.URL:
 		return invalidState(nil, "state has a Git URL with credentials")

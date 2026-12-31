@@ -1,11 +1,14 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
   "title": ".packdex/state.json",
-  "description": "What packdex installed into a game folder, version 1.",
+  "description": "What packdex installed into a game folder. Version 2 added the origin archive.",
   "type": "object",
   "properties": {
     "state_version": {
-      "const": 1
+      "enum": [
+        1,
+        2
+      ]
     },
     "side": {
       "enum": [
@@ -57,11 +60,15 @@
               "type": "object",
               "properties": {
                 "type": {
-                  "const": "folder"
+                  "enum": [
+                    "folder",
+                    "archive"
+                  ]
                 },
                 "path": {
                   "type": "string",
-                  "minLength": 1
+                  "minLength": 1,
+                  "description": "The pack folder, or the zip file of a packdex archive."
                 }
               },
               "required": [

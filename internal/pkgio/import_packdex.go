@@ -1,8 +1,11 @@
 package pkgio
 
 import (
+	"archive/zip"
 	"fmt"
+	"os"
 	"path"
+	"path/filepath"
 	"strings"
 
 	"github.com/rigerc/packdex/internal/lock"
@@ -23,10 +26,23 @@ func ReadPack(archive string, limits Limits) (*Imported, error) {
 	defer src.close()
 	if src.isDir() || !src.has(manifest.Filename) {
 		return nil, failf(model.CodeImportInvalid, "Make a pack from it with packdex import, then install that",
-			"%s is not a packdex archive", path.Base(archive))
+			"%s is not a packdex archive", filepath.Base(archive))
 	}
 	var none ImportOptions
 	return build(none, src, (*builder).packdex)
+}
+
+// IsArchive reports whether name is a zip file, of whatever format.
+func IsArchive(name string) bool {
+	info, err := os.Stat(name)
+	if err != nil || !info.Mode().IsRegular() {
+		return false
+	}
+	zr, err := zip.OpenReader(name)
+	if zr != nil {
+		_ = zr.Close()
+	}
+	return err == nil
 }
 
 // packdex takes the pack over as it is. Nothing is resolved or rewritten, so

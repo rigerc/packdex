@@ -3,7 +3,7 @@
 Build a pack file for Modrinth, CurseForge, a server or packdex
 
 Build a pack file into dist/. A packdex archive holds packdex.toml, packdex.lock, files/
-and local jars, for packdex import. Other mods are downloaded by whoever installs it.
+and local jars, for packdex import and install. Other mods are downloaded by whoever installs it.
 
 ```
 packdex export [modrinth|curseforge|server|packdex] [flags]

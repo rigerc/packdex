@@ -314,6 +314,10 @@ what a new file gets.
 Lists every file packdex installed with the hash it wrote, and where it came from
 (`{"entry": key}` or `{"file": pack path}`). Git URLs are stored without credentials.
 
+The origin of the pack is `git`, `folder` or `archive`. `install` without an argument uses it again. For an archive
+(6.7) that is the absolute path of the zip, so a newer archive in the same place is an update. The archive is unpacked to a
+temporary folder, which is removed again, and installed exactly as locked.
+
 ### 4.3 Install
 
 Let **S** = hash in state, **D** = hash on disk, **N** = hash wanted now.
@@ -764,7 +768,7 @@ differ.
 
 ### 6.7 packdex archive
 
-`export packdex` writes a pack as `dist/<slug of name>-<version>-packdex.zip`, which `import` reads:
+`export packdex` writes a pack as `dist/<slug of name>-<version>-packdex.zip`, which `import` and `install` read:
 
 | In the zip | From |
 |---|---|
@@ -780,6 +784,8 @@ differ.
   MUST have the locked `sha512`.
 - A zip of a pack folder is an archive too, also inside one or more wrapping folders. The `packdex.toml` nearest to the
   root counts; several at that depth are an error. Other files are ignored, but a `.packdex/` folder is an error.
+- `install` takes any readable zip for an archive, and another pack format in it is an error. Other files go to Git.
+  An entry to be downloaded by hand cannot be installed from an archive, since that needs a `jars/` folder that stays.
 - There is no version of the archive itself: `format` and `lock_version` say what is in it.
 - The limits of 6.5 apply. An export stores a file unpacked that would shrink more than they allow.
 
@@ -964,6 +970,7 @@ Manifest `format`, `lock_version` and `state_version` change separately.
 - `lock_version` 2 replaced `mod_ids` with `mods`, added `nested_mods`, and gave `requirements` sides and other
   mods. Entries of a version 1 lock count as not read in full.
 - `lock_version` 3 added `minecraft` to entries. A version 2 lock needs no other change.
+- `state_version` 2 added the origin `archive`. Version 1 needs no other change.
 - Manifest `format` 2 added `accept_minecraft`. Format 1 stays valid and is not rewritten.
 - Manifest `format` 3 added `java`. Formats 1 and 2 stay valid; `packdex java set` raises the number.
 - `local.toml` stays at `format = 1`: it is not shared, so only the packdex on that computer has to know its

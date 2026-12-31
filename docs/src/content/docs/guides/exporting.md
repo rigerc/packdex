@@ -7,7 +7,7 @@ description: Build files for Modrinth, CurseForge, servers and other packdex use
 packdex export modrinth      # .mrpack
 packdex export curseforge    # CurseForge modpack zip
 packdex export server        # zip with mods and server files
-packdex export packdex       # the pack itself, for packdex import
+packdex export packdex       # the pack itself, for packdex import and install
 packdex export modrinth --check   # report only, write nothing
 ```
 
@@ -44,7 +44,8 @@ Every jar in it is redistributed, so the table applies to all of them.
 
 `packdex export packdex` puts the pack in one zip: `packdex.toml`,
 `packdex.lock`, `files/` and local jars. Give it to a co-author or tester, who
-runs `packdex import` on it and gets the same pack, comments included. It keeps
+runs `packdex import` on it and gets the same pack, comments included. A server
+[installs it](/packdex/guides/servers/#from-one-file-without-git) without Git. It keeps
 both platforms' files of each mod, so the copy exports to Modrinth and CurseForge
 as yours does. A zip that you or GitHub made of a pack folder works too, as long
 as it has no `.packdex/` folder.
