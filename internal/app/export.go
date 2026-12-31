@@ -21,7 +21,7 @@ type ExportRequest struct {
 // Export builds a pack for a platform or a server. The report is filled even
 // when entries are blocked.
 func (d *Deps) Export(ctx context.Context, q ExportRequest) (pkgio.Report, error) {
-	none := pkgio.Report{Target: q.Target, Output: "", Bundled: []pkgio.Bundled{}, Blocked: nil, Warnings: nil}
+	none := pkgio.Report{Target: q.Target, Output: "", Bundled: []pkgio.Bundled{}, Blocked: nil, Warnings: nil, NeedsKey: nil, Manual: nil}
 	p, err := openFrom(q.WorkDir)
 	if err != nil {
 		return none, err

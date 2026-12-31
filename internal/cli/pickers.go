@@ -48,7 +48,7 @@ func (r *runner) minArgsOrAsk(n int) cobra.PositionalArgs {
 
 // pickTarget asks which of the export targets to build.
 func (r *runner) pickTarget(ctx context.Context) (pkgio.Target, error) {
-	choices := []string{string(pkgio.TargetModrinth), string(pkgio.TargetCurseForge), string(pkgio.TargetServer)}
+	choices := targetNames()
 	i, err := r.prompts().Select(ctx, "Export target:", choices)
 	if err != nil {
 		return "", err

@@ -6,19 +6,20 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/rigerc/packdex/internal/app"
+	"github.com/rigerc/packdex/internal/model"
 )
 
 func (r *runner) importCommand() *cobra.Command {
 	var to string
 	cmd := &cobra.Command{
 		Use:   "import [path]",
-		Short: "Make a pack from an .mrpack, CurseForge zip or packwiz pack",
+		Short: "Make a pack from a packdex archive, .mrpack, CurseForge zip or packwiz pack",
 		Args:  r.exactArgsOrAsk(1),
 	}
 	cmd.RunE = func(cmd *cobra.Command, args []string) error {
 		return r.do(cmd, func(ctx context.Context, d *app.Deps) (Output, error) {
 			if len(args) == 0 {
-				picked, err := r.askPath(ctx, "Path of the .mrpack, CurseForge zip or packwiz pack")
+				picked, err := r.askPath(ctx, "Path of the packdex archive, .mrpack, CurseForge zip or packwiz pack")
 				if err != nil {
 					return Output{Data: nil, Text: nil, Warnings: nil}, err
 				}
@@ -36,6 +37,11 @@ func (r *runner) importCommand() *cobra.Command {
 					if n := len(res.Unlocked); n > 0 {
 						p.line("%d of them not locked yet", n)
 					}
+					key := res.NeedsKey
+					if d.Platforms[model.CurseForge] != nil {
+						key = nil // there is one
+					}
+					needsKeyText(p, key, res.Manual)
 				}),
 				Warnings: warnings,
 			}, nil

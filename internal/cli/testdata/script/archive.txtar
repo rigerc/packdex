@@ -1,0 +1,24 @@
+# export packdex -> import, without a key or a request
+
+exec packdex import pack.mrpack --to pack
+cd pack
+exec packdex export packdex --check
+stdout 'Check passed: packdex export, 0 bundled files'
+! exists dist
+exec packdex export packdex
+stdout 'Wrote .*test-pack-1.0.0-packdex.zip'
+
+cd $WORK
+exec packdex import pack/dist/test-pack-1.0.0-packdex.zip --to copy --json
+stdout '"ok": true'
+stdout '"not_locked": \[\]'
+! stdout 'needs_key'
+cmp copy/packdex.toml pack/packdex.toml
+cmp copy/packdex.lock pack/packdex.lock
+cmp copy/files/server/server.properties pack/files/server/server.properties
+exists copy/files/client copy/jars
+! exists copy/dist
+
+fails 2 packdex import pack/dist/test-pack-1.0.0-packdex.zip --to copy
+fails 2 packdex import pack --to other
+stderr 'is a packdex pack already'

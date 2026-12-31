@@ -11,9 +11,9 @@ that you keep in Git.
 - `packdex.lock` records the exact files, with their hashes.
 - `files/` holds configs and other files that are copied as they are.
 
-It imports `.mrpack`, CurseForge zips and packwiz packs, installs into a client
-or server folder, updates that folder without overwriting your edits, and
-exports the pack again.
+It imports `.mrpack`, CurseForge zips, packwiz packs and its own archives,
+installs into a client or server folder, updates that folder without overwriting
+your edits, and exports the pack again.
 
 ## Quick start
 

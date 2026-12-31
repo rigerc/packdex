@@ -48,7 +48,7 @@ func optionsMod(items []item) string {
 // routeOptions moves options.txt to where a mod of the pack takes it from, since
 // launchers may replace the player's own file when they update a pack.
 func routeOptions(o ExportOptions, p *plan, report *Report) error {
-	if o.Target == TargetServer {
+	if o.Target == TargetServer || o.Target == TargetPackdex {
 		return nil
 	}
 	find := func(rel string) (localFile, bool) {

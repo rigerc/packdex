@@ -2,7 +2,9 @@ package pkgio
 
 import (
 	"archive/zip"
+	"bytes"
 	"cmp"
+	"compress/flate"
 	"fmt"
 	"io"
 	"os"
@@ -31,6 +33,69 @@ func dataEntry(name string, data []byte) zipEntry {
 
 func fileEntry(name, abs string) zipEntry {
 	return zipEntry{name: name, data: nil, path: abs, exec: false}
+}
+
+func (e zipEntry) size() (int64, error) {
+	if e.path == "" {
+		return int64(len(e.data)), nil
+	}
+	info, err := os.Stat(e.path)
+	if err != nil {
+		return 0, err
+	}
+	return info.Size(), nil
+}
+
+func (e zipEntry) open() (io.ReadCloser, error) {
+	if e.path == "" {
+		return io.NopCloser(bytes.NewReader(e.data)), nil
+	}
+	return os.Open(e.path)
+}
+
+// method is how to store the file. Import refuses a larger file that shrinks too
+// much, since that is what a zip bomb looks like, so such a file is not packed.
+func (e zipEntry) method() (uint16, error) {
+	switch strings.ToLower(path.Ext(e.name)) {
+	case ".jar", ".zip", ".png":
+		return zip.Store, nil // already compressed
+	}
+	size, err := e.size()
+	if err != nil || size <= ratioFloor {
+		return zip.Deflate, err
+	}
+	var packed counter
+	fw, err := flate.NewWriter(&packed, flate.DefaultCompression)
+	if err != nil {
+		return 0, err
+	}
+	if err := e.copyTo(fw); err != nil {
+		return 0, err
+	}
+	if err := fw.Close(); err != nil {
+		return 0, err
+	}
+	if size > int64(packed)*maxRatio {
+		return zip.Store, nil
+	}
+	return zip.Deflate, nil
+}
+
+func (e zipEntry) copyTo(w io.Writer) error {
+	r, err := e.open()
+	if err != nil {
+		return err
+	}
+	_, err = io.Copy(w, r)
+	return cmp.Or(err, r.Close())
+}
+
+type counter int64
+
+// Write implements io.Writer.
+func (c *counter) Write(p []byte) (int, error) {
+	*c += counter(len(p))
+	return len(p), nil
 }
 
 // writeZip writes a reproducible archive: the same entries give the same bytes.
@@ -62,11 +127,11 @@ func addEntry(zw *zip.Writer, e zipEntry) error {
 	// Leaving Modified zero keeps the writer from adding a timestamp field.
 	var h zip.FileHeader
 	h.Name = e.name
-	h.Method = zip.Deflate
-	switch strings.ToLower(path.Ext(e.name)) {
-	case ".jar", ".zip", ".png":
-		h.Method = zip.Store // already compressed
+	method, err := e.method()
+	if err != nil {
+		return err
 	}
+	h.Method = method
 	h.ModifiedDate = dosEpoch //nolint:staticcheck // the only way to set a date without an extended field
 	h.SetMode(0o644)
 	if e.exec {
@@ -76,16 +141,7 @@ func addEntry(zw *zip.Writer, e zipEntry) error {
 	if err != nil {
 		return err
 	}
-	if e.path == "" {
-		_, err = w.Write(e.data)
-		return err
-	}
-	f, err := os.Open(e.path)
-	if err != nil {
-		return err
-	}
-	_, err = io.Copy(w, f)
-	return cmp.Or(err, f.Close())
+	return e.copyTo(w)
 }
 
 func writeAtomic(target string, data []byte) error {

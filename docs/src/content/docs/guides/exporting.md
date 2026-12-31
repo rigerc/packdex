@@ -1,12 +1,13 @@
 ---
 title: Exporting a pack
-description: Build files for Modrinth, CurseForge and servers
+description: Build files for Modrinth, CurseForge, servers and other packdex users
 ---
 
 ```sh
 packdex export modrinth      # .mrpack
 packdex export curseforge    # CurseForge modpack zip
 packdex export server        # zip with mods and server files
+packdex export packdex       # the pack itself, for packdex import
 packdex export modrinth --check   # report only, write nothing
 ```
 
@@ -38,6 +39,23 @@ A CurseForge zip leaves out server-only entries, unless the manifest has
 `server_mods_on_client = true`. A server zip holds `mods/`,
 `files/common`, `files/server` and `bundled.md`. It does not contain the loader.
 Every jar in it is redistributed, so the table applies to all of them.
+
+## packdex archives
+
+`packdex export packdex` puts the pack in one zip: `packdex.toml`,
+`packdex.lock`, `files/` and local jars. Give it to a co-author or tester, who
+runs `packdex import` on it and gets the same pack, comments included. It keeps
+both platforms' files of each mod, so the copy exports to Modrinth and CurseForge
+as yours does. A zip that you or GitHub made of a pack folder works too, as long
+as it has no `.packdex/` folder.
+
+- Other mods are not in it. They are downloaded when the pack is installed.
+- Some mods from CurseForge need the other person's own
+  [key](/packdex/configuration/). The export lists them. `packdex pair` can find
+  the same files on Modrinth, which need none.
+- Only local jars are redistributed, so only they follow the table above.
+- `packdex.toml` goes in unchanged. Do not share an archive if a `url` in it
+  holds a token.
 
 ## Before you publish
 

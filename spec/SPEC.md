@@ -701,6 +701,7 @@ contain the loader. Every jar in it is redistributed, so 6.3 applies to all of t
 
 | From | Mapping |
 |---|---|
+| packdex archive | Taken over as it is, see 6.7 |
 | `.mrpack` | Look up files by `sha1` on Modrinth. Unknown GitHub URLs become `github`, others `url`. Overrides map to `files/`; jars in overrides are looked up by hash, else become `local` |
 | CurseForge zip | `files[]` become `curseforge` entries pinned in the lock; overrides as above. `recommendedRam` becomes `java.client.memory`, with `format = 3`; `0` is none, and a value that is no size is dropped with a warning |
 | packwiz | `pack.toml` versions; each `.pw.toml` by its `[update]` table; `side`, `pin` and `option` map directly; `acceptable-game-versions` becomes `accept_minecraft`, in reverse, since packwiz puts the preferred one last; other indexed files go to `files/common/`. Without a CurseForge key, see below |
@@ -760,6 +761,27 @@ differ.
   folder that is a link is refused. Other files stay.
 - The same pack and the same answers give the same bytes. The page itself makes no API requests; it loads icons
   from the platforms' image hosts.
+
+### 6.7 packdex archive
+
+`export packdex` writes a pack as `dist/<slug of name>-<version>-packdex.zip`, which `import` reads:
+
+| In the zip | From |
+|---|---|
+| `packdex.toml`, `packdex.lock` | The files' own bytes |
+| `files/common/`, `files/client/`, `files/server/` | As they are (4.1), for both sides |
+| `jars/` | The files of `local` entries |
+
+- Every other entry is only referenced, by the lock. So 6.3 applies to `local` entries alone, and the side, pairing and
+  `options.txt` rules of the other targets do not apply.
+- `export` and `import` list the CurseForge entries without an exact pairing as `needs_key`: they cannot be installed
+  without a key. Those whose `distribution` is `false` are `manual` instead. This is no warning.
+- `import` writes the same bytes, asks no platform and downloads nothing. The lock MUST be current and valid, and each jar
+  MUST have the locked `sha512`.
+- A zip of a pack folder is an archive too, also inside one or more wrapping folders. The `packdex.toml` nearest to the
+  root counts; several at that depth are an error. Other files are ignored, but a `.packdex/` folder is an error.
+- There is no version of the archive itself: `format` and `lock_version` say what is in it.
+- The limits of 6.5 apply. An export stores a file unpacked that would shrink more than they allow.
 
 ## 7. Local and user settings
 

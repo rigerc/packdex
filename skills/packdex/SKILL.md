@@ -36,8 +36,8 @@ Build and maintain NeoForge, Fabric and Quilt modpacks for Modrinth and CurseFor
 - [`packdex config path`](references/packdex_config_path.md) - Show where config.toml is
 - [`packdex config set`](references/packdex_config_set.md) - Change a setting; "" removes it
 - [`packdex diff`](references/packdex_diff.md) - Show a changelog of the lock since a commit (default HEAD)
-- [`packdex export`](references/packdex_export.md) - Build a pack file for Modrinth, CurseForge or a server
-- [`packdex import`](references/packdex_import.md) - Make a pack from an .mrpack, CurseForge zip or packwiz pack
+- [`packdex export`](references/packdex_export.md) - Build a pack file for Modrinth, CurseForge, a server or packdex
+- [`packdex import`](references/packdex_import.md) - Make a pack from a packdex archive, .mrpack, CurseForge zip or packwiz pack
 - [`packdex info`](references/packdex_info.md) - Describe a project
 - [`packdex init`](references/packdex_init.md) - Start a new pack
 - [`packdex install`](references/packdex_install.md) - Install or update an instance or server
