@@ -138,3 +138,18 @@ func TestPlayOwnSystemJavaSkipsAdoptium(t *testing.T) {
 		t.Errorf("a managed Java was installed: %v", err)
 	}
 }
+
+// A command line that nobody listens to has no progress callback.
+func TestPlayOwnAdoptiumWithoutProgress(t *testing.T) {
+	s := newPlaySetup(t, playManifest, "")
+	s.findJava = noSystemJava
+	s.services.adoptium(t)
+	q := s.request("")
+	q.Progress = nil
+	if res, err := s.play(q); err != nil || !res.Started {
+		t.Fatalf("%+v %v", res, err)
+	}
+	if _, err := os.Stat(filepath.Join(s.gameDir, "java", "temurin-21", ".packdex-java.json")); err != nil {
+		t.Fatalf("no managed Java: %v", err)
+	}
+}

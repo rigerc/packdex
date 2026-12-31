@@ -14,6 +14,7 @@ import (
 	"io/fs"
 	"net/url"
 	"os"
+	"path"
 	"path/filepath"
 	"runtime"
 	"strings"
@@ -138,6 +139,12 @@ func ensure(ctx context.Context, q EnsureQuery, look ensureLookup) (Java, error)
 	// Another process may have installed it while this one waited.
 	if found, ok := readJavaMarker(final, q.Major); ok {
 		return found, nil
+	}
+	// Temporary downloads and folders of a process that died are not reused.
+	if leftovers, err := filepath.Glob(filepath.Join(q.Dir, fmt.Sprintf(".temurin-%d-*", q.Major))); err == nil {
+		for _, old := range leftovers {
+			_ = os.RemoveAll(old)
+		}
 	}
 	progress := newEnsureReporter(q.Progress)
 	progress.start(EnsureLookup, "", 0)
@@ -518,8 +525,9 @@ func defaultExtractLimits() extractLimits {
 }
 
 // extractArchive unpacks one verified Adoptium archive into dir. Names are
-// checked and links, devices and other special files are refused, so nothing
-// can land outside dir.
+// checked; links that stay inside dir are kept (Temurin's legal/ files are
+// links), and links that leave it, devices and other special files are
+// refused, so nothing can land outside dir.
 func extractArchive(archive string, kind archiveKind, dir string, major int, limits extractLimits) error {
 	switch kind {
 	case archiveZip:
@@ -556,8 +564,29 @@ func extractZip(archive, dir string, major int, limits extractLimits) error {
 		if mode.IsDir() || strings.HasSuffix(f.Name, "/") {
 			continue
 		}
-		if mode&fs.ModeSymlink != 0 || mode&fs.ModeType != 0 {
-			return archiveUnsafe(major, name, platformError(nil, "it is a link or a special file"))
+		if mode&fs.ModeSymlink != 0 {
+			rc, err := f.Open()
+			if err != nil {
+				return archiveBroken(major, err)
+			}
+			target, readErr := io.ReadAll(io.LimitReader(rc, 4097))
+			closeErr := rc.Close()
+			if readErr != nil {
+				return archiveBroken(major, readErr)
+			}
+			if closeErr != nil {
+				return archiveBroken(major, closeErr)
+			}
+			if len(target) > 4096 || !safeLinkTarget(name, string(target)) {
+				return archiveUnsafe(major, name, platformError(nil, "its link points outside the archive"))
+			}
+			if err := unpackSymlink(dir, name, string(target), major); err != nil {
+				return err
+			}
+			continue
+		}
+		if mode&fs.ModeType != 0 {
+			return archiveUnsafe(major, name, platformError(nil, "it is a special file"))
 		}
 		//nolint:gosec // limits are non-negative byte bounds.
 		if f.UncompressedSize64 > uint64(limits.File) || f.UncompressedSize64 > uint64(max(0, limits.Total-total)) {
@@ -611,7 +640,7 @@ func extractTarGz(archive, dir string, major int, limits extractLimits) error {
 		switch header.Typeflag {
 		case tar.TypeXHeader, tar.TypeXGlobalHeader:
 			continue
-		case tar.TypeDir, tar.TypeReg:
+		case tar.TypeDir, tar.TypeReg, tar.TypeSymlink:
 		default:
 			name := strings.TrimSuffix(header.Name, "/")
 			return archiveUnsafe(major, name, platformError(nil, "it is a link or a special file"))
@@ -628,6 +657,15 @@ func extractTarGz(archive, dir string, major int, limits extractLimits) error {
 			return archiveTooBig(major, limits)
 		}
 		if header.Typeflag == tar.TypeDir {
+			continue
+		}
+		if header.Typeflag == tar.TypeSymlink {
+			if !safeLinkTarget(name, header.Linkname) {
+				return archiveUnsafe(major, name, platformError(nil, "its link points outside the archive"))
+			}
+			if err := unpackSymlink(dir, name, header.Linkname, major); err != nil {
+				return err
+			}
 			continue
 		}
 		if header.Size < 0 || header.Size > limits.File || total+header.Size > limits.Total {
@@ -651,10 +689,50 @@ func extractTarGz(archive, dir string, major int, limits extractLimits) error {
 	}
 }
 
+// safeLinkTarget reports whether a link at name may point to target without
+// leaving the archive's root. Both use forward slashes, as archives do.
+func safeLinkTarget(name, target string) bool {
+	if target == "" || strings.Contains(target, "\\") || strings.ContainsRune(target, 0) {
+		return false
+	}
+	if path.IsAbs(target) || filepath.IsAbs(target) {
+		return false
+	}
+	resolved := path.Clean(path.Join(path.Dir(name), target))
+	return resolved != "." && resolved != ".." && !strings.HasPrefix(resolved, "../")
+}
+
+// unpackSymlink creates a link inside the extraction folder. The caller has
+// checked that its target stays inside.
+func unpackSymlink(dir, name, target string, major int) error {
+	link := filepath.Join(dir, filepath.FromSlash(name))
+	if err := os.MkdirAll(filepath.Dir(link), 0o750); err != nil {
+		return ensureIOError(err, "cannot create a folder for "+name)
+	}
+	if info, err := os.Lstat(link); err == nil {
+		if info.IsDir() {
+			return archiveUnsafe(major, name, platformError(nil, "it replaces a folder"))
+		}
+		if err := os.Remove(link); err != nil {
+			return ensureIOError(err, "cannot write "+name)
+		}
+	}
+	if err := os.Symlink(filepath.FromSlash(target), link); err != nil {
+		return ensureIOError(err, "cannot write "+name)
+	}
+	return nil
+}
+
 func unpackFile(dir, name string, r io.Reader, exec bool, limit int64, major int) (int64, error) {
 	target := filepath.Join(dir, filepath.FromSlash(name))
 	if err := os.MkdirAll(filepath.Dir(target), 0o750); err != nil {
 		return 0, ensureIOError(err, "cannot create a folder for "+name)
+	}
+	// A file replaces an earlier link of the archive instead of writing through it.
+	if info, err := os.Lstat(target); err == nil && info.Mode()&fs.ModeSymlink != 0 {
+		if err := os.Remove(target); err != nil {
+			return 0, ensureIOError(err, "cannot write "+name)
+		}
 	}
 	mode := os.FileMode(0o644)
 	if exec {

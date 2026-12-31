@@ -486,7 +486,7 @@ func (r *gameReporter) javaProgress(p java.EnsureProgress) {
 		r.progress.say(StageGame, "%s", p.Message)
 		return
 	}
-	if p.TotalBytes > 0 || p.Done > 0 {
+	if r.progress != nil && (p.TotalBytes > 0 || p.Done > 0) {
 		r.progress(Event{Stage: StageGame, Message: "", Done: p.Done, Total: p.Total, Bytes: p.Bytes, TotalBytes: p.TotalBytes})
 	}
 }

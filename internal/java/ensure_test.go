@@ -653,6 +653,10 @@ func TestEnsureExtractionUnsafe(t *testing.T) {
 			"linux", "x64", "tiny.tar.gz",
 			tarArchive(tarEntry{name: "jdk/bin/java", typeflag: tar.TypeSymlink, linkname: "/etc/passwd"}),
 		},
+		"tar relative link escape": {
+			"linux", "x64", "tiny.tar.gz",
+			tarArchive(tarEntry{name: "jdk/link", typeflag: tar.TypeSymlink, linkname: "../../evil"}),
+		},
 		"tar hardlink": {
 			"linux", "x64", "tiny.tar.gz",
 			tarArchive(tarEntry{name: "jdk/bin/java", typeflag: tar.TypeLink, linkname: "jdk/release"}),
@@ -697,6 +701,33 @@ func TestEnsureExtractionUnsafe(t *testing.T) {
 			}
 			hasLeftovers(t, dir)
 		})
+	}
+}
+
+func TestEnsureKeepsInternalSymlink(t *testing.T) {
+	archive := makeTarGz(t, []tarEntry{
+		{name: "jdk/legal/java.base/LICENSE", content: "licence"},
+		{name: "jdk/legal/java.xml/LICENSE", typeflag: tar.TypeSymlink, linkname: "../java.base/LICENSE"},
+	})
+	dir := t.TempDir()
+	out := filepath.Join(dir, "out")
+	if err := os.MkdirAll(out, 0o750); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(dir, "jdk.tar.gz")
+	if err := os.WriteFile(path, archive, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := extractArchive(path, archiveTarGz, out, 21, defaultExtractLimits()); err != nil {
+		t.Fatal(err)
+	}
+	link := filepath.Join(out, "jdk", "legal", "java.xml", "LICENSE")
+	info, err := os.Lstat(link)
+	if err != nil || info.Mode()&fs.ModeSymlink == 0 {
+		t.Fatalf("the internal link was not kept: %v %v", info, err)
+	}
+	if target, err := os.Readlink(link); err != nil || target != filepath.FromSlash("../java.base/LICENSE") {
+		t.Errorf("link target %q %v", target, err)
 	}
 }
 
