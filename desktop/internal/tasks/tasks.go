@@ -29,6 +29,15 @@ const (
 	KindPlay    Kind = "play"
 	KindPrepare Kind = "prepare"
 	KindStop    Kind = "stop"
+
+	// These change the pack's own files, packdex.toml and packdex.lock.
+	KindAdd      Kind = "add"
+	KindRemove   Kind = "remove"
+	KindUpdate   Kind = "update"
+	KindVersions Kind = "versions"
+	KindPin      Kind = "pin"
+	KindPair     Kind = "pair"
+	KindEdit     Kind = "edit"
 )
 
 // Status is the task lifecycle state.
@@ -47,6 +56,10 @@ const (
 type Result struct {
 	Play    *app.PlayResult
 	Stopped bool
+	// Changes is what a change did to the lock, for the kinds that change a pack.
+	Changes []app.Change
+	// Summary is a line about what the task did.
+	Summary string
 }
 
 // View is a read-only snapshot of a task for the UI.
@@ -79,6 +92,20 @@ func (k Kind) Label() string {
 		return "Prepare for offline"
 	case KindStop:
 		return "Stop game"
+	case KindAdd:
+		return "Add"
+	case KindRemove:
+		return "Remove"
+	case KindUpdate:
+		return "Update"
+	case KindVersions:
+		return "New versions"
+	case KindPin:
+		return "Pin"
+	case KindPair:
+		return "Pair"
+	case KindEdit:
+		return "Edit"
 	default:
 		return string(k)
 	}
@@ -561,4 +588,15 @@ func cleanDir(dir string) string {
 		return filepath.Clean(dir)
 	}
 	return filepath.Clean(abs)
+}
+
+// ChangesPack reports whether a task of this kind writes packdex.toml or
+// packdex.lock, which the screens of that pack have to read again.
+func (k Kind) ChangesPack() bool {
+	switch k {
+	case KindAdd, KindRemove, KindUpdate, KindVersions, KindPin, KindPair, KindEdit:
+		return true
+	default:
+		return false
+	}
 }

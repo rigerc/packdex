@@ -492,3 +492,81 @@ func unchanged(data []byte, want *Manifest) bool {
 		got.Loader == want.Loader && slices.Equal(got.Authors, want.Authors) && slices.Equal(got.AcceptMinecraft, want.AcceptMinecraft) &&
 		slices.Equal(got.Targets, want.Targets) && slices.Equal(got.Prefer, want.Prefer)
 }
+
+// PackFields are the descriptive fields of a pack. nil leaves a field alone. An
+// empty Summary takes the line out.
+type PackFields struct {
+	Name, Version, Summary *string
+}
+
+// SetPack changes the name, version and summary of the pack, leaving every other
+// byte unchanged.
+func SetPack(src []byte, f PackFields) ([]byte, error) {
+	m, d, err := open(src)
+	if err != nil {
+		return nil, err
+	}
+	want := *m
+	if f.Name != nil {
+		want.Name = *f.Name
+	}
+	if f.Version != nil {
+		want.Version = *f.Version
+	}
+	if f.Summary != nil {
+		want.Summary = *f.Summary
+	}
+	// The same checks as for a file that is read, with a message for each field.
+	sample := want
+	sample.Mods, sample.ResourcePacks, sample.Shaders = nil, nil, nil
+	if _, err := Render(&sample); err != nil {
+		return nil, err
+	}
+	var splices []splice
+	var versionLine *item
+	seen := map[string]bool{}
+	for i := range d.items {
+		it := d.items[i]
+		if len(it.path) != 1 || it.header || it.section >= 0 {
+			continue
+		}
+		value := ""
+		switch it.path[0] {
+		case "version":
+			versionLine = &d.items[i]
+			if f.Version == nil {
+				continue
+			}
+			value = quote(want.Version)
+		case "name":
+			if f.Name == nil {
+				continue
+			}
+			value = quote(want.Name)
+		case "summary":
+			seen["summary"] = true
+			switch {
+			case f.Summary == nil:
+				continue
+			case want.Summary == "":
+				splices = append(splices, d.remove(it))
+				continue
+			}
+			value = quote(want.Summary)
+		default:
+			continue
+		}
+		splices = append(splices, splice{start: valueStart(d.src, it.keyEnd), end: it.end, text: value})
+	}
+	if f.Summary != nil && want.Summary != "" && !seen["summary"] && versionLine != nil {
+		splices = append(splices, d.insert(*versionLine, "summary = "+quote(want.Summary)))
+	}
+	out := apply(src, splices)
+	if !unchanged(out, &want) {
+		return nil, &model.Error{
+			Code: model.CodeManifestInvalid, Message: "cannot change the name, version and summary in " + Filename + " precisely",
+			Hint: "Change them by hand, then run packdex install", Entries: nil, Err: nil,
+		}
+	}
+	return out, nil
+}

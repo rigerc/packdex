@@ -331,3 +331,56 @@ func TestSetVersions(t *testing.T) {
 		t.Error("accepted a broken file")
 	}
 }
+
+func TestSetPack(t *testing.T) {
+	str := func(s string) *string { return &s }
+	tests := []struct {
+		name, src string
+		fields    PackFields
+		want      string
+	}{
+		{
+			"all three, comments stay",
+			"format = 1 # f\nname = 'P' # n\nversion = \"1\" # v\nsummary = \"old\" # s\nminecraft = \"1.21.1\"\n[loader]\nname = \"neoforge\"\nversion = \"21.1.1\"\n",
+			PackFields{Name: str("Q \"quoted\""), Version: str("2.0"), Summary: str("new")},
+			"format = 1 # f\nname = \"Q \\\"quoted\\\"\" # n\nversion = \"2.0\" # v\nsummary = \"new\" # s\nminecraft = \"1.21.1\"\n[loader]\nname = \"neoforge\"\nversion = \"21.1.1\"\n",
+		},
+		{
+			"a summary is added after the version",
+			"format = 1\nname = \"P\"\nversion = \"1\" # v\nminecraft = \"1.21.1\"\n[loader]\nname = \"neoforge\"\nversion = \"21.1.1\"\n",
+			PackFields{Summary: str("hello")},
+			"format = 1\nname = \"P\"\nversion = \"1\" # v\nsummary = \"hello\"\nminecraft = \"1.21.1\"\n[loader]\nname = \"neoforge\"\nversion = \"21.1.1\"\n",
+		},
+		{
+			"an empty summary takes the line out",
+			"format = 1\nname = \"P\"\nversion = \"1\"\nsummary = \"x\"\nminecraft = \"1.21.1\"\n[loader]\nname = \"neoforge\"\nversion = \"21.1.1\"\n",
+			PackFields{Summary: str("")},
+			"format = 1\nname = \"P\"\nversion = \"1\"\nminecraft = \"1.21.1\"\n[loader]\nname = \"neoforge\"\nversion = \"21.1.1\"\n",
+		},
+		{
+			"the other tables keep their own name and version keys",
+			"format = 1\nname = \"P\"\nversion = \"1\"\nminecraft = \"1.21.1\"\n[loader]\nname = \"neoforge\"\nversion = \"21.1.1\"\n[mods]\nversion = { pin = \"1\" }\n",
+			PackFields{Version: str("2")},
+			"format = 1\nname = \"P\"\nversion = \"2\"\nminecraft = \"1.21.1\"\n[loader]\nname = \"neoforge\"\nversion = \"21.1.1\"\n[mods]\nversion = { pin = \"1\" }\n",
+		},
+		{"nothing to change", header, PackFields{}, header},
+	}
+	for _, tt := range tests {
+		out, err := SetPack([]byte(tt.src), tt.fields)
+		if err != nil || string(out) != tt.want {
+			t.Errorf("%s: %v\n%s", tt.name, err, out)
+		}
+	}
+	for name, f := range map[string]PackFields{
+		"empty name":    {Name: str("")},
+		"empty version": {Version: str("")},
+		"long summary":  {Summary: str(strings.Repeat("x", 257))},
+	} {
+		if _, err := SetPack([]byte(header), f); model.CodeOf(err) != model.CodeManifestInvalid {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+	if _, err := SetPack([]byte("{"), PackFields{}); err == nil {
+		t.Error("accepted a broken file")
+	}
+}

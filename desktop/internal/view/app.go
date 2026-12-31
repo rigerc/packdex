@@ -751,9 +751,16 @@ func (a *App) contentScreen(nav *ui.Signal[string], query, typeFilter, selectedE
 		return whyData{Key: key, Result: wr, Warnings: ww, Err: err, Loaded: true}, nil
 	})
 
+	au := a.newAuthoring(dir, func(key string) (app.ListEntry, bool) {
+		return findEntry(list.Peek().List.Entries, key)
+	})
+
 	ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
 		a.contentHeader(dir, query, typeFilter, gamePack, nav, namePromptOpen, namePromptValue, namePromptErr, pending, worldPromptOpen, worldPromptValue, worldPromptErr, worldPromptPack)
+		au.toolbar()
+		au.taskStrip()
 		ui.Divider()
+		au.dialogs()
 		ui.Loading(func() {
 			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
 				ui.Text("Loading content…").Style(s.TextColor(s.Palette.TextMuted))
@@ -792,7 +799,7 @@ func (a *App) contentScreen(nav *ui.Signal[string], query, typeFilter, selectedE
 								})
 								ui.Divider()
 								ui.Column().Style(s.Width(420), s.MinWidth(320), s.Height(s.Fill)).Children(func() {
-									a.detailsPane(list, selectedEntry, why)
+									a.detailsPane(au, list, selectedEntry, why)
 								})
 							})
 							return
@@ -803,7 +810,7 @@ func (a *App) contentScreen(nav *ui.Signal[string], query, typeFilter, selectedE
 							})
 							ui.Divider()
 							ui.Column().Style(s.Width(s.Fill), s.MinHeight(180), s.MaxHeight(320)).Children(func() {
-								a.detailsPane(list, selectedEntry, why)
+								a.detailsPane(au, list, selectedEntry, why)
 							})
 						})
 					})
@@ -883,7 +890,7 @@ func (a *App) entriesTable(entries func() []app.ListEntry, selectedEntry *ui.Sig
 	}).Label("Content").Style(s.Width(s.Fill), s.Height(s.Fill))
 }
 
-func (a *App) detailsPane(list *ui.Async[library.PackListResult], selectedEntry *ui.Signal[string], why *ui.Async[whyData]) {
+func (a *App) detailsPane(au *authoring, list *ui.Async[library.PackListResult], selectedEntry *ui.Signal[string], why *ui.Async[whyData]) {
 	ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(16), s.Gap(10)).Children(func() {
 		ui.Text("Details").Style(s.FontSize(15), s.FontWeight(s.Bold))
 		ui.Dynamic(func() {
@@ -899,6 +906,7 @@ func (a *App) detailsPane(list *ui.Async[library.PackListResult], selectedEntry 
 				return
 			}
 			a.entryDetails(entry)
+			au.entryActions(entry)
 			ui.Divider()
 			a.whySection(why)
 		})
@@ -920,6 +928,8 @@ func (a *App) entryDetails(e app.ListEntry) {
 		detailRow("Pairing", valueOrDash(string(e.Pairing)))
 		detailRow("Kind", kindLabel(e))
 		detailRow("Optional", boolLabel(e.Optional))
+		detailRow("Pinned", valueOrDash(e.Pin))
+		detailRow("Channel", valueOrDash(string(e.Channel)))
 		detailRow("Locked", boolLabel(e.Locked))
 		if e.Minecraft != "" {
 			detailRow("Minecraft", e.Minecraft)

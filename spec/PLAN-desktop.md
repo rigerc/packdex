@@ -1,6 +1,6 @@
 # Desktop app: plan
 
-Status: agreed on 2026-12-31, steps 1–6 are built. packdex becomes a launcher itself, plays offline without
+Status: agreed on 2026-12-31, steps 1–6 and 8 are built. packdex becomes a launcher itself, plays offline without
 sign-in, and Linux and NeoForge come first. Researched against packdex `bd307bc`, mcl `c277694` and
 MyGo 1.0.0-beta.20. Once built, [SPEC.md](SPEC.md) wins where it differs.
 
@@ -200,9 +200,9 @@ that keeps the command line's behaviour.
 | E1 | Split `NewDeps`: a `Session` with the HTTP clients, and `Session.Deps(cfg)` for each operation | See below |
 | E2 | `Progress` gives an event (stage, text, done, total, bytes) instead of text; `fetch` reports each file | There is only "fetching 96 files" now. The numbers are for one batch of downloads; a command can have several, so the bar starts again |
 | E3 | `Overview(dir)`: name, versions, counts, lock state, linked instance. Local reads only | Nothing returns the name of a pack; `List` has entries alone |
-| E4 | `EditEntry` (side, optional, channel) and `EditPack` (name, version, summary), with the comment-safe editor | `add` says "edit packdex.toml" for these today. A command for it can follow |
+| E4 | `EditEntry` (side, optional, channel) and `EditPack` (name, version, summary), with the comment-safe editor | `add` says "edit packdex.toml" for these today. A command for it can follow. Built in `internal/app/editentry.go` and `manifest.SetPack`; only the app uses them so far. A side or optional leaves the lock alone, a channel resolves the entry again |
 | E5 | Move finding Java, running installers and reading crash reports out of `internal/server` | `internal/game` needs the same code |
-| E6 | Icon, downloads and an offset in `Search` | The platforms give icons and downloads; the result drops them |
+| E6 | Icon, downloads and an offset in `Search` | The platforms give icons and downloads; the result drops them. Built: `SearchHit` has `icon_url` and `downloads`, and `SearchOptions.Offset` asks for the next results by fetching offset plus limit and dropping the first ones, so it reaches as far as one request does (50 to 100) |
 
 **E1 in detail.** One `Deps` for the life of the app is wrong, and one per task is wrong too:
 
@@ -268,6 +268,18 @@ several packs, after step 9 it does what this plan is for. Stop and look at it a
 NeoForge comes first because it is packdex's default loader. Until step 7, `play` for a Fabric or Quilt pack without a linked
 launcher says that packdex cannot start it yet and names `launcher link`. `internal/game` gets the loader's part through a
 small interface from the start, so step 7 adds to it and changes nothing.
+
+**Step 8, as built.** The content screen of a pack has "Add mods…", "Update all…", "New versions…" and "Pack settings…", and
+its details have Update, Pin or Unpin, Pair, Edit and Remove. Each change shows its effect first (a dry run of add, a
+check of update and of new versions) and is then one task of the pack, so it follows the rules of section 6. The dialogs
+call the engine, never `internal/app`. What it leaves for later:
+
+- Search results show no icons. They would need their own fetch, limited to the platforms' hosts and in size, and decoded
+  off the main thread (section 8); `icon_url` is there for it.
+- The buttons for `lock_stale` (Install), `key_missing` (Settings) and `mod_missing` (Add missing) are not there: the app
+  has no Settings screen yet, and Add missing asks which provider to take.
+- "Pack settings" has the name, version and summary. Java and memory (`JavaSet`) come with the Checks screens of step 10.
+- Changing one pack at a time: several packs at once is step 9.
 
 **Checks.** The Makefile's `./...` stops at the module border, so `make check-desktop` runs format, vet, lint, race
 tests, `mygo vet` and a build in `desktop/`, and becomes part of `make check`. Views are tested without a window with

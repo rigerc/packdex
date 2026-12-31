@@ -1,0 +1,580 @@
+package view
+
+import (
+	"context"
+	"path/filepath"
+	"testing"
+	"time"
+
+	"github.com/egoist/mygo/ui"
+	"github.com/rigerc/packdex/internal/app"
+	"github.com/rigerc/packdex/internal/model"
+
+	"github.com/rigerc/packdex/desktop/internal/engine"
+	"github.com/rigerc/packdex/desktop/internal/library"
+	"github.com/rigerc/packdex/desktop/internal/tasks"
+)
+
+// authoringFixture is a window on one pack with two entries and a fake engine.
+type authoringFixture struct {
+	t    *testing.T
+	dir  string
+	eng  *engine.Fake
+	mgr  *tasks.Manager
+	view *App
+	tt   *ui.Tester
+}
+
+func newAuthoringFixture(t *testing.T) *authoringFixture {
+	t.Helper()
+	ui.TakeTurn(t)
+	root := t.TempDir()
+	dir := filepath.Join(root, "mypack")
+	writePackToml(t, dir)
+	store := filepath.Join(root, "library.json")
+	if err := library.Save(store, library.File{Version: 1, Roots: []string{dir}}); err != nil {
+		t.Fatal(err)
+	}
+	eng := engine.NewFake()
+	eng.SetOverview(dir, app.OverviewResult{
+		Dir: dir, Name: "My Pack", Version: "1.0.0", Summary: "A pack", Minecraft: "1.21.1",
+		Loader: model.Loader{Name: "neoforge", Version: "21.1.1"}, Mods: 2, HasLock: true,
+	})
+	eng.SetList(dir, app.ListResult{Entries: []app.ListEntry{
+		{Key: "sodium", Type: model.TypeMod, Name: "Sodium", Version: "0.6.0", Side: model.SideClient, Source: model.Modrinth, Locked: true},
+		{Key: "lithium", Type: model.TypeMod, Name: "Lithium", Version: "0.14.0", Source: model.Modrinth, Locked: true, Pin: "0.14.0"},
+		{Key: "balm", Type: model.TypeMod, Name: "Balm", Version: "1.0", Source: model.Modrinth, Locked: true, Dependency: true},
+	}}, nil)
+	for _, k := range []string{"sodium", "lithium", "balm"} {
+		eng.SetWhy(dir, k, app.WhyResult{Key: k, Requested: k != "balm"}, nil)
+	}
+	m := library.NewModel(eng, store)
+	m.SetWatchDisabled(true)
+	m.RefreshAllSync()
+	m.LoadList(dir, true)
+
+	mgr := tasks.NewManager(3)
+	v := New(m, eng, mgr)
+	tt := ui.NewTester(func() { v.View() }, 1100, 720)
+	tt.Frame()
+	f := &authoringFixture{t: t, dir: dir, eng: eng, mgr: mgr, view: v, tt: tt}
+	waitForText(t, tt, "My Pack")
+	if err := tt.Click("My Pack"); err != nil {
+		t.Fatalf("open the pack: %v", err)
+	}
+	waitForText(t, tt, "Sodium")
+	return f
+}
+
+func (f *authoringFixture) click(label string) {
+	f.t.Helper()
+	f.tt.Frame()
+	if err := f.tt.Click(label); err != nil {
+		f.t.Fatalf("click %q: %v\nshown: %v", label, err, f.tt.Texts())
+	}
+	f.tt.Frame()
+}
+
+// finished waits for the newest task to end and returns it.
+func (f *authoringFixture) finished() tasks.View {
+	f.t.Helper()
+	deadline := time.Now().Add(3 * time.Second)
+	for time.Now().Before(deadline) {
+		f.tt.Frame()
+		if snaps := f.mgr.Snapshots(); len(snaps) > 0 && snaps[0].Status.IsTerminal() {
+			if f.view.TaskRev != nil {
+				f.view.TaskRev.Update(func(v int) int { return v + 1 })
+			}
+			f.tt.Frame()
+			return snaps[0]
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	f.t.Fatalf("no task ended: %+v", f.mgr.Snapshots())
+	return tasks.View{}
+}
+
+func (f *authoringFixture) wantCalls(name string, n int) []string {
+	f.t.Helper()
+	deadline := time.Now().Add(2 * time.Second)
+	for time.Now().Before(deadline) {
+		f.tt.Frame()
+		if got := f.eng.CallsOf(name); len(got) >= n {
+			return got
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	f.t.Fatalf("calls of %s = %v, want %d", name, f.eng.CallsOf(name), n)
+	return nil
+}
+
+func TestAddModsSearchesPreviewsAndAdds(t *testing.T) {
+	f := newAuthoringFixture(t)
+	f.eng.SearchFn = func(_ context.Context, _ string, _ app.SearchOptions) (app.SearchResult, error) {
+		return app.SearchResult{Hits: []app.SearchHit{
+			{Name: "Jade", Slug: "jade", Summary: "Shows what you look at", From: []string{"moddex"}, ModrinthID: "AAAAAAAA", Downloads: 1_500_000,
+				Rating: &app.Rating{Score: 4.5, Count: 3, URL: "https://moddex.gg/jade/reviews", Attribution: app.ReviewsAttribution}},
+			{Name: "Jei", Slug: "jei", Summary: "Items", From: []string{"modrinth"}, ModrinthID: "BBBBBBBB"},
+		}}, nil
+	}
+	f.eng.AddFn = func(_ context.Context, _ string, o app.AddOptions) (app.AddResult, []model.Warning, error) {
+		return app.AddResult{DryRun: o.DryRun, Changes: []app.Change{
+			{Key: "jade", Name: "Jade", Action: app.ActionAdded, To: "8.0"},
+			{Key: "balm", Name: "Balm", Action: app.ActionAdded, To: "1.0", Dependency: true, NeededBy: []string{"jade"}},
+		}}, nil, nil
+	}
+
+	f.click("Add mods…")
+	waitForText(t, f.tt, "Add to My Pack")
+	waitForText(t, f.tt, "Jade")
+	waitForText(t, f.tt, "1.5M downloads")
+	waitForText(t, f.tt, "Reviews from ModDex")
+	waitForText(t, f.tt, "Choose projects to see what adding them changes")
+	if got := f.eng.CallsOf("Search"); len(got) == 0 {
+		t.Fatalf("the dialog did not search on opening")
+	}
+
+	f.click("Jade")
+	waitForText(t, f.tt, "+ Jade 8.0")
+	waitForText(t, f.tt, "+ Balm 1.0 (dependency of jade)")
+	calls := f.wantCalls("Add", 1)
+	if calls[0] != "Add "+f.dir+" mr:AAAAAAAA dry=true" {
+		t.Errorf("preview call = %q", calls[0])
+	}
+	if got := f.eng.CallsOf("Add"); len(got) != 1 {
+		t.Fatalf("nothing is added before the button: %v", got)
+	}
+
+	f.click("Add 1")
+	task := f.finished()
+	if task.Kind != tasks.KindAdd || task.Status != tasks.StatusSucceeded || task.Result.Summary != "2 added" {
+		t.Fatalf("task = %+v", task)
+	}
+	calls = f.wantCalls("Add", 2)
+	if calls[1] != "Add "+f.dir+" mr:AAAAAAAA dry=false" {
+		t.Errorf("add call = %q", calls[1])
+	}
+	waitForText(t, f.tt, "Add: 2 added")
+}
+
+func TestAddModsShowsAPreviewThatFails(t *testing.T) {
+	f := newAuthoringFixture(t)
+	f.eng.SearchFn = func(context.Context, string, app.SearchOptions) (app.SearchResult, error) {
+		return app.SearchResult{Hits: []app.SearchHit{{Name: "Jade", Slug: "jade", ModrinthID: "AAAAAAAA"}}}, nil
+	}
+	f.eng.AddFn = func(context.Context, string, app.AddOptions) (app.AddResult, []model.Warning, error) {
+		return app.AddResult{}, nil, &model.Error{Code: model.CodeNoVersion, Message: "jade has no file for Minecraft 1.21.1", Hint: "Try another version"}
+	}
+	f.click("Add mods…")
+	waitForText(t, f.tt, "Jade")
+	f.click("Jade")
+	waitForText(t, f.tt, "jade has no file for Minecraft 1.21.1")
+	waitForText(t, f.tt, "Try another version")
+	// The button does nothing while the preview is an error.
+	f.click("Add 1")
+	time.Sleep(50 * time.Millisecond)
+	if got := f.eng.CallsOf("Add"); len(got) != 1 || len(f.mgr.Snapshots()) != 0 {
+		t.Errorf("calls = %v, tasks = %+v", got, f.mgr.Snapshots())
+	}
+}
+
+func TestAddModsMoreResultsAsksForTheNextPage(t *testing.T) {
+	f := newAuthoringFixture(t)
+	full := make([]app.SearchHit, searchPageSize)
+	for i := range full {
+		id := string(rune('A'+i/10)) + string(rune('a'+i%10))
+		full[i] = app.SearchHit{Name: "Mod " + id, Slug: "mod-" + id, ModrinthID: "ID" + id}
+	}
+	f.eng.SearchFn = func(_ context.Context, _ string, o app.SearchOptions) (app.SearchResult, error) {
+		if o.Offset == 0 {
+			return app.SearchResult{Hits: full}, nil
+		}
+		return app.SearchResult{Hits: []app.SearchHit{{Name: "Last one", Slug: "last", ModrinthID: "IDlast"}}}, nil
+	}
+	f.click("Add mods…")
+	waitForText(t, f.tt, "More results")
+	f.click("More results")
+	calls := f.wantCalls("Search", 2)
+	if calls[1] != `Search `+f.dir+` "" type=mod offset=20` {
+		t.Errorf("second search = %q", calls[1])
+	}
+	// The short page that answers it is the last one.
+	deadline := time.Now().Add(2 * time.Second)
+	for f.tt.HasText("More results") && time.Now().Before(deadline) {
+		time.Sleep(5 * time.Millisecond)
+		f.tt.Frame()
+	}
+	if f.tt.HasText("More results") {
+		t.Error("More results stays after a short page")
+	}
+}
+
+func TestUpdateShowsTheChangesBeforeMakingThem(t *testing.T) {
+	f := newAuthoringFixture(t)
+	f.eng.UpdateFn = func(_ context.Context, _ string, _ []string, check, _ bool) (app.UpdateResult, []model.Warning, error) {
+		return app.UpdateResult{Check: check,
+			Changes: []app.Change{{Key: "sodium", Name: "Sodium", Action: app.ActionUpdated, From: "0.6.0", To: "0.6.1"}},
+			Skipped: []app.Skipped{{Key: "lithium", Reason: "pinned to 0.14.0"}},
+		}, nil, nil
+	}
+	f.click("Update all…")
+	waitForText(t, f.tt, "↑ Sodium 0.6.0 → 0.6.1")
+	waitForText(t, f.tt, "lithium stays: pinned to 0.14.0")
+	calls := f.wantCalls("Update", 1)
+	if calls[0] != "Update "+f.dir+"  check=true force=false" {
+		t.Errorf("check call = %q", calls[0])
+	}
+	f.click("Update 1")
+	task := f.finished()
+	if task.Kind != tasks.KindUpdate || task.Status != tasks.StatusSucceeded || task.Result.Summary != "1 updated" {
+		t.Fatalf("task = %+v", task)
+	}
+	calls = f.wantCalls("Update", 2)
+	if calls[1] != "Update "+f.dir+"  check=false force=false" {
+		t.Errorf("update call = %q", calls[1])
+	}
+}
+
+func TestUpdateOfOneEntryAndNothingToDo(t *testing.T) {
+	f := newAuthoringFixture(t)
+	f.click("Sodium")
+	waitForText(t, f.tt, "Details")
+	f.click("Update…")
+	// The entry's Update… opens the dialog for that entry alone.
+	waitForText(t, f.tt, "Everything is up to date.")
+	calls := f.wantCalls("Update", 1)
+	if calls[0] != "Update "+f.dir+" sodium check=true force=false" {
+		t.Errorf("check call = %q", calls[0])
+	}
+	f.click("Update 0")
+	time.Sleep(50 * time.Millisecond)
+	if len(f.mgr.Snapshots()) != 0 {
+		t.Errorf("a task ran with nothing to update: %+v", f.mgr.Snapshots())
+	}
+}
+
+func TestEntryActionsPinUnpinPairAndRemove(t *testing.T) {
+	f := newAuthoringFixture(t)
+	f.eng.PinFn = func(_ context.Context, _, key, _ string, _ bool) (app.PinResult, []model.Warning, error) {
+		return app.PinResult{Key: key, Pin: "0.6.0", Version: "0.6.0"}, nil, nil
+	}
+	f.eng.RemoveFn = func(context.Context, string, []string) (app.RemoveResult, []model.Warning, error) {
+		return app.RemoveResult{Changes: []app.Change{{Key: "sodium", Action: app.ActionRemoved, From: "0.6.0"}}}, nil, nil
+	}
+
+	f.click("Sodium")
+	waitForText(t, f.tt, "Details")
+	f.click("Pin")
+	if task := f.finished(); task.Status != tasks.StatusSucceeded || task.Result.Summary != "sodium is held at 0.6.0" {
+		t.Fatalf("pin task = %+v", task)
+	}
+	f.wantCalls("Pin", 1)
+	if got := f.eng.CallsOf("Pin")[0]; got != "Pin "+f.dir+" sodium version= remove=false" {
+		t.Errorf("pin call = %q", got)
+	}
+
+	f.click("Pair")
+	f.finished()
+	if got := f.wantCalls("Pair", 1)[0]; got != "Pair "+f.dir+" sodium " {
+		t.Errorf("pair call = %q", got)
+	}
+
+	f.click("Remove…")
+	waitForText(t, f.tt, "Remove sodium?")
+	if got := f.eng.CallsOf("Remove"); len(got) != 0 {
+		t.Fatalf("removed before the confirmation: %v", got)
+	}
+	f.click("Remove")
+	task := f.finished()
+	if task.Kind != tasks.KindRemove || task.Result.Summary != "1 removed" {
+		t.Fatalf("remove task = %+v", task)
+	}
+	if got := f.wantCalls("Remove", 1)[0]; got != "Remove "+f.dir+" sodium" {
+		t.Errorf("remove call = %q", got)
+	}
+}
+
+func TestPinnedEntryOffersUnpin(t *testing.T) {
+	f := newAuthoringFixture(t)
+	f.click("Lithium")
+	waitForText(t, f.tt, "Unpin")
+	f.click("Unpin")
+	f.finished()
+	if got := f.wantCalls("Pin", 1)[0]; got != "Pin "+f.dir+" lithium version= remove=true" {
+		t.Errorf("unpin call = %q", got)
+	}
+}
+
+func TestDependencyHasNoRemoveOrEdit(t *testing.T) {
+	f := newAuthoringFixture(t)
+	f.click("Balm")
+	waitForText(t, f.tt, "Only a dependency")
+	if f.tt.HasText("Remove…") || f.tt.HasText("Edit…") {
+		t.Errorf("a dependency can be removed or edited: %v", f.tt.Texts())
+	}
+}
+
+func TestEditEntrySavesWhatChanged(t *testing.T) {
+	f := newAuthoringFixture(t)
+	f.click("Sodium")
+	f.click("Edit…")
+	waitForText(t, f.tt, "Settings of Sodium")
+	f.click("Optional: players can switch it off")
+	f.click("Save")
+	if task := f.finished(); task.Kind != tasks.KindEdit || task.Status != tasks.StatusSucceeded {
+		t.Fatalf("task = %+v", task)
+	}
+	if got := f.wantCalls("EditEntry", 1)[0]; got != "EditEntry "+f.dir+" sodium optional=true" {
+		t.Errorf("edit call = %q", got)
+	}
+}
+
+func TestEditEntryWithNothingChangedDoesNothing(t *testing.T) {
+	f := newAuthoringFixture(t)
+	f.click("Sodium")
+	f.click("Edit…")
+	waitForText(t, f.tt, "Settings of Sodium")
+	f.click("Save")
+	time.Sleep(50 * time.Millisecond)
+	if len(f.mgr.Snapshots()) != 0 || len(f.eng.CallsOf("EditEntry")) != 0 {
+		t.Errorf("tasks = %+v, calls = %v", f.mgr.Snapshots(), f.eng.Calls)
+	}
+}
+
+func TestPackSettingsSaveTheChangedFields(t *testing.T) {
+	f := newAuthoringFixture(t)
+	f.eng.EditPackFn = func(app.EditPackRequest) (app.EditPackResult, error) { return app.EditPackResult{Changed: true}, nil }
+	f.click("Pack settings…")
+	waitForText(t, f.tt, "Pack settings")
+	if err := f.tt.Focus("Name"); err != nil {
+		t.Fatal(err)
+	}
+	f.tt.Type(" Two")
+	f.tt.Frame()
+	f.click("Save")
+	if task := f.finished(); task.Kind != tasks.KindEdit || task.Status != tasks.StatusSucceeded || task.Result.Summary != "pack settings saved" {
+		t.Fatalf("task = %+v", task)
+	}
+	if got := f.wantCalls("EditPack", 1)[0]; got != "EditPack "+f.dir+" name=My Pack Two" {
+		t.Errorf("edit call = %q", got)
+	}
+}
+
+func TestPackSettingsRefuseAnEmptyName(t *testing.T) {
+	f := newAuthoringFixture(t)
+	f.click("Pack settings…")
+	waitForText(t, f.tt, "Pack settings")
+	if err := f.tt.Focus("Version"); err != nil {
+		t.Fatal(err)
+	}
+	for range "1.0.0" {
+		f.tt.Key(0, ui.KeyBackspace)
+	}
+	f.tt.Frame()
+	f.click("Save")
+	waitForText(t, f.tt, "The version takes 1 to 64 characters.")
+	if len(f.eng.CallsOf("EditPack")) != 0 {
+		t.Error("saved an empty version")
+	}
+}
+
+func TestNewVersionsAreCheckedBeforeTheyAreApplied(t *testing.T) {
+	f := newAuthoringFixture(t)
+	f.eng.MinecraftFn = func(context.Context) ([]string, error) { return []string{"1.21.4", "1.21.1"}, nil }
+	f.eng.LoaderFn = func(_ context.Context, _, mc string) ([]string, error) {
+		if mc == "1.21.4" {
+			return []string{"21.4.9"}, nil
+		}
+		return []string{"21.1.2", "21.1.1"}, nil
+	}
+	f.eng.UpdateVersionsFn = func(_ context.Context, q app.VersionsRequest) (app.VersionsResult, []model.Warning, error) {
+		return app.VersionsResult{
+			Check: q.Check, LoaderName: "neoforge",
+			Minecraft: app.VersionChange{From: "1.21.1", To: "1.21.1"}, Loader: app.VersionChange{From: "21.1.1", To: "21.1.2"},
+			Changes: []app.Change{{Key: "sodium", Name: "Sodium", Action: app.ActionUpdated, From: "0.6.0", To: "0.6.1"}},
+		}, nil, nil
+	}
+	f.click("New versions…")
+	waitForText(t, f.tt, "New versions for My Pack")
+	waitForText(t, f.tt, "Now Minecraft 1.21.1 with neoforge 21.1.1")
+
+	// Nothing was asked yet, so there is nothing to apply.
+	f.click("Apply")
+	time.Sleep(30 * time.Millisecond)
+	if len(f.mgr.Snapshots()) != 0 {
+		t.Fatal("applied without a check")
+	}
+	f.click("Check what this does")
+	waitForText(t, f.tt, "neoforge 21.1.1 → 21.1.2")
+	waitForText(t, f.tt, "↑ Sodium 0.6.0 → 0.6.1")
+	calls := f.wantCalls("UpdateVersions", 1)
+	if calls[0] != "UpdateVersions "+f.dir+" mc= loader=21.1.1 check=true drop=false" {
+		t.Errorf("check call = %q", calls[0])
+	}
+}
+
+func TestFailedChangeShowsItsErrorAndHint(t *testing.T) {
+	f := newAuthoringFixture(t)
+	f.eng.RemoveFn = func(context.Context, string, []string) (app.RemoveResult, []model.Warning, error) {
+		return app.RemoveResult{}, nil, &model.Error{Code: model.CodeConflict, Message: "sodium is needed", Hint: "Remove what needs it", Entries: []string{"iris"}}
+	}
+	f.click("Sodium")
+	f.click("Remove…")
+	waitForText(t, f.tt, "Remove sodium?")
+	f.click("Remove")
+	if task := f.finished(); task.Status != tasks.StatusFailed {
+		t.Fatalf("task = %+v", task)
+	}
+	waitForText(t, f.tt, "Remove failed: sodium is needed")
+	waitForText(t, f.tt, "Remove what needs it")
+	waitForText(t, f.tt, "iris")
+	f.click("Dismiss")
+	f.tt.Frame()
+	if f.tt.HasText("Remove failed") {
+		t.Error("the line stays after Dismiss")
+	}
+}
+
+func TestNewVersionsApplyAfterAChosenMinecraft(t *testing.T) {
+	f := newAuthoringFixture(t)
+	f.eng.MinecraftFn = func(context.Context) ([]string, error) { return []string{"1.21.4", "1.21.1"}, nil }
+	f.eng.LoaderFn = func(context.Context, string, string) ([]string, error) { return []string{"21.4.9"}, nil }
+	f.eng.UpdateVersionsFn = func(_ context.Context, q app.VersionsRequest) (app.VersionsResult, []model.Warning, error) {
+		return app.VersionsResult{
+			Check: q.Check, LoaderName: "neoforge",
+			Minecraft: app.VersionChange{From: "1.21.1", To: "1.21.4"}, Loader: app.VersionChange{From: "21.1.1", To: "21.4.9"},
+			Changes: []app.Change{{Key: "sodium", Action: app.ActionUpdated, From: "0.6.0", To: "0.6.5"}},
+		}, nil, nil
+	}
+	f.click("New versions…")
+	waitForText(t, f.tt, "Now Minecraft 1.21.1")
+	f.click("Minecraft")
+	f.click("1.21.4")
+	f.click("Check what this does")
+	waitForText(t, f.tt, "Minecraft 1.21.1 → 1.21.4")
+	f.click("Apply")
+	task := f.finished()
+	if task.Kind != tasks.KindVersions || task.Status != tasks.StatusSucceeded || task.Result.Summary != "1 updated" {
+		t.Fatalf("task = %+v", task)
+	}
+	calls := f.eng.CallsOf("UpdateVersions")
+	if len(calls) != 2 || calls[0] != "UpdateVersions "+f.dir+" mc=1.21.4 loader=latest check=true drop=false" || calls[1] != "UpdateVersions "+f.dir+" mc=1.21.4 loader=latest check=false drop=false" {
+		t.Errorf("calls = %q", calls)
+	}
+}
+
+func TestNewVersionsThatBlockCannotBeApplied(t *testing.T) {
+	f := newAuthoringFixture(t)
+	f.eng.MinecraftFn = func(context.Context) ([]string, error) { return []string{"1.21.4", "1.21.1"}, nil }
+	f.eng.UpdateVersionsFn = func(_ context.Context, q app.VersionsRequest) (app.VersionsResult, []model.Warning, error) {
+		return app.VersionsResult{
+			Check: q.Check, LoaderName: "neoforge",
+			Minecraft: app.VersionChange{From: "1.21.1", To: "1.21.4"}, Loader: app.VersionChange{From: "21.1.1", To: "21.4.9"},
+			Blocked: []app.Blocked{{Key: "sodium", Kind: app.BlockedMissing, Reason: "no file for 1.21.4"}},
+		}, nil, &model.Error{Code: model.CodeNoVersion, Message: "1 entry has no file for the new versions", Hint: "Drop it, or stay", Entries: []string{"sodium"}}
+	}
+	f.click("New versions…")
+	waitForText(t, f.tt, "Now Minecraft 1.21.1")
+	f.click("Minecraft")
+	f.click("1.21.4")
+	f.click("Check what this does")
+	waitForText(t, f.tt, "In the way: sodium (missing): no file for 1.21.4")
+	waitForText(t, f.tt, "1 entry has no file for the new versions")
+	f.click("Apply")
+	time.Sleep(30 * time.Millisecond)
+	if len(f.mgr.Snapshots()) != 0 {
+		t.Errorf("applied with entries in the way: %+v", f.mgr.Snapshots())
+	}
+}
+
+// A dialog has to show its buttons in the smallest window.
+func TestDialogsFitTheSmallestWindow(t *testing.T) {
+	const width, height = 860, 560
+	for _, c := range []struct {
+		name, open, button string
+		prepare            func(f *authoringFixture)
+	}{
+		{"add", "Add mods…", "Add 1", func(f *authoringFixture) {
+			f.eng.SearchFn = func(context.Context, string, app.SearchOptions) (app.SearchResult, error) {
+				hits := make([]app.SearchHit, 20)
+				for i := range hits {
+					hits[i] = app.SearchHit{Name: "Mod " + string(rune('A'+i)), Slug: "mod", ModrinthID: "ID" + string(rune('A'+i)), Summary: "A summary", From: []string{"modrinth"}}
+				}
+				return app.SearchResult{Hits: hits}, nil
+			}
+			f.eng.AddFn = func(context.Context, string, app.AddOptions) (app.AddResult, []model.Warning, error) {
+				changes := make([]app.Change, 8)
+				for i := range changes {
+					changes[i] = app.Change{Key: "k" + string(rune('a'+i)), Action: app.ActionAdded, To: "1"}
+				}
+				return app.AddResult{Changes: changes}, nil, nil
+			}
+		}},
+		{"update", "Update all…", "Update 8", func(f *authoringFixture) {
+			f.eng.UpdateFn = func(context.Context, string, []string, bool, bool) (app.UpdateResult, []model.Warning, error) {
+				changes := make([]app.Change, 8)
+				for i := range changes {
+					changes[i] = app.Change{Key: "k" + string(rune('a'+i)), Action: app.ActionUpdated, From: "1", To: "2"}
+				}
+				return app.UpdateResult{Changes: changes}, nil, nil
+			}
+		}},
+		{"versions", "New versions…", "Apply", nil},
+		{"settings", "Pack settings…", "Save", nil},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			f := newAuthoringFixture(t)
+			if c.prepare != nil {
+				c.prepare(f)
+			}
+			f.tt.Resize(width, height)
+			f.tt.Frame()
+			f.click(c.open)
+			if c.name == "add" {
+				waitForText(t, f.tt, "Mod A")
+				f.click("Mod A")
+				waitForText(t, f.tt, "+ ")
+			}
+			if c.name == "update" {
+				waitForText(t, f.tt, "Update 8")
+			}
+			f.tt.Frame()
+			r, ok := f.tt.Find(c.button)
+			if !ok {
+				t.Fatalf("no %q button; shown %v", c.button, f.tt.Texts())
+			}
+			if r.Y < 0 || r.Y+r.H > height || r.X < 0 || r.X+r.W > width {
+				t.Errorf("%q is at %+v, outside %dx%d", c.button, r, width, height)
+			}
+		})
+	}
+}
+
+func TestVersionsDialogWithAResultFitsTheSmallestWindow(t *testing.T) {
+	f := newAuthoringFixture(t)
+	f.eng.MinecraftFn = func(context.Context) ([]string, error) { return []string{"1.21.4", "1.21.1"}, nil }
+	f.eng.UpdateVersionsFn = func(_ context.Context, q app.VersionsRequest) (app.VersionsResult, []model.Warning, error) {
+		changes := make([]app.Change, 10)
+		for i := range changes {
+			changes[i] = app.Change{Key: "k" + string(rune('a'+i)), Action: app.ActionUpdated, From: "1", To: "2"}
+		}
+		return app.VersionsResult{
+			Check: q.Check, LoaderName: "neoforge", Changes: changes,
+			Minecraft: app.VersionChange{From: "1.21.1", To: "1.21.4"}, Loader: app.VersionChange{From: "21.1.1", To: "21.4.9"},
+			Blocked: []app.Blocked{{Key: "x", Kind: app.BlockedMissing, Reason: "no file"}, {Key: "y", Kind: app.BlockedMissing, Reason: "no file"}},
+		}, nil, nil
+	}
+	f.tt.Resize(860, 560)
+	f.tt.Frame()
+	f.click("New versions…")
+	waitForText(t, f.tt, "Now Minecraft 1.21.1")
+	f.click("Minecraft")
+	f.click("1.21.4")
+	f.click("Check what this does")
+	waitForText(t, f.tt, "Minecraft 1.21.1 → 1.21.4")
+	f.tt.Frame()
+	r, ok := f.tt.Find("Apply")
+	if !ok || r.Y+r.H > 560 {
+		t.Errorf("Apply is at %+v (found %t)", r, ok)
+	}
+}

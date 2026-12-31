@@ -18,3 +18,52 @@ func TestSearch(t *testing.T) {
 		t.Fatalf("search outside a pack = %+v, %v", res, err)
 	}
 }
+
+func TestSearchOffset(t *testing.T) {
+	w := standard(t)
+	w.md.down = true // the platforms answer, in no fixed order
+	count := func(o SearchOptions) int {
+		t.Helper()
+		o.Query = "e"
+		res, err := w.d.Search(context.Background(), w.dir, o)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return len(res.Hits)
+	}
+	if all := count(SearchOptions{Limit: 10}); all != 3 {
+		t.Fatalf("%d hits without an offset", all)
+	}
+	for _, c := range []struct {
+		o    SearchOptions
+		want int
+	}{
+		{SearchOptions{Limit: 2}, 2},
+		{SearchOptions{Limit: 2, Offset: 2}, 1},
+		{SearchOptions{Limit: 2, Offset: 1}, 2},
+		{SearchOptions{Offset: 3}, 0},
+		{SearchOptions{Limit: 5, Offset: 100}, 0},
+	} {
+		if got := count(c.o); got != c.want {
+			t.Errorf("%+v: %d hits, want %d", c.o, got, c.want)
+		}
+	}
+}
+
+func TestSearchCarriesIconAndDownloads(t *testing.T) {
+	w := standard(t)
+	w.md.down = true
+	p := w.of(model.Modrinth).projects[mrJEI]
+	p.IconURL, p.Downloads = "https://cdn.modrinth.com/data/AAAAAAAA/icon.png", 1234
+	w.of(model.Modrinth).projects[mrJEI] = p
+	res, err := w.d.Search(context.Background(), w.dir, SearchOptions{Query: "jei", Limit: 5})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, h := range res.Hits {
+		if h.ModrinthID == mrJEI && h.IconURL == p.IconURL && h.Downloads == 1234 {
+			return
+		}
+	}
+	t.Errorf("hits = %+v", res.Hits)
+}

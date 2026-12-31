@@ -125,6 +125,140 @@ func (a *App) Why(dir, key string) (app.WhyResult, []model.Warning, error) {
 	return d.Why(context.Background(), dir, key)
 }
 
+// online is the Deps for what asks a platform: the user's settings with the
+// credentials the command line would use.
+func (a *App) online(ctx context.Context) (*app.Deps, []model.Warning, error) {
+	cfg, warnings, err := a.configWithCredentials(ctx)
+	if err != nil {
+		return nil, warnings, err
+	}
+	d, err := a.depsWith(cfg)
+	return d, warnings, err
+}
+
+// Search looks projects up for the pack in dir.
+func (a *App) Search(ctx context.Context, dir string, o app.SearchOptions) (app.SearchResult, error) {
+	d, _, err := a.online(ctx)
+	if err != nil {
+		return app.SearchResult{}, err
+	}
+	return d.Search(ctx, dir, o)
+}
+
+// Info describes a project.
+func (a *App) Info(ctx context.Context, dir, ref string) (app.InfoResult, error) {
+	d, _, err := a.online(ctx)
+	if err != nil {
+		return app.InfoResult{}, err
+	}
+	return d.Info(ctx, dir, ref)
+}
+
+// Add puts projects into the pack, or with DryRun says what it would do.
+func (a *App) Add(ctx context.Context, dir string, o app.AddOptions) (app.AddResult, []model.Warning, error) {
+	d, warnings, err := a.online(ctx)
+	if err != nil {
+		return app.AddResult{}, warnings, err
+	}
+	res, more, err := d.Add(ctx, dir, o)
+	return res, append(warnings, more...), err
+}
+
+// Remove takes entries out of the pack.
+func (a *App) Remove(ctx context.Context, dir string, keys []string) (app.RemoveResult, []model.Warning, error) {
+	d, warnings, err := a.online(ctx)
+	if err != nil {
+		return app.RemoveResult{}, warnings, err
+	}
+	res, more, err := d.Remove(ctx, dir, keys)
+	return res, append(warnings, more...), err
+}
+
+// Update moves entries to their newest versions, or with check says what it
+// would do. Finding updates is not an error here: the result holds them.
+func (a *App) Update(ctx context.Context, dir string, keys []string, check, force bool) (app.UpdateResult, []model.Warning, error) {
+	d, warnings, err := a.online(ctx)
+	if err != nil {
+		return app.UpdateResult{}, warnings, err
+	}
+	res, more, err := d.Update(ctx, dir, keys, check, force)
+	if model.CodeOf(err) == model.CodeUpdatesFound {
+		err = nil
+	}
+	return res, append(warnings, more...), err
+}
+
+// UpdateVersions moves the pack to other Minecraft and loader versions, or with
+// Check says what that would do.
+func (a *App) UpdateVersions(ctx context.Context, q app.VersionsRequest) (app.VersionsResult, []model.Warning, error) {
+	d, warnings, err := a.online(ctx)
+	if err != nil {
+		return app.VersionsResult{}, warnings, err
+	}
+	res, more, err := d.UpdateVersions(ctx, q)
+	if q.Check && model.CodeOf(err) == model.CodeUpdatesFound {
+		err = nil
+	}
+	return res, append(warnings, more...), err
+}
+
+// MinecraftVersions lists the releases of Minecraft, newest first.
+func (a *App) MinecraftVersions(ctx context.Context) ([]string, error) {
+	d, _, err := a.online(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return d.MinecraftVersions(ctx)
+}
+
+// LoaderVersions lists the releases of a loader for a Minecraft version.
+func (a *App) LoaderVersions(ctx context.Context, loader, minecraft string) ([]string, error) {
+	d, _, err := a.online(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return d.LoaderVersions(ctx, loader, minecraft)
+}
+
+// Pin holds an entry at a version, or lets it go.
+func (a *App) Pin(ctx context.Context, dir, key, version string, remove bool) (app.PinResult, []model.Warning, error) {
+	d, warnings, err := a.online(ctx)
+	if err != nil {
+		return app.PinResult{}, warnings, err
+	}
+	res, more, err := d.Pin(ctx, dir, key, version, remove)
+	return res, append(warnings, more...), err
+}
+
+// Pair looks for the counterpart of an entry on the other platform.
+func (a *App) Pair(ctx context.Context, dir, key, fileID string) (app.PairResult, []model.Warning, error) {
+	d, warnings, err := a.online(ctx)
+	if err != nil {
+		return app.PairResult{}, warnings, err
+	}
+	res, more, err := d.Pair(ctx, dir, key, fileID)
+	return res, append(warnings, more...), err
+}
+
+// EditEntry changes the side, optional or channel of an entry.
+func (a *App) EditEntry(ctx context.Context, q app.EditEntryRequest) (app.EditEntryResult, []model.Warning, error) {
+	d, warnings, err := a.online(ctx)
+	if err != nil {
+		return app.EditEntryResult{}, warnings, err
+	}
+	res, more, err := d.EditEntry(ctx, q)
+	return res, append(warnings, more...), err
+}
+
+// EditPack changes the name, version and summary of a pack. It needs no network.
+func (a *App) EditPack(q app.EditPackRequest) (app.EditPackResult, error) {
+	d, err := a.deps()
+	if err != nil {
+		return app.EditPackResult{}, err
+	}
+	return d.EditPack(q)
+}
+
 // Play installs/prepares or starts the game through internal/app.
 func (a *App) Play(ctx context.Context, req app.PlayRequest) (app.PlayResult, []model.Warning, error) {
 	cfg, warnings, err := a.configWithCredentials(ctx)

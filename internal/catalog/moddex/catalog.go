@@ -211,7 +211,7 @@ func (c *Client) Search(ctx context.Context, q platform.Query) ([]catalog.Hit, e
 			Summary:  p.Summary,
 			From:     []string{name},
 			PageURL:  p.Links.Web,
-			Rating:   p.rating(),
+			Rating:   p.rating(), IconURL: p.LogoURL, Downloads: 0,
 		})
 	}
 	return hits, nil
