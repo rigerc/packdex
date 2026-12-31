@@ -109,6 +109,7 @@ func (s *javaTestSource) Open(ctx context.Context, url string) (io.ReadCloser, e
 }
 
 func TestRequiredJava(t *testing.T) {
+	t.Parallel()
 	const at = "https://piston-meta.mojang.com/v1/packages/x/1.21.1.json"
 	const body = `{"javaVersion":{"majorVersion":21}}`
 	sum := sha1.Sum([]byte(body)) //nolint:gosec // as Mojang publishes it
@@ -134,6 +135,7 @@ func TestRequiredJava(t *testing.T) {
 		{"plain error", "1.21.1", good, body, map[string]error{javaManifestURL: errors.New("boom")}, 0, model.CodeNetwork},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 			src := &javaTestSource{files: map[string]string{javaManifestURL: tt.manifest, at: tt.body}, fail: tt.fail, calls: nil}
 			got, err := RequiredJava(t.Context(), src, tt.minecraft)
 			if got != tt.want || (err == nil) != (tt.code == "") || err != nil && model.CodeOf(err) != tt.code {
@@ -151,6 +153,7 @@ func javaTestRuntime(path string, major int) javaruntime.Runtime {
 }
 
 func TestFindJavaSelection(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	at := func(name string) string { return filepath.Join(root, name) }
 	for _, tt := range []struct {
@@ -172,6 +175,7 @@ func TestFindJavaSelection(t *testing.T) {
 		{"many older", nil, []string{"a:8", "b:8", "c:8", "d:8", "e:8", "f:8", "g:8", "h:8", "i:8"}, "", nil, model.CodeJavaMissing},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 			parse := func(specs []string) (paths []string, runtimes map[string]javaruntime.Runtime, list []javaruntime.Runtime) {
 				runtimes = map[string]javaruntime.Runtime{}
 				for _, spec := range specs {
@@ -215,6 +219,7 @@ func TestFindJavaSelection(t *testing.T) {
 }
 
 func TestFindJavaFailures(t *testing.T) {
+	t.Parallel()
 	boom := errors.New("boom")
 	look := javaLookup{
 		configured: probeConfiguredJava,
