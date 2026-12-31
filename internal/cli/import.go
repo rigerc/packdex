@@ -11,12 +11,19 @@ import (
 func (r *runner) importCommand() *cobra.Command {
 	var to string
 	cmd := &cobra.Command{
-		Use:   "import <path>",
+		Use:   "import [path]",
 		Short: "Make a pack from an .mrpack, CurseForge zip or packwiz pack",
-		Args:  cobra.ExactArgs(1),
+		Args:  r.exactArgsOrAsk(1),
 	}
 	cmd.RunE = func(cmd *cobra.Command, args []string) error {
 		return r.do(cmd, func(ctx context.Context, d *app.Deps) (Output, error) {
+			if len(args) == 0 {
+				picked, err := r.askPath(ctx, "Path of the .mrpack, CurseForge zip or packwiz pack")
+				if err != nil {
+					return Output{Data: nil, Text: nil, Warnings: nil}, err
+				}
+				args = []string{picked}
+			}
 			res, warnings, err := d.Import(ctx, app.ImportRequest{WorkDir: r.env.Dir, Source: args[0], To: to, Progress: r.progress()})
 			if err != nil {
 				return Output{Data: nil, Text: nil, Warnings: warnings}, err

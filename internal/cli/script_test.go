@@ -102,7 +102,8 @@ func runPackdex() {
 	os.Exit(cli.Run(context.Background(), cli.Env{
 		Version: "test", Stdin: os.Stdin, Stdout: os.Stdout, Stderr: os.Stderr, Getenv: os.Getenv,
 		Environ: os.Environ(),
-		Dir:     dir, ConfigPath: os.Getenv("PACKDEX_TEST_CONFIG"), Interactive: os.Getenv("PACKDEX_TEST_TTY") != "",
+		Dir:     dir, ConfigPath: os.Getenv("PACKDEX_TEST_CONFIG"),
+		Interactive: os.Getenv("PACKDEX_TEST_TTY") != "", StdinTerminal: os.Getenv("PACKDEX_TEST_TTY") != "",
 		Secrets: fileStore(os.Getenv("PACKDEX_TEST_KEYRING")),
 		Endpoints: app.Endpoints{
 			ModDex: server.String() + "/moddex", Modrinth: server.String() + "/v2",

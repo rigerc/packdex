@@ -14,11 +14,18 @@ func (r *runner) captureCommand() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "capture [path...]",
 		Short: "Copy files changed in the game back into the pack",
-		Long:  "Copy files changed in the game folder into files/. Without a path, only list them.",
+		Long: "Copy files changed in the game folder into files/. Without a path, only list\n" +
+			"them; with prompts allowed, packdex then asks which of them to copy.",
 	}
 	cmd.RunE = func(cmd *cobra.Command, args []string) error {
-		return r.doLocal(cmd, func(_ context.Context, d *app.Deps) (Output, error) {
-			res, err := d.Capture(app.CaptureRequest{WorkDir: r.env.Dir, Side: model.Side(side), Paths: args})
+		return r.doLocal(cmd, func(ctx context.Context, d *app.Deps) (Output, error) {
+			q := app.CaptureRequest{WorkDir: r.env.Dir, Side: model.Side(side), Paths: args}
+			res, err := d.Capture(q)
+			if err == nil && len(args) == 0 && len(res.Files) > 0 && r.mayAsk() {
+				if q.Paths, err = r.pickCaptured(ctx, res.Files); err == nil && len(q.Paths) > 0 {
+					res, err = d.Capture(q)
+				}
+			}
 			if err != nil {
 				return Output{Data: nil, Text: nil, Warnings: nil}, err
 			}

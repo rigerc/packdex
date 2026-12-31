@@ -72,3 +72,34 @@ func TestReportLinksAreNotFollowed(t *testing.T) {
 		t.Errorf("followed a linked folder: %q", got)
 	}
 }
+
+// What Fabric Loader 0.20.1 and Quilt Loader 0.30.2 print and write.
+func TestLoaderRefusals(t *testing.T) {
+	var f failureReader
+	for _, line := range []string{
+		"[23:59:19] [main/ERROR]: Incompatible mods found!", "- not yet",
+		"net.fabricmc.loader.impl.FormattedException: Some of your mods are incompatible with the game or each other!",
+		"A potential solution has been determined, this may resolve your problem:",
+		"- Install missing-mod, version 2.0 or later.", "- Install fabric-api, any version.",
+		"More details:",
+		"- Mod 'probe' (probe) 1.0.0 requires version 2.0 or later of missing-mod, which is missing!",
+		"- Mod 'probe' (probe) 1.0.0 requires any version of fabric-api, which is missing!",
+		"at net.fabricmc.loader.impl.FormattedException.ofLocalized(FormattedException.java:51)", "- not any more",
+	} {
+		f.read(line)
+	}
+	want := []string{
+		"Mod 'probe' (probe) 1.0.0 requires version 2.0 or later of missing-mod, which is missing!",
+		"Mod 'probe' (probe) 1.0.0 requires any version of fabric-api, which is missing!",
+	}
+	if !slices.Equal(f.reasons, want) {
+		t.Errorf("fabric: %q", f.reasons)
+	}
+	report := "---- Quilt Loader: Failed to load ----\nDate/Time: x\nQuilt Loader Version: 0.30.2\n\n-- Error 1 --\n\n" +
+		"probe requires any version of fabric-api, which is missing!\n\nprobe is loaded from <mods>/probe.jar\n\n\n-- Error 2 --\n\n" +
+		"probe requires version [2.0, ∞) of missing-mod, which is missing!\n\n-- Plugin State --\n\nCycle number = 1\n"
+	want = []string{"probe requires any version of fabric-api, which is missing!", "probe requires version [2.0, ∞) of missing-mod, which is missing!"}
+	if got := crashReasons(report); !slices.Equal(got, want) {
+		t.Errorf("quilt: %q", got)
+	}
+}

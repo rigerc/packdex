@@ -1,0 +1,20 @@
+[
+{"id":"51shyZVL","slug":"moreculling","project_type":"mod","title":"More Culling","client_side":"required","server_side":"unsupported","status":"approved","loaders":["fabric","neoforge","quilt"],"license":{"id":"GPL-3.0-only"}},
+{"id":"5ZwdcRci","slug":"immediatelyfast","project_type":"mod","title":"ImmediatelyFast","client_side":"required","server_side":"unsupported","status":"approved","loaders":["fabric","forge","neoforge","quilt"],"license":{"id":"LGPL-3.0-or-later"}},
+{"id":"6qTrsXCy","slug":"flw-vanillin","project_type":"mod","title":"Vanillin","client_side":"required","server_side":"unsupported","status":"approved","loaders":["fabric","forge","neoforge"],"license":{"id":"MIT"}},
+{"id":"9s6osm5g","slug":"cloth-config","project_type":"mod","title":"Cloth Config API","client_side":"optional","server_side":"optional","status":"approved","loaders":["fabric","forge","neoforge"],"license":{"id":"LGPL-3.0-only"}},
+{"id":"AANobbMI","slug":"sodium","project_type":"mod","title":"Sodium","client_side":"required","server_side":"unsupported","status":"approved","loaders":["fabric","neoforge","quilt"],"license":{"id":"LicenseRef-Polyform-Shield-1.0.0"}},
+{"id":"AtOSAunf","slug":"obe","project_type":"mod","title":"Optimized Block Entities [OBE]","client_side":"required","server_side":"unsupported","status":"approved","loaders":["fabric","forge","neoforge","quilt"],"license":{"id":"LGPL-3.0-or-later"}},
+{"id":"Kw7Sm3Xf","slug":"noxesium","project_type":"mod","title":"Noxesium","client_side":"required","server_side":"unsupported","status":"approved","loaders":["fabric"],"license":{"id":"LGPL-3.0-only"}},
+{"id":"LQ3K71Q1","slug":"dynamic-fps","project_type":"mod","title":"Dynamic FPS","client_side":"required","server_side":"unsupported","status":"approved","loaders":["fabric","forge","neoforge","quilt"],"license":{"id":"MIT"}},
+{"id":"NNAgCjsB","slug":"entityculling","project_type":"mod","title":"Entity Culling","client_side":"required","server_side":"unsupported","status":"approved","loaders":["babric","fabric","forge","neoforge","quilt"],"license":{"id":"LicenseRef-tr7zw-Protective-License"}},
+{"id":"P7dR8mSH","slug":"fabric-api","project_type":"mod","title":"Fabric API","client_side":"optional","server_side":"optional","status":"approved","loaders":["fabric"],"license":{"id":"Apache-2.0"}},
+{"id":"VSNURh3q","slug":"c2me-fabric","project_type":"mod","title":"Concurrent Chunk Management Engine (Fabric)","client_side":"optional","server_side":"required","status":"approved","loaders":["fabric"],"license":{"id":"LGPL-3.0-only"}},
+{"id":"c3onkd5k","slug":"asyncparticles","project_type":"mod","title":"AsyncParticles","client_side":"required","server_side":"unsupported","status":"approved","loaders":["fabric","forge","neoforge"],"license":{"id":"LGPL-3.0-only"}},
+{"id":"gvQqBUqZ","slug":"lithium","project_type":"mod","title":"Lithium","client_side":"optional","server_side":"optional","status":"approved","loaders":["fabric","neoforge","quilt"],"license":{"id":"LGPL-3.0-only"}},
+{"id":"nmDcB62a","slug":"modernfix","project_type":"mod","title":"ModernFix","client_side":"optional","server_side":"optional","status":"approved","loaders":["fabric","forge","neoforge"],"license":{"id":"LGPL-3.0-only"}},
+{"id":"p8RJPJIC","slug":"ixeris","project_type":"mod","title":"Ixeris","client_side":"required","server_side":"unsupported","status":"approved","loaders":["fabric","forge","neoforge","quilt"],"license":{"id":"LGPL-3.0-only"}},
+{"id":"pSISfJ4O","slug":"quick-pack","project_type":"mod","title":"quick pack","client_side":"optional","server_side":"optional","status":"approved","loaders":["fabric","forge","neoforge","quilt"],"license":{"id":"MIT"}},
+{"id":"uXXizFIs","slug":"ferrite-core","project_type":"mod","title":"FerriteCore","client_side":"optional","server_side":"optional","status":"approved","loaders":["fabric","forge","neoforge","quilt"],"license":{"id":"MIT"}},
+{"id":"x1hIzbuY","slug":"fastquit","project_type":"mod","title":"FastQuit","client_side":"required","server_side":"unsupported","status":"approved","loaders":["fabric","quilt"],"license":{"id":"MIT"}}
+]

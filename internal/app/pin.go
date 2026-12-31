@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"slices"
 
 	"github.com/rigerc/packdex/internal/model"
 )
@@ -95,4 +96,27 @@ func (d *Deps) Pin(ctx context.Context, dir, key, version string, remove bool) (
 	}
 	out.Pin, out.Version, out.Changes = *field, pack.Lock.Entries[key].Version, diffLocks(before, pack.Lock)
 	return out, warnings, nil
+}
+
+// PinChoices lists the entries that pin can hold, or with remove the ones that
+// are pinned. Single files are always exact, so they are not among them.
+func (d *Deps) PinChoices(dir string, remove bool) ([]ListEntry, error) {
+	res, _, err := d.List(ListRequest{WorkDir: dir, Side: "", Type: ""})
+	if err != nil {
+		return nil, err
+	}
+	pack, err := openFrom(dir)
+	if err != nil {
+		return nil, err
+	}
+	return slices.DeleteFunc(res.Entries, func(e ListEntry) bool {
+		if e.Source == model.URL || e.Source == model.Local {
+			return true
+		}
+		if !remove {
+			return !e.Locked
+		}
+		rule, _, _ := pack.Manifest.Find(e.Key)
+		return rule.Pin == "" && (e.Source != model.GitHub || rule.Tag == "")
+	}), nil
 }

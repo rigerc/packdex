@@ -6,6 +6,7 @@ import (
 	"slices"
 
 	"github.com/rigerc/packdex/internal/catalog"
+	"github.com/rigerc/packdex/internal/fetch"
 	"github.com/rigerc/packdex/internal/lock"
 	"github.com/rigerc/packdex/internal/model"
 	"github.com/rigerc/packdex/internal/resolve"
@@ -71,8 +72,9 @@ func (d *Deps) Pair(ctx context.Context, dir, key, fileID string) (PairResult, [
 	}
 	if fileID == "" {
 		entries := make([]lock.Entry, len(keys))
+		fetcher := d.Fetcher(pack.Dir)
 		for i, k := range keys {
-			entries[i] = pack.Lock.Entries[k]
+			entries[i] = withFingerprint(ctx, fetcher, pack.Lock.Entries[k])
 		}
 		resolve.WarmPairing(ctx, d.Platforms, entries)
 	}
@@ -96,6 +98,21 @@ func (d *Deps) Pair(ctx context.Context, dir, key, fileID string) (PairResult, [
 	}
 	pack.Lock = next
 	return out, nil, pack.Save()
+}
+
+// withFingerprint adds what the lock does not store for a Modrinth file, so that
+// CurseForge can be asked for all files at once. It downloads nothing.
+func withFingerprint(ctx context.Context, fetcher *fetch.Fetcher, e lock.Entry) lock.Entry {
+	file := e.File()
+	if e.Source != model.Modrinth || file.Hashes.Fingerprint != 0 {
+		return e
+	}
+	if got, ok := fetcher.Cached(ctx, file); ok {
+		file.Hashes.Fingerprint = got.Hashes.Fingerprint
+		e.Files = maps.Clone(e.Files)
+		e.Files[e.Source] = file
+	}
+	return e
 }
 
 // pairManually records the file the user chose, after checking that it belongs

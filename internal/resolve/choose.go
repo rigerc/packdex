@@ -33,24 +33,12 @@ type Rule struct {
 	Pin     string        // version number, Modrinth version ID or CurseForge file ID
 }
 
-// acceptedLoaders lists the file loader tags that count as name's files, most
-// preferred first. Unknown loaders are compared literally.
-func acceptedLoaders(name, minecraft string) []string {
-	if l, ok := loader.ByName(name); ok {
-		return l.FileLoaders(minecraft)
-	}
-	if name == "" {
-		return nil
-	}
-	return []string{name}
-}
-
 // FilterFor is the platform filter for a pack. Resource packs and shaders are
 // filtered by Minecraft version only.
-func FilterFor(t model.Type, minecraft, loader string) platform.Filter {
+func FilterFor(t model.Type, minecraft, loaderName string) platform.Filter {
 	f := platform.Filter{Minecraft: minecraft, Loaders: nil}
 	if t == model.TypeMod || t == "" {
-		f.Loaders = acceptedLoaders(loader, minecraft)
+		f.Loaders = loader.FileTags(loaderName, minecraft)
 	}
 	return f
 }

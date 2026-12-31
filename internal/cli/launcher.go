@@ -6,6 +6,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/rigerc/packdex/internal/app"
+	"github.com/rigerc/packdex/internal/loader"
 )
 
 func (r *runner) launcherStreams() app.LauncherStreams {
@@ -58,8 +59,8 @@ func (r *runner) launcherList() *cobra.Command {
 						if inst.Linked {
 							note = " (linked)"
 						}
-						p.line("%s\t%s\tMinecraft %s, NeoForge %s%s", inst.Name, inst.Path,
-							showVersion(inst.Minecraft), showVersion(inst.LoaderVersion), note)
+						p.line("%s\t%s\tMinecraft %s, %s %s%s", inst.Name, inst.Path,
+							showVersion(inst.Minecraft), showLoader(inst.Loader), showVersion(inst.LoaderVersion), note)
 					}
 				}),
 				Warnings: nil,
@@ -72,15 +73,19 @@ func (r *runner) launcherList() *cobra.Command {
 func (r *runner) launcherLink() *cobra.Command {
 	q := app.LauncherLinkRequest{}
 	cmd := &cobra.Command{
-		Use:   "link <launcher> <instance>",
+		Use:   "link [launcher] [instance]",
 		Short: "Link an existing launcher instance to this pack",
 		Long: "Link an existing instance to this pack for packdex play. The link is kept in\n" +
 			".packdex/local.toml, which is not for Git.",
-		Args: cobra.ExactArgs(2),
+		Args: r.exactArgsOrAsk(2),
 	}
 	cmd.RunE = func(cmd *cobra.Command, args []string) error {
-		q.Launcher, q.Instance = args[0], args[1]
 		return r.doLocal(cmd, func(ctx context.Context, d *app.Deps) (Output, error) {
+			launcher, instance, err := r.askLauncherInstance(ctx, d, args, false)
+			if err != nil {
+				return Output{Data: nil, Text: nil, Warnings: nil}, err
+			}
+			q.Launcher, q.Instance = launcher, instance
 			q.WorkDir, q.Environ, q.Streams = r.env.Dir, r.env.Environ, r.launcherStreams()
 			res, err := d.LauncherLink(ctx, q)
 			if err != nil {
@@ -89,8 +94,8 @@ func (r *runner) launcherLink() *cobra.Command {
 			return Output{
 				Data: JSON[app.LauncherLinkResult]{res},
 				Text: text(func(p *printer) {
-					p.line("Linked %s instance %s at %s (Minecraft %s, NeoForge %s)",
-						res.Launcher, res.Instance, res.Path, showVersion(res.Minecraft), showVersion(res.LoaderVersion))
+					p.line("Linked %s instance %s at %s (Minecraft %s, %s %s)",
+						res.Launcher, res.Instance, res.Path, showVersion(res.Minecraft), showLoader(res.Loader), showVersion(res.LoaderVersion))
 				}),
 				Warnings: nil,
 			}, nil
@@ -102,15 +107,19 @@ func (r *runner) launcherLink() *cobra.Command {
 func (r *runner) launcherCreate() *cobra.Command {
 	q := app.LauncherCreateRequest{}
 	cmd := &cobra.Command{
-		Use:   "create <launcher> <instance>",
+		Use:   "create [launcher] [instance]",
 		Short: "Create a launcher instance for this pack",
-		Long: "Create an instance with the pack's Minecraft and NeoForge versions, without\n" +
+		Long: "Create an instance with the pack's Minecraft and loader versions, without\n" +
 			"overwriting anything, and link it to this pack for packdex play.",
-		Args: cobra.ExactArgs(2),
+		Args: r.exactArgsOrAsk(2),
 	}
 	cmd.RunE = func(cmd *cobra.Command, args []string) error {
-		q.Launcher, q.Instance = args[0], args[1]
 		return r.doLocal(cmd, func(ctx context.Context, d *app.Deps) (Output, error) {
+			launcher, instance, err := r.askLauncherInstance(ctx, d, args, true)
+			if err != nil {
+				return Output{Data: nil, Text: nil, Warnings: nil}, err
+			}
+			q.Launcher, q.Instance = launcher, instance
 			q.WorkDir, q.Environ, q.Streams = r.env.Dir, r.env.Environ, r.launcherStreams()
 			res, err := d.LauncherCreate(ctx, q)
 			if err != nil {
@@ -119,8 +128,8 @@ func (r *runner) launcherCreate() *cobra.Command {
 			return Output{
 				Data: JSON[app.LauncherLinkResult]{res},
 				Text: text(func(p *printer) {
-					p.line("Created %s instance %s at %s (Minecraft %s, NeoForge %s)",
-						res.Launcher, res.Instance, res.Path, showVersion(res.Minecraft), showVersion(res.LoaderVersion))
+					p.line("Created %s instance %s at %s (Minecraft %s, %s %s)",
+						res.Launcher, res.Instance, res.Path, showVersion(res.Minecraft), showLoader(res.Loader), showVersion(res.LoaderVersion))
 				}),
 				Warnings: nil,
 			}, nil
@@ -136,13 +145,24 @@ func (r *runner) playCommand() *cobra.Command {
 		Short: "Install into the linked launcher instance and start it",
 		Long: "Install this pack into the launcher instance linked with packdex launcher link or\n" +
 			"create, then ask the launcher to start it. The launcher owns the account,\n" +
-			"Java and the game process.",
+			"Java and the game process. Without a link and with prompts allowed, packdex asks\n" +
+			"which instance to link, or creates one.",
 		Args: cobra.NoArgs,
 	}
 	cmd.RunE = func(cmd *cobra.Command, _ []string) error {
 		return r.do(cmd, func(ctx context.Context, d *app.Deps) (Output, error) {
 			q.WorkDir, q.Environ, q.Streams = r.env.Dir, r.env.Environ, r.launcherStreams()
 			q.Progress = r.progress()
+			// Flags that contradict each other fail before anything is asked.
+			if r.mayAsk() && (q.World == "" || q.Server == "") {
+				linked, err := d.LauncherLinked(r.env.Dir)
+				if err == nil && !linked {
+					err = r.linkInstance(ctx, d)
+				}
+				if err != nil {
+					return Output{Data: nil, Text: nil, Warnings: nil}, err
+				}
+			}
 			res, warnings, err := d.Play(ctx, q)
 			out := Output{Data: nil, Text: nil, Warnings: warnings}
 			if err != nil {
@@ -163,8 +183,8 @@ func (r *runner) playCommand() *cobra.Command {
 
 func playText(p *printer, res app.PlayResult) {
 	if res.Updated {
-		p.line("Updated instance %s to Minecraft %s and NeoForge %s", res.Instance,
-			showVersion(res.Minecraft), showVersion(res.LoaderVersion))
+		p.line("Updated instance %s to Minecraft %s and %s %s", res.Instance,
+			showVersion(res.Minecraft), showLoader(res.Loader), showVersion(res.LoaderVersion))
 	}
 	if res.Changed {
 		p.line("Installed %d changes into %s", len(res.Actions), res.Path)
@@ -172,6 +192,14 @@ func playText(p *printer, res app.PlayResult) {
 		p.line("No changes: %s is up to date", res.Path)
 	}
 	p.line("Started %s instance %s", res.Launcher, res.Instance)
+}
+
+// showLoader names an instance's loader. Some launchers do not tell it.
+func showLoader(name string) string {
+	if name == "" {
+		return "loader"
+	}
+	return loader.Display(name)
 }
 
 func showVersion(v string) string {

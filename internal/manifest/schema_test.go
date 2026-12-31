@@ -136,7 +136,7 @@ func TestSchemaAgreement(t *testing.T) {
 		replace(`name = "P"`, `Name = "P"`),
 		replace(`version = "1"`, "version = 1"),
 		replace(`minecraft = "1.21.1"`, `minecraft = "1.21.x"`),
-		replace(`name = "neoforge"`, `name = "fabric"`),
+		replace(`name = "neoforge"`, `name = "forge"`),
 		replace(`version = "21.1.1"`, `version = ""`),
 		replace("[loader]", "[loader]\nextra = 1"),
 		"extra = 1\n" + header,

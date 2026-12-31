@@ -96,11 +96,69 @@ func readReport(dir, name string) string {
 	return string(data)
 }
 
-// crashReasons finds what a report blames: NeoForge's loading failures, or else
+// failureReader finds in the console why Fabric Loader refused to start, since
+// it writes no crash report. The exception's text has a few titles, each with a
+// list; the last list has the details. The titles are in the user's language, so
+// only the form counts.
+type failureReader struct {
+	inside  bool // in the exception's text
+	last    bool // the line before was an item of the list
+	reasons []string
+}
+
+func (f *failureReader) read(line string) {
+	if strings.HasPrefix(line, "net.fabricmc.loader.impl.FormattedException: ") {
+		f.inside, f.last, f.reasons = true, false, nil
+		return
+	}
+	if !f.inside {
+		return
+	}
+	item, ok := strings.CutPrefix(line, "- ")
+	switch {
+	case strings.HasPrefix(line, "at "):
+		f.inside = false
+	case !ok:
+		f.last = false
+	default:
+		if !f.last {
+			f.reasons = nil
+		}
+		f.last = true
+		if len(f.reasons) < maxReasons {
+			f.reasons = append(f.reasons, clip(item))
+		}
+	}
+}
+
+// quiltFailures finds the errors in a report of Quilt Loader: blocks that begin
+// with a line such as "-- Error 1 --", then the message.
+func quiltFailures(lines []string) []string {
+	var reasons []string
+	if len(lines) == 0 || !strings.HasPrefix(lines[0], "---- Quilt Loader:") {
+		return nil
+	}
+	wanted := false
+	for _, line := range lines {
+		text := cleanText(line)
+		switch {
+		case strings.HasPrefix(text, "-- "):
+			wanted = strings.HasPrefix(text, "-- Error ")
+		case wanted && text != "" && len(reasons) < maxReasons:
+			reasons, wanted = append(reasons, clip(text)), false
+		}
+	}
+	return reasons
+}
+
+// crashReasons finds what a report blames: the loader's loading failures, or else
 // the description and exception of an ordinary crash.
 func crashReasons(report string) []string {
 	lines := strings.Split(report, "\n")
 	if failures := loadingFailures(lines); len(failures) > 0 {
+		return failures
+	}
+	if failures := quiltFailures(lines); len(failures) > 0 {
 		return failures
 	}
 	for i, line := range lines {

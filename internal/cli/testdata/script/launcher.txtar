@@ -24,6 +24,29 @@ fails 2 packdex play
 stderr 'packdex launcher link'
 ! exists $WORK/launcher.log
 
+# In a terminal play asks for the instance to link, and flags that contradict
+# each other fail first.
+env PACKDEX_TEST_TTY=1
+stdin $WORK/empty
+fails 2 packdex play --world w --server s
+! stderr 'Launcher:'
+stdin $WORK/play-link
+exec packdex play
+stderr 'no linked instance'
+stdout 'Started prism instance existing'
+grep 'instance = .existing.' .packdex/local.toml
+rm .packdex/local.toml
+stdin $WORK/play-new
+exec packdex play
+stdout 'Started prism instance brandnew'
+grep 'managed = true' .packdex/local.toml
+# A linked pack is not asked again.
+stdin $WORK/empty
+exec packdex play
+! stderr 'Launcher:'
+rm .packdex/local.toml $WORK/launcher.log $WORK/prism/instances/brandnew $WORK/prism/instances/existing/minecraft/mods $WORK/prism/instances/existing/minecraft/.packdex
+env PACKDEX_TEST_TTY=
+
 exec packdex launcher link prism existing
 stdout 'Linked prism instance existing'
 grep 'instance = .existing.' .packdex/local.toml
@@ -99,6 +122,39 @@ stdout 'Updated instance fresh'
 grep '"version": "21.1.201"' $WORK/prism/instances/fresh/mmc-pack.json
 grep '21.1.201' packdex.lock
 
+# The pickers fill in what the arguments leave out.
+env PACKDEX_TEST_TTY=1
+stdin $WORK/picks
+exec packdex launcher link
+stderr 'Launcher:'
+stdout 'Linked prism instance existing'
+stdin $WORK/picks2
+exec packdex launcher create
+stderr 'Name of the new instance'
+stdout 'Created prism instance made'
+grep 'instance = .made.' .packdex/local.toml
+
+# A launcher that is given is not asked for again.
+stdin $WORK/pick2
+exec packdex launcher link prism
+! stderr 'Launcher:'
+stdout 'Linked prism instance existing'
+stdin $WORK/name
+exec packdex launcher create prism
+! stderr 'Launcher:'
+stdout 'Created prism instance named'
+stdin $WORK/empty
+! exec packdex launcher create nolauncher
+! stderr 'Name of the new instance'
+
+# With prompts held back, the missing arguments are a usage error again.
+env PACKDEX_TEST_TTY=
+stdin $WORK/empty
+fails 2 packdex launcher link
+fails 2 packdex launcher create
+fails 2 packdex export
+fails 2 packdex rm
+
 # A launcher that exits with an error makes play fail.
 env FAKEPRISM_FAIL=1
 fails 1 packdex play
@@ -137,3 +193,21 @@ keep
 }
 -- prism/instances/taken/keep.txt --
 keep
+-- picks --
+1
+2
+-- play-link --
+1
+3
+-- play-new --
+1
+1
+brandnew
+-- pick2 --
+2
+-- name --
+named
+-- picks2 --
+1
+made
+-- empty --

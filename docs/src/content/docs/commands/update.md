@@ -23,10 +23,10 @@ packdex update --minecraft 1.21.8 --drop-missing
 packdex update --loader-version latest
 ```
 
-`--minecraft` changes the pack's version, picks the newest NeoForge for it and
+`--minecraft` changes the pack's version, picks the newest loader version for it and
 finds a file for every entry. It is all or nothing: if entries have no file,
 all of them are named and nothing is written. `--loader-version` sets the
-NeoForge version, alone or together with `--minecraft`. Either way every entry
+loader version, alone or together with `--minecraft`. Either way every entry
 that is not pinned moves to its newest file.
 
 | Flag | Meaning |
