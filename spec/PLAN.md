@@ -426,7 +426,7 @@ the fallback list, fuzzing for path checks, and a nightly live check of the API 
 | Build order | Import, then exports |
 | Updates | Own `install` command, from Git or a local folder; no packwiz-installer support |
 | Bundling | Automatic if the license allows; bundle and warn if it is missing or custom |
-| Launchers | Drive Prism, Pandora and cmd-launcher; no launcher or sign-in of our own |
+| Launchers | Drive Prism, Pandora and cmd-launcher. Since 2026-12-31 also a launcher of our own, for offline play and without sign-in: [PLAN-desktop.md](PLAN-desktop.md) (planned) |
 | Loaders | NeoForge only at first |
 | Releases | GoReleaser, with publishing off until the license and terms are settled |
 
