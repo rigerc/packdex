@@ -106,7 +106,7 @@ func loaderTestEnv() []string {
 	// The fake java is this race-instrumented test binary re-execed. Its
 	// lifecycle is controlled by the parent test, so it does not need the
 	// parent's exit grace period. Preserve other race options for the child.
-	options := strings.Fields(os.Getenv("GORACE))
+	options := strings.Fields(os.Getenv("GORACE"))
 	filtered := options[:0]
 	for _, option := range options {
 		if !strings.HasPrefix(option, "atexit_sleep_ms=") {
