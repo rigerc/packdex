@@ -8,6 +8,7 @@ import (
 
 	"github.com/rigerc/packdex/internal/app"
 	"github.com/rigerc/packdex/internal/loader"
+	"github.com/rigerc/packdex/internal/model"
 )
 
 func (r *runner) launcherStreams() app.LauncherStreams {
@@ -163,17 +164,19 @@ func (r *runner) playCommand() *cobra.Command {
 		return r.do(cmd, func(ctx context.Context, d *app.Deps) (Output, error) {
 			q.WorkDir, q.Environ, q.Streams = r.env.Dir, r.env.Environ, r.launcherStreams()
 			q.Progress = r.progress()
+			var created []model.Warning
 			// Flags that contradict each other fail before anything is asked.
 			if r.mayAsk() && (q.World == "" || q.Server == "") {
 				linked, err := d.LauncherLinked(r.env.Dir)
 				if err == nil && !linked {
-					err = r.linkInstance(ctx, d)
+					created, err = r.linkInstance(ctx, d)
 				}
 				if err != nil {
 					return Output{Data: nil, Text: nil, Warnings: nil}, err
 				}
 			}
 			res, warnings, err := d.Play(ctx, q)
+			warnings = append(created, warnings...)
 			out := Output{Data: nil, Text: nil, Warnings: warnings}
 			if err != nil {
 				return out, err
