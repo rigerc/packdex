@@ -118,6 +118,7 @@ func loaderTestMarker(q LoaderQuery) string {
 }
 
 func TestInstallLoader(t *testing.T) {
+	t.Parallel()
 	q, src, log := loaderTestQuery(t)
 	custom := filepath.Join(q.Dir, "user_jvm_args.txt")
 	javaTestWrite(t, custom, "-Xmx8G\n")
@@ -166,6 +167,7 @@ func TestInstallLoader(t *testing.T) {
 }
 
 func TestInstallLoaderForMinecraft1201(t *testing.T) {
+	t.Parallel()
 	q, _, _ := loaderTestQuery(t, "install=forge/1.20.1-47.1.106")
 	url := "https://maven.neoforged.net/releases/net/neoforged/forge/1.20.1-47.1.106/forge-1.20.1-47.1.106-installer.jar"
 	q.Minecraft, q.Version, q.Source, q.CacheDir, q.Log = "1.20.1", "47.1.106", loaderTestSource(url, "old"), "", nil
@@ -178,6 +180,7 @@ func TestInstallLoaderForMinecraft1201(t *testing.T) {
 // TestInstallFabric: the launch jar has the same name for every version, so the
 // marker says which one it is for.
 func TestInstallFabric(t *testing.T) {
+	t.Parallel()
 	q, _, _ := loaderTestQuery(t)
 	url := "https://maven.fabricmc.net/net/fabricmc/fabric-installer/2.0.1/fabric-installer-2.0.1.jar"
 	q.Loader, q.Source = "fabric", loaderTestSource(url, "fabric")
@@ -198,6 +201,7 @@ func TestInstallFabric(t *testing.T) {
 }
 
 func TestInstallLoaderFailures(t *testing.T) {
+	t.Parallel()
 	offline := &model.Error{Code: model.CodeRateLimited, Message: "slow down", Hint: "", Entries: nil, Err: nil}
 	for _, tt := range []struct {
 		name      string
@@ -221,6 +225,7 @@ func TestInstallLoaderFailures(t *testing.T) {
 		{"no folder", nil, func(q *LoaderQuery, _ *javaTestSource) { q.Dir = "" }, model.CodeInternal, ""},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 			q, src, _ := loaderTestQuery(t, tt.behaviour...)
 			if tt.change != nil {
 				tt.change(&q, src)
@@ -242,8 +247,10 @@ func TestInstallLoaderFailures(t *testing.T) {
 }
 
 func TestInstallLoaderRefusesLinksOut(t *testing.T) {
+	t.Parallel()
 	for _, name := range []string{"libraries", "libraries/net", "user_jvm_args.txt"} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			q, src, _ := loaderTestQuery(t)
 			link := filepath.Join(q.Dir, filepath.FromSlash(name))
 			if err := os.MkdirAll(filepath.Dir(link), 0o750); err != nil {
@@ -260,6 +267,7 @@ func TestInstallLoaderRefusesLinksOut(t *testing.T) {
 }
 
 func TestInstallLoaderCancelled(t *testing.T) {
+	t.Parallel()
 	q, _, _ := loaderTestQuery(t, "child")
 	custom := filepath.Join(q.Dir, "user_jvm_args.txt")
 	javaTestWrite(t, custom, "-Xmx8G\n")
