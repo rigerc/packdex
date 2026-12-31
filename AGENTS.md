@@ -19,7 +19,7 @@ explicit requirement.
 - `just build` (writes `bin/packdex` and updates `skills/packdex/`) and
   `just test` run fast development tasks.
 - Run `just check` / `make check` before submitting changes: gofmt check,
-  `go vet ./...`, pinned custom golangci-lint / anti-slop on all packages,
+  `go vet ./...`, pinned golangci-lint v2.15.0 plus anti-slop-go on all packages,
   race tests across the repository, 80% coverage for each gated package, the
   secret scan, the agent skill check, and the `dist/packdex` build. The parts run in parallel (`JOBS`, default 3).
 - The desktop app in `desktop/` is its own Go module with MyGo 1.0 pinned
@@ -28,8 +28,9 @@ explicit requirement.
   GTK 4.6 or later on Linux is needed only to run the window: builds need no
   cgo.
 - A new package under `internal/` goes in `COVERED_PACKAGES` in the Makefile.
-- `just lint` builds `custom-gcl` via golangci-lint v2.15.0 as needed.
-  A plain `golangci-lint run` does **not** load the anti-slop module plugin.
+- `make lint-go` runs stock golangci-lint and the pinned standalone anti-slop-go
+  analyzer. `make anti-slop-bin` builds it once into a Go-user cache shared by
+  worktrees. CI caches that binary too.
 - `skills/packdex/` is generated from the `--help` text; do not edit it. Run
   `just skill` (or `make skill`) after changing a command or flag and commit the
   result. Its notes and description are in `scripts/skill.sh`.
@@ -43,6 +44,10 @@ explicit requirement.
   read-only requests. Normal tests must not use the network.
 - `just hooks-install` enables the pre-commit hook. `make secrets` (part of
   `make check`) scans the branch history for credentials using `.gitleaks.toml`.
+- `t3.json` has the T3 Code actions. `scripts/worktree-setup.sh` runs in each new
+  worktree: it enables the hook and gets the Go and docs dependencies. Update the
+  third-party skills (`.agents/skills/`, `skills-lock.json`) with the "Update
+  skills" action, in a change of its own.
 - Never commit `.env`, local secrets, coverage reports, or binaries.
 
 ## Structure
@@ -78,7 +83,9 @@ explicit requirement.
   readiness.
 - `internal/memory/`, `internal/sysmem/`: the memory estimate of a pack, and the
   memory of this computer.
-- `scripts/`: coverage gate, fuzzing, completions, agent skill, `paircheck`.
+- `internal/testenv/`: environment of the fake programs that tests start.
+- `scripts/`: coverage gate, fuzzing, completions, agent skill, worktree
+  setup, `paircheck`.
 - `skills/packdex/`: generated agent skill for packdex users. `skills/embed.go`
   embeds it, and `packdex repo` writes it into a workspace.
 - `tests/live/`: live contract tests behind the `live` build tag.

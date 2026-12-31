@@ -79,8 +79,7 @@ func fakeQuery(t *testing.T, mode string) (RunQuery, *recorder) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	env := append(os.Environ(), helperEnv+"=server", fakeMode+"="+mode, fakeReport+"="+fixture,
-		"GORACE=atexit_sleep_ms=0")
+	env := append(os.Environ(), helperEnv+"=server", fakeMode+"="+mode, fakeReport+"="+fixture)
 	console := newRecorder()
 	return RunQuery{
 		Dir: t.TempDir(), Java: java.Java{Path: self, Major: 21, Version: "21"}, Settings: model.JavaSettings{}, Loader: "neoforge", LaunchFile: "libraries/args.txt",

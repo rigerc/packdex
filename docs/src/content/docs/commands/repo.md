@@ -4,7 +4,7 @@ description: Create a workspace for several packs
 ---
 
 ```sh
-packdex repo [dir] [--pin <ref>] [--pages]
+packdex repo [dir] [--pin <ref>] [--pages] [--no-hooks]
 ```
 
 Writes a workspace: a Git folder that holds several independent packs under
@@ -24,6 +24,7 @@ skipped when the folder or one above it already has `.git`.
 | `--pages` | Also add the GitHub Pages workflow, which publishes |
 | `--no-ci` | Write no GitHub Actions workflows |
 | `--no-git` | Do not run `git init` |
+| `--no-hooks` | Write no Git hooks that rebuild the site |
 | `--no-skills` | Do not write the packdex skill for coding agents |
 | `--update-skills` | Bring an existing packdex skill up to date |
 | `--dry-run` | Show what would be created and write nothing |
@@ -41,6 +42,31 @@ there is no pin and no Pages workflow.
 The generated workflows validate every pack with `packdex install --frozen` and
 `packdex export modrinth --check`; the Pages workflow publishes only for public
 repositories.
+
+## Git hooks
+
+The hooks in `.githooks/` rebuild `website/` after a commit, a merge or pull, or
+a rebase that changes `packs/`. It is your local copy of the site; the Pages
+workflow publishes. The site is built from the working folder, so it also shows
+changes that are not committed. A build that fails prints why and leaves the Git
+operation as it is. Switching branches does not rebuild.
+
+Git does not turn hooks on by itself. `packdex repo` does so in a repository that
+it initializes. In an existing repository, and in every clone, run this once:
+
+```sh
+git config core.hooksPath .githooks
+```
+
+If the workspace is in a folder of the repository, give the path from the top,
+such as `packs-ws/.githooks`; packdex prints it. With this setting Git no longer
+runs the hooks in `.git/hooks`. packdex never changes a `core.hooksPath` that is
+set already. On Windows, mark the hooks as executable before you commit them, so
+they also run on Linux and macOS:
+
+```sh
+git add --chmod=+x .githooks scripts/*.sh
+```
 
 ## Working on the packs
 

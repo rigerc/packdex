@@ -17,9 +17,11 @@ import (
 	"github.com/pelletier/go-toml/v2"
 	"github.com/rigerc/packdex/internal/launcher"
 	"github.com/rigerc/packdex/internal/model"
+	"github.com/rigerc/packdex/internal/testenv"
 )
 
 func TestMain(m *testing.M) {
+	testenv.FastChildren()
 	if mode := os.Getenv("PACKDEX_FAKE_CMDLAUNCHER"); mode != "" {
 		os.Exit(fakeCmdLauncher(mode, os.Args[1:]))
 	}

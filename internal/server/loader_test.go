@@ -20,6 +20,7 @@ import (
 
 	"github.com/rigerc/packdex/internal/java"
 	"github.com/rigerc/packdex/internal/model"
+	"github.com/rigerc/packdex/internal/testenv"
 )
 
 // javaTestEnv turns the test binary into a fake java. An init function rather
@@ -189,7 +190,7 @@ func loaderTestQuery(t *testing.T, behaviour ...string) (LoaderQuery, *javaTestS
 	return LoaderQuery{
 		Dir: filepath.Join(t.TempDir(), "server"), Minecraft: "1.21.1", Loader: "neoforge", Version: "21.1.269",
 		Java: java.Java{Path: program, Major: 21, Version: "21"}, CacheDir: t.TempDir(), Source: src,
-		Env: []string{javaTestEnv + "=1"}, Log: log,
+		Env: []string{javaTestEnv + "=1", testenv.GORACE()}, Log: log,
 	}, src, log
 }
 

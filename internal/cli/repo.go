@@ -20,8 +20,9 @@ func (r *runner) repoCommand() *cobra.Command {
 		Use:   "repo [dir]",
 		Short: "Create a workspace for several packs",
 		Long: "Create a workspace for several packs: a packs folder, scripts, docs, GitHub\n" +
-			"Actions, and AGENTS.md and the packdex skill for coding agents. Existing files\n" +
-			"are kept. With prompts allowed, packdex asks for the pin when this build has no\n" +
+			"Actions, Git hooks that rebuild the site, and AGENTS.md and the packdex skill\n" +
+			"for coding agents. Existing files are kept. The hooks are turned on only in a\n" +
+			"repository that packdex initializes. With prompts allowed, packdex asks for the pin when this build has no\n" +
 			"version to pin, and whether to add the Pages workflow.",
 		Args: cobra.MaximumNArgs(1),
 	}
@@ -73,6 +74,14 @@ func (r *runner) repoCommand() *cobra.Command {
 						p.line("Kept the existing Git repository")
 					}
 					switch {
+					case res.HooksEnabled && res.DryRun:
+						p.line("Would turn on Git hooks that rebuild website/ when packs change")
+					case res.HooksEnabled:
+						p.line("Git hooks rebuild website/ when packs change")
+					case res.HooksPath != "" && !slices.ContainsFunc(warnings, hooksOff):
+						p.line("To rebuild website/ when packs change: git config core.hooksPath %q", res.HooksPath)
+					}
+					switch {
 					case q.NoCI:
 					case res.Pin == "":
 						p.line("No packdex pin: CI installs nothing until --pin names a tag or commit")
@@ -92,9 +101,12 @@ func (r *runner) repoCommand() *cobra.Command {
 	f.BoolVar(&q.NoGit, "no-git", false, "do not run git init")
 	f.BoolVar(&q.NoSkills, "no-skills", false, "do not write the packdex skill for coding agents")
 	f.BoolVar(&q.UpdateSkills, "update-skills", false, "bring an existing packdex skill up to date")
+	f.BoolVar(&q.NoHooks, "no-hooks", false, "write no Git hooks that rebuild the site")
 	f.BoolVar(&q.DryRun, "dry-run", false, "show what would happen and write nothing")
 	return cmd
 }
+
+func hooksOff(w model.Warning) bool { return w.Code == app.WarnRepoHooks }
 
 // foldSkills replaces the many files of each skill folder with one line.
 func foldSkills(paths []string) []string {

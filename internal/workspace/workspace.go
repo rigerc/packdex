@@ -48,6 +48,11 @@ const (
 	SetupAction = ".github/actions/setup-packdex/action.yml"
 	// SiteWorkflow publishes the site, so it is only written when asked for.
 	SiteWorkflow = ".github/workflows/site.yml"
+	// HooksFolder holds the Git hooks. Git runs them only when core.hooksPath
+	// names this folder.
+	HooksFolder = ".githooks"
+	// RebuildScript is what the hooks run, so it is left out with them.
+	RebuildScript = "scripts/rebuild-site.sh"
 )
 
 // installedRe finds the ref in the install step of the setup action.
@@ -165,6 +170,7 @@ var gitignore = []string{
 var gitattributes = []string{
 	"# Shell scripts keep their line endings on every system.",
 	"*.sh text eol=lf",
+	".githooks/* text eol=lf",
 }
 
 // mergeable are the files that gain missing lines instead of being skipped.
@@ -188,7 +194,7 @@ func files(pin string) ([]File, error) {
 			return err
 		}
 		mode := TextMode
-		if strings.HasSuffix(path, ".sh") {
+		if strings.HasSuffix(path, ".sh") || strings.HasPrefix(path, "assets/"+HooksFolder+"/") {
 			mode = ScriptMode
 		}
 		content := data

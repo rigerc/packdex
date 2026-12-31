@@ -109,8 +109,19 @@ The optional `website/` output can be published with GitHub Pages. Review genera
 | `scripts/list-packs.sh` | List discovered projects |
 | `scripts/validate-workspace.sh` | Validate all projects |
 | `scripts/build-site.sh` | Generate the Packdex site |
+| `scripts/rebuild-site.sh` | Build the site when packs changed; the Git hooks run it |
 
 Scripts are executable and use Bash. They locate the workspace relative to their own file, so they can be run from another working directory.
+
+## Git hooks
+
+Unless it was made with `packdex repo --no-hooks`, the workspace has hooks in `.githooks/` that rebuild `website/` after a commit, pull or rebase that changes `packs/`. Turn them on once in each clone:
+
+```bash
+git config core.hooksPath .githooks
+```
+
+See [site publishing](docs/site-publishing.md#rebuild-on-pack-changes).
 
 ## GitHub automation
 

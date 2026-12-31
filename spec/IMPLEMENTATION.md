@@ -182,7 +182,7 @@ and need review:
   `release.yml`, `assets/icon.svg`. Most were edited since; editing does not remove the origin.
 - From `go-agentic-template` (BSD-2-Clause): `Makefile`, `ci.yml`, `.githooks/`, Dependabot and the
   lint setup.
-- Origin not recorded: `.gitignore`, `.editorconfig`, `.golangci.yml`, `.custom-gcl.yml`.
+- Origin not recorded: `.gitignore`, `.editorconfig` and `.golangci.yml`.
 
 **0.4** closed these: a `local.toml` that Git tracks is refused, and so are links at `run/` and `dist/`; `pin`
 on `github`, `url` and `local` entries is an error; exports ask the catalog for a missing license;

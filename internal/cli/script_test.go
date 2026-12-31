@@ -24,9 +24,13 @@ import (
 	"github.com/rigerc/packdex/internal/app"
 	"github.com/rigerc/packdex/internal/cli"
 	"github.com/rigerc/packdex/internal/secrets"
+	"github.com/rigerc/packdex/internal/testenv"
 )
 
+type jsonValue any
+
 func TestMain(m *testing.M) {
+	testenv.FastChildren()
 	testscript.Main(m, map[string]func(){"packdex": runPackdex, "java": runFakeJava, "fakeprism": runFakePrism})
 }
 
@@ -163,7 +167,7 @@ func private(next http.Handler) http.HandlerFunc {
 
 func fakeModrinth(t *testing.T) *httptest.Server {
 	t.Helper()
-	reply := func(w http.ResponseWriter, v any) { //nolint:antislop // any JSON value
+	reply := func(w http.ResponseWriter, v jsonValue) {
 		if err := json.NewEncoder(w).Encode(v); err != nil {
 			t.Log(err)
 		}
@@ -301,9 +305,8 @@ func TestScripts(t *testing.T) {
 				"GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@example.invalid",
 				"GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@example.invalid",
 				"PACKDEX_TEST_LAUNCHER_LOG": filepath.Join(work, "launcher.log"),
-				// A race-enabled process otherwise sleeps a second before it
-				// exits, and the scripts start it many times.
-				"GORACE": os.Getenv("GORACE") + " atexit_sleep_ms=0",
+				// The scripts start with an empty environment.
+				"GORACE": os.Getenv("GORACE"),
 			} {
 				e.Setenv(name, value)
 			}

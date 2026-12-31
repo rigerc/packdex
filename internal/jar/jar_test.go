@@ -37,17 +37,24 @@ func TestMurmur2SMHasherVerification(t *testing.T) {
 // The first two vectors are the fixtures and expected values of
 // github.com/meza/curseforge-fingerprint (src/index.test.ts).
 func TestHashFingerprint(t *testing.T) {
-	big := bytes.Repeat([]byte("ab \tc\r\n"), spoolLimit/2) // spills to disk
+	// Filtered form of this payload ("abc" repeated) is 120 bytes, so the limit
+	// cases below cross the in-memory spool threshold and force the temp-file
+	// spill+rewind path without hashing a multi-megabyte fixture.
+	spill := bytes.Repeat([]byte("ab \tc\r\n"), 40)
 	tests := []struct {
 		name  string
 		input []byte
-		want  uint32 // 0: only compare the two implementations
+		limit int // 0: use the production default
+		want  uint32
 	}{
 		{name: "first", input: []byte("# This is the first test file\n"), want: 3608199863},
 		{name: "second", input: []byte("# This is the second test file\n"), want: 3493718775},
 		{name: "whitespace ignored", input: []byte("#This\tis the\r\nfirsttest file"), want: 3608199863},
 		{name: "empty", input: nil, want: 0},
-		{name: "large", input: big, want: 0},
+		// Filtered spill is 120 bytes: 120 fits in memory, 119 spills to a temp file.
+		{name: "spool exact fit", input: spill, limit: 120},
+		{name: "spills over limit", input: spill, limit: 119},
+		{name: "spills with limit 1", input: spill, limit: 1},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -55,7 +62,13 @@ func TestHashFingerprint(t *testing.T) {
 			if err := os.WriteFile(path, tt.input, 0o600); err != nil {
 				t.Fatal(err)
 			}
-			fromReader, n1, err := HashAll(iotest.HalfReader(bytes.NewReader(tt.input)))
+			hash := func(r io.Reader) (model.Hashes, int64, error) {
+				if tt.limit > 0 {
+					return hashAllLimit(r, tt.limit)
+				}
+				return HashAll(r)
+			}
+			fromReader, n1, err := hash(iotest.HalfReader(bytes.NewReader(tt.input)))
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -70,6 +83,19 @@ func TestHashFingerprint(t *testing.T) {
 				t.Fatalf("fingerprint = %d, want %d", fromReader.Fingerprint, tt.want)
 			}
 		})
+	}
+}
+
+func TestSpoolThreshold(t *testing.T) {
+	for input, spills := range map[string]bool{"abc": false, "abcd": true} {
+		s := &spool{limit: 3, mem: bytes.Buffer{}, file: nil}
+		t.Cleanup(s.remove)
+		if _, err := s.Write([]byte(input)); err != nil {
+			t.Fatal(err)
+		}
+		if got := s.file != nil; got != spills {
+			t.Errorf("write of %d bytes: spilled = %v, want %v", len(input), got, spills)
+		}
 	}
 }
 

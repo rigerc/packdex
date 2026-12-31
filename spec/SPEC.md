@@ -184,8 +184,8 @@ Of these, the following MUST be refused as well: **[code]**
 - Heap sizes, such as `MaxHeapSize`, `MaxRAMPercentage` and `AggressiveHeap`: `memory` and `min_memory` set them.
 - Options that take text, even with a number: `-XX:Flags=1` and `-XX:VMOptionsFile=1` read more options from a
   file named `1`, which a pack can put in the game folder, and those can run a program. It covers names with
-  `File`, `Path`, `Command`, `Options`, `Archive` and similar parts, and `OnError`, `OnOutOfMemoryError` and
-  `AllocateHeapAt`.
+  `File`, `Path`, `Command`, `Options`, `Archive` and similar parts, names that start with `On` and end with
+  `Error` (such as `OnError` and `OnOutOfMemoryError`), and `AllocateHeapAt`.
 - Switches that start a program (`ShowMessageBoxOnError`), load a library by its bare name (`PrintAssembly` and
   others that load `hsdis`, `UseOprofile`) or write the JDK's class archive (`DumpSharedSpaces`).
 
@@ -1089,7 +1089,8 @@ created with `packdex init packs/<name>`. Commands find the packs from anywhere 
 | `.agents/skills/packdex/`, `.claude/skills/packdex/` | Yes | The packdex skill for coding agents, unless `--no-skills` |
 | `packs/.gitkeep` | Yes | The pack folder |
 | `scripts/` (Bash, mode 0755) | Yes | Pack discovery, validation, site build, client install |
-| `.gitignore`, `.gitattributes` | Yes | Keep generated output and secrets out; `.sh` line endings |
+| `.githooks/` (Bash, mode 0755), `scripts/rebuild-site.sh` | Yes | Rebuild `website/` when packs change, unless `--no-hooks` |
+| `.gitignore`, `.gitattributes` | Yes | Keep generated output and secrets out; `.sh` and hook line endings |
 | `.github/actions/setup-packdex/`, `.github/workflows/` | Yes | CI, unless `--no-ci`; the Pages workflow only with `--pages` |
 
 - The command is refused (exit 2) when the target folder is a pack or below one, and when `--pages` is
@@ -1105,6 +1106,14 @@ created with `packdex init packs/<name>`. Commands find the packs from anywhere 
   with the warning `repo_skill_linked`, because a workspace may link one agent's skills to another's.
 - `git init` runs unless the folder or one above it already has `.git`, or `--no-git` was given. Without
   Git installed the files are still written, with a warning.
+- **Git hooks.** `post-commit`, `post-merge` and `post-rewrite` (rebases only) run the site script when
+  `packs/` differs between the commit before and after. During a rebase only `post-rewrite` builds. They never
+  fail the Git operation: a failed build only says so. Switching branches does not rebuild.
+  - Git runs them only with `core.hooksPath` naming the folder, relative to the top of the repository. The
+    command sets it only in a repository that it initialized in that run.
+  - In any other repository it changes no Git setting, and the text output gives the `git config` command.
+  - A `core.hooksPath` with another value, also a global one, stays. So does an unset one when `.githooks/`
+    holds anything but unchanged template hooks. Both give the warning `repo_hooks_off`.
 - **The CI pin.** The workflows build packdex from source at a ref: `go install
   github.com/rigerc/packdex/cmd/packdex@<ref>`. The ref comes from `--pin`, else from the workspace
   when it already has one, else from the version of the running packdex: a tag gains its `v`, a git describe ref loses its distance count, a pseudo-version and a
@@ -1115,7 +1124,8 @@ created with `packdex init packs/<name>`. Commands find the packs from anywhere 
   Pages workflow when it is not there. Without prompts, and with empty answers, there is no pin and no Pages
   workflow. Nothing is asked with `--no-ci`, or for a folder that is refused.
 - `--dry-run` plans and reports what would be created, updated and skipped, and writes nothing.
-- `--json` reports `dir`, `created`, `updated`, `skipped`, `pin`, `git_initialized` and `dry_run`.
+- `--json` reports `dir`, `created`, `updated`, `skipped`, `pin`, `git_initialized`, `hooks_path`, `hooks_enabled` and
+  `dry_run`.
 - The generated workflows validate every pack with `packdex install --frozen` and `packdex export
   modrinth --check`, so a stale lock fails CI instead of being refreshed. The Pages workflow
   (`--pages`) publishes only for public repositories.
