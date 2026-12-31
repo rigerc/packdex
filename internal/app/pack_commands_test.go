@@ -491,7 +491,7 @@ func TestImport(t *testing.T) {
 
 	work := t.TempDir()
 	var said []string
-	q := ImportRequest{WorkDir: work, Source: report.Output, To: "", Progress: func(m string) { said = append(said, m) }}
+	q := ImportRequest{WorkDir: work, Source: report.Output, To: "", Progress: func(e Event) { said = append(said, e.Message) }}
 	res, _, err := w.d.Import(context.Background(), q)
 	if err != nil || res.Dir != filepath.Join(work, "test") || res.Mods != 3 || res.Files != 1 || res.Minecraft != "1.21.1" || len(said) == 0 {
 		t.Fatalf("import = %+v, %v", res, err)

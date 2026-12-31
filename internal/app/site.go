@@ -261,7 +261,7 @@ func (d *Deps) siteDetails(ctx context.Context, l *lock.Lock, progress Progress)
 	ids = slices.Compact(ids)
 	found := map[string]platform.Project{}
 	if len(ids) > 0 {
-		progress.say("asking Modrinth about %d projects", len(ids))
+		progress.say(StageLookup, "asking Modrinth about %d projects", len(ids))
 		var err error
 		if found, err = d.public.Projects(ctx, ids); err != nil {
 			return nil, nil, err
@@ -284,7 +284,7 @@ func (d *Deps) siteDetails(ctx context.Context, l *lock.Lock, progress Progress)
 		}
 	}
 	if len(others) > 0 {
-		progress.say("asking about %d projects on CurseForge", len(others))
+		progress.say(StageLookup, "asking about %d projects on CurseForge", len(others))
 	}
 	down := false
 	for _, key := range others {

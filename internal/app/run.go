@@ -154,7 +154,7 @@ func (d *Deps) RunServer(ctx context.Context, q RunServerRequest) (RunServerResu
 		}
 	}
 
-	q.Progress.say("preparing %s %s", loader.Display(p.Manifest.Loader.Name), res.LoaderVersion)
+	q.Progress.say(StageLoader, "preparing %s %s", loader.Display(p.Manifest.Loader.Name), res.LoaderVersion)
 	installed, err := server.InstallLoader(ctx, server.LoaderQuery{
 		Dir: res.Folder, Minecraft: res.Minecraft, Loader: p.Manifest.Loader.Name, Version: res.LoaderVersion,
 		Java: java, CacheDir: d.cacheDir, Source: source, Env: env, Log: q.Console,
@@ -179,7 +179,7 @@ func (d *Deps) RunServer(ctx context.Context, q RunServerRequest) (RunServerResu
 		res.JavaSettings.Memory = estimated(settings.Memory)
 		warnings = append(warnings, need.warnings()...)
 	}
-	q.Progress.say("starting the server%s", withSettings(res.JavaSettings))
+	q.Progress.say(StageStart, "starting the server%s", withSettings(res.JavaSettings))
 	run, err := server.Run(ctx, server.RunQuery{
 		Dir: res.Folder, Java: java, Settings: settings, Loader: p.Manifest.Loader.Name, LaunchFile: installed.LaunchFile, Args: args, Env: env, Stdin: q.Stdin,
 		Console: q.Console, Check: q.Check, Timeout: q.Timeout, Grace: 0, Now: d.Now,

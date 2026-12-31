@@ -131,7 +131,7 @@ func (d *Deps) install(ctx context.Context, q InstallRequest, hold installHold) 
 	)
 	switch {
 	case src.archive != "":
-		q.Progress.say("unpacking %s", filepath.Base(src.archive))
+		q.Progress.say(StageUnpack, "unpacking %s", filepath.Base(src.archive))
 		tmp, err := os.MkdirTemp("", "packdex-archive-*")
 		if err != nil {
 			return res, nil, ioError("cannot create a temporary folder", err)
@@ -145,7 +145,7 @@ func (d *Deps) install(ctx context.Context, q InstallRequest, hold installHold) 
 		}
 		origin = install.Origin{Type: install.OriginArchive, URL: "", Ref: "", Commit: "", Path: src.archive}
 	case src.url != "":
-		q.Progress.say("fetching the pack with Git")
+		q.Progress.say(StageGit, "fetching the pack with Git")
 		// A dry run must not touch the target, so it checks out elsewhere.
 		at := target.Dir
 		if q.DryRun {
@@ -174,7 +174,7 @@ func (d *Deps) install(ctx context.Context, q InstallRequest, hold installHold) 
 	}
 	var warnings []model.Warning
 	if src.local && !q.Frozen && lock.Compare(p.Lock, p.Manifest).Stale() {
-		q.Progress.say("resolving changed entries")
+		q.Progress.say(StageResolve, "resolving changed entries")
 		if warnings, err = d.Sync(ctx, p, nil, q.Force); err != nil {
 			return res, warnings, err
 		}

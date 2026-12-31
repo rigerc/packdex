@@ -37,7 +37,7 @@ type ImportResult struct {
 // Import turns another pack format into a new pack folder.
 func (d *Deps) Import(ctx context.Context, q ImportRequest) (ImportResult, []model.Warning, error) {
 	var res ImportResult
-	q.Progress.say("reading %s", q.Source)
+	q.Progress.say(StageRead, "reading %s", q.Source)
 	im, err := pkgio.Import(ctx, absFrom(q.WorkDir, q.Source), pkgio.ImportOptions{
 		Modrinth:   d.Platforms[model.Modrinth],
 		CurseForge: d.Platforms[model.CurseForge], // nil without a key
