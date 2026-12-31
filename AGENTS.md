@@ -19,12 +19,13 @@ explicit requirement.
 - `just build` (writes `bin/packdex` and updates `skills/packdex/`) and
   `just test` run fast development tasks.
 - Run `just check` / `make check` before submitting changes: gofmt check,
-  `go vet ./...`, pinned custom golangci-lint / anti-slop on all packages,
+  `go vet ./...`, pinned golangci-lint v2.15.0 plus anti-slop-go on all packages,
   race tests across the repository, 80% coverage for each gated package, the
   secret scan, the agent skill check, and the `dist/packdex` build. The parts run in parallel (`JOBS`, default 3).
 - A new package under `internal/` goes in `COVERED_PACKAGES` in the Makefile.
-- `just lint` builds `custom-gcl` via golangci-lint v2.15.0 as needed.
-  A plain `golangci-lint run` does **not** load the anti-slop module plugin.
+- `make lint-go` runs stock golangci-lint and the pinned standalone anti-slop-go
+  analyzer. `make anti-slop-bin` builds it once into a Go-user cache shared by
+  worktrees. CI caches that binary too.
 - `skills/packdex/` is generated from the `--help` text; do not edit it. Run
   `just skill` (or `make skill`) after changing a command or flag and commit the
   result. Its notes and description are in `scripts/skill.sh`.
@@ -70,6 +71,7 @@ explicit requirement.
   readiness and crash reports.
 - `internal/memory/`, `internal/sysmem/`: the memory estimate of a pack, and the
   memory of this computer.
+- `internal/testenv/`: environment of the fake programs that tests start.
 - `scripts/`: coverage gate, fuzzing, completions, agent skill, worktree
   setup, `paircheck`.
 - `skills/packdex/`: generated agent skill for packdex users. `skills/embed.go`

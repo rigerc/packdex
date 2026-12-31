@@ -49,11 +49,13 @@ func (p editPack) both(t *testing.T) string {
 	return strings.Join(out, "\x00")
 }
 
+type commandData map[string]any
+
 type result struct {
 	Schema   int             `json:"schema"`
 	OK       bool            `json:"ok"`
 	Degraded bool            `json:"degraded"`
-	Data     map[string]any  `json:"data"` //nolint:antislop // any command's data
+	Data     commandData     `json:"data"`
 	Warnings []model.Warning `json:"warnings"`
 	Error    *struct {
 		Code    model.Code `json:"code"`

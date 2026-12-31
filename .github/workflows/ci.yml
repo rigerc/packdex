@@ -27,17 +27,50 @@ jobs:
         with:
           persist-credentials: false
       - name: Set up Go
+        id: go
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
-      - name: Install golangci-lint builder for anti-slop-go
+      - name: Restore standalone anti-slop analyzer
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/packdex-cache
+          key: anti-slop-${{ runner.os }}-${{ runner.arch }}-${{ steps.go.outputs.go-version }}-${{ hashFiles('Makefile') }}
+      - name: Install stock golangci-lint
         uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a # v9
         with:
           version: v2.15.0
           install-only: true
       - name: Verify all application checks
-        run: make check
-      - name: Fuzz briefly
+        # Secrets are scanned by the dedicated secrets job (full history + selftest).
+        # The restored Go cache can hold test results from other GORACE
+        # options, which are not part of the cache key.
+        env:
+          GOFLAGS: -count=1
+          # Make defaults to a per-user Go cache locally; CI restores this path.
+          PACKDEX_CACHE_DIR: ${{ runner.temp }}/packdex-cache
+        run: make check CHECK_SECRETS=0
+
+  fuzz:
+    name: Fuzz briefly
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          # A cache of its own: this job must not save the key that the
+          # quality job restores.
+          cache-dependency-path: |
+            go.sum
+            scripts/fuzz.sh
+      - name: Fuzz every target
         run: make fuzz FUZZTIME=20s
 
   portability:
@@ -150,12 +183,13 @@ jobs:
   ci_result:
     name: CI result
     if: always()
-    needs: [quality, portability, dependency_review, vulnerability_report, workflow_security, secrets]
+    needs: [quality, fuzz, portability, dependency_review, vulnerability_report, workflow_security, secrets]
     runs-on: ubuntu-latest
     steps:
       - name: Require successful applicable checks
         env:
           QUALITY: ${{ needs.quality.result }}
+          FUZZ: ${{ needs.fuzz.result }}
           PORTABILITY: ${{ needs.portability.result }}
           DEPENDENCY: ${{ needs.dependency_review.result }}
           VULNERABILITY: ${{ needs.vulnerability_report.result }}
@@ -164,7 +198,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          for result in "$QUALITY" "$PORTABILITY" "$DEPENDENCY" "$VULNERABILITY" "$WORKFLOWS" "$SECRETS"; do
+          for result in "$QUALITY" "$FUZZ" "$PORTABILITY" "$DEPENDENCY" "$VULNERABILITY" "$WORKFLOWS" "$SECRETS"; do
             case "$result" in
               success|skipped) ;;
               *) echo "::error::Applicable CI job finished with $result"; exit 1 ;;

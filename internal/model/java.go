@@ -257,8 +257,12 @@ func heapFlags() []string {
 // options from a file named 1, which a pack can put in the game folder. Parts
 // of names cover flags of other and newer JVMs.
 func namesText(name string) bool {
+	// On...Error options run a command.
+	if strings.HasPrefix(name, "On") && strings.HasSuffix(name, "Error") {
+		return true
+	}
 	if slices.Contains([]string{
-		"Flags", "OnError", "OnOutOfMemoryError", "AllocateHeapAt", "JVMCILibDumpJNIConfig", "StartFlightRecording",
+		"Flags", "AllocateHeapAt", "JVMCILibDumpJNIConfig", "StartFlightRecording",
 	}, name) {
 		return true
 	}

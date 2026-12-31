@@ -184,8 +184,8 @@ Of these, the following MUST be refused as well: **[code]**
 - Heap sizes, such as `MaxHeapSize`, `MaxRAMPercentage` and `AggressiveHeap`: `memory` and `min_memory` set them.
 - Options that take text, even with a number: `-XX:Flags=1` and `-XX:VMOptionsFile=1` read more options from a
   file named `1`, which a pack can put in the game folder, and those can run a program. It covers names with
-  `File`, `Path`, `Command`, `Options`, `Archive` and similar parts, and `OnError`, `OnOutOfMemoryError` and
-  `AllocateHeapAt`.
+  `File`, `Path`, `Command`, `Options`, `Archive` and similar parts, names that start with `On` and end with
+  `Error` (such as `OnError` and `OnOutOfMemoryError`), and `AllocateHeapAt`.
 - Switches that start a program (`ShowMessageBoxOnError`), load a library by its bare name (`PrintAssembly` and
   others that load `hsdis`, `UseOprofile`) or write the JDK's class archive (`DumpSharedSpaces`).
 

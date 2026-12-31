@@ -27,7 +27,7 @@ func TestCheckJavaFlagRefuses(t *testing.T) {
 		"": launcher, "-XX:": launcher, "-XX:+": launcher, "-XX:Name": launcher, "-XX:Name=": launcher, "UseZGC": launcher,
 		"-javaagent:mods/x.jar": launcher, "-agentlib:jdwp": launcher, "-agentpath:/tmp/x.so": launcher, "-Dfoo=bar": launcher,
 		"-cp": launcher, "-jar": launcher, "@args.txt": launcher, "--add-opens=a/b=ALL-UNNAMED": launcher, "-Xss4m": launcher,
-		"-XX:OnError=touch": launcher, "-XX:OnError=1": launcher, "-XX:OnOutOfMemoryError=1": launcher,
+		"-XX:OnError=touch": launcher, "-XX:OnError=1": launcher, "-XX:OnOutOfMemoryError=1": launcher, "-XX:OnNNError=5": launcher,
 		"-XX:Flags=1": launcher, "-XX:Flags=.hotspotrc": launcher, "-XX:VMOptionsFile=1": launcher, "-XX:VMOptionsFile=a": launcher,
 		"-XX:SharedArchiveFile=1": launcher, "-XX:ArchiveClassesAtExit=1": launcher, "-XX:JVMCILibPath=1": launcher,
 		"-XX:CompileCommandFile=1": launcher, "-XX:CompilerDirectivesFile=1": launcher, "-XX:HeapDumpPath=1": launcher,
