@@ -5,6 +5,7 @@ import (
 	"maps"
 	"slices"
 
+	"github.com/rigerc/packdex/internal/gameopts"
 	"github.com/rigerc/packdex/internal/model"
 )
 
@@ -19,6 +20,7 @@ const (
 	OpReplace Op = "replace" // overwrite what packdex wrote
 	OpBackup  Op = "backup"  // move the user's version to the backup folder, then write
 	OpKeep    Op = "keep"    // keep the user's version and write <name>.new
+	OpMerge   Op = "merge"   // add what the user's options.txt lacks
 	OpDelete  Op = "delete"  // remove what packdex wrote
 	OpForget  Op = "forget"  // no longer wanted but edited: keep and stop tracking
 	OpDrop    Op = "drop"    // no longer wanted and already gone
@@ -43,6 +45,10 @@ type Action struct {
 	NewPath string
 	NewDisk *DiskFile
 	NewDone bool
+	// Content is what OpMerge writes.
+	Content []byte
+	// NoVersion marks an options.txt that the game would ignore.
+	NoVersion bool
 	// Record is the state entry after the action; nil removes the path.
 	Record *FileState
 }
@@ -68,6 +74,7 @@ func PlanInstall(want Wanted, state State, disk Disk) []Action {
 		n := want.Files[p]
 		a := Action{
 			Op: OpRecord, Path: p, From: n.From, Disk: disk.at(p), NewPath: "", NewDisk: nil, NewDone: false,
+			Content: nil, NoVersion: false,
 			Record: &FileState{SHA512: n.SHA512, Size: n.Size, From: n.From},
 		}
 		var s string
@@ -93,7 +100,8 @@ func PlanInstall(want Wanted, state State, disk Disk) []Action {
 		}
 		s := state.Files[p]
 		a := Action{
-			Op: OpDrop, Path: p, From: s.From, Disk: disk.at(p), NewPath: "", NewDisk: nil, NewDone: false, Record: nil,
+			Op: OpDrop, Path: p, From: s.From, Disk: disk.at(p), NewPath: "", NewDisk: nil, NewDone: false,
+			Content: nil, NoVersion: false, Record: nil,
 		}
 		switch {
 		case a.Disk == nil:
@@ -153,6 +161,9 @@ func warnings(actions []Action, backupDir string) []model.Warning {
 		out = append(out, model.Warning{Code: code, Message: message, Entries: entries})
 	}
 	for _, a := range actions {
+		if a.NoVersion {
+			add(a, gameopts.WarnNoVersion, a.Path+" has key bindings but no version line, so Minecraft ignores all of it; "+gameopts.VersionHint)
+		}
 		switch a.Op {
 		case OpKeep:
 			add(a, WarnKeptEdit, a.Path+" was edited here and is kept; the pack's version is "+a.NewPath)
@@ -162,6 +173,9 @@ func warnings(actions []Action, backupDir string) []model.Warning {
 		case OpBackup:
 			add(a, WarnBackedUp, a.Path+" was changed here; your version was moved to "+backupDir)
 		case OpForget:
+			if isOptions(a.Path) {
+				continue // the game always changes it
+			}
 			add(a, WarnKeptRemoved, a.Path+" is no longer in the pack but was changed here, so it stays")
 		default:
 		}

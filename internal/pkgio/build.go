@@ -132,7 +132,7 @@ func buildMrpack(ctx context.Context, o ExportOptions, p plan) ([]zipEntry, erro
 	entries = append(entries, dataEntry("modrinth.index.json", data))
 	for side, prefix := range map[string]string{"common": "overrides/", "client": "client-overrides/", "server": "server-overrides/"} {
 		for _, f := range p.files[side] {
-			entries = append(entries, fileEntry(prefix+f.rel, f.abs))
+			entries = append(entries, f.entry(prefix))
 		}
 	}
 	return entries, nil
@@ -148,7 +148,7 @@ func overlay(p plan, side, prefix string) []zipEntry {
 	}
 	entries := make([]zipEntry, 0, len(merged))
 	for _, f := range merged {
-		entries = append(entries, fileEntry(prefix+f.rel, f.abs))
+		entries = append(entries, f.entry(prefix))
 	}
 	return entries
 }

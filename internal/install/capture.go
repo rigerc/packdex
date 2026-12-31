@@ -21,6 +21,9 @@ type CaptureOptions struct {
 	// Paths are game folder paths to copy, files or folders. Without any,
 	// changes are only listed.
 	Paths []string
+	// Options are globs over the keys of options.txt. They add keys to the pack's
+	// file, or limit what a new one gets.
+	Options []string
 }
 
 // CaptureStatus says how a game file differs from the pack.
@@ -62,6 +65,7 @@ type capturer struct {
 	pack      map[string]packFile
 	installed map[string]FileState // keyed by folded path
 	found     map[string]Captured
+	content   map[string][]byte // what to write instead of a copy, by game path
 }
 
 // Capture compares the game folder with files/ and, with paths, copies the
@@ -88,7 +92,7 @@ func Capture(opts CaptureOptions) (CaptureResult, error) {
 	if err != nil {
 		return res, err
 	}
-	c := capturer{opts: opts, pack: pack, installed: map[string]FileState{}, found: map[string]Captured{}}
+	c := capturer{opts: opts, pack: pack, installed: map[string]FileState{}, found: map[string]Captured{}, content: map[string][]byte{}}
 	for p, f := range opts.State.Files {
 		c.installed[model.FoldPath(p)] = f
 	}
@@ -115,6 +119,12 @@ func Capture(opts CaptureOptions) (CaptureResult, error) {
 		}
 	}
 	for i, f := range res.Files {
+		if content, ok := c.content[f.Path]; ok {
+			if err := writePack(targets[i], content); err != nil {
+				return res, ioFail(err, "cannot write %s", f.Dest)
+			}
+			continue
+		}
 		if err := copyFile(filepath.Join(opts.GameDir, filepath.FromSlash(f.Path)), targets[i]); err != nil {
 			return res, ioFail(err, "cannot copy %s into the pack", f.Path)
 		}
@@ -205,6 +215,9 @@ func (c *capturer) compare(rel, full string) error {
 	if known && installed.From.Entry != "" {
 		return nil // a downloaded file
 	}
+	if c.opts.State.Side == model.SideClient && isOptions(rel) {
+		return c.compareOptions(rel, full, known)
+	}
 	sum, _, err := hashFile(full)
 	if err != nil {
 		return ioFail(err, "cannot read %s", rel)
@@ -248,6 +261,13 @@ func packPath(packDir, rel string) (string, error) {
 		}
 	}
 	return full, nil
+}
+
+func writePack(dst string, data []byte) error {
+	if err := os.MkdirAll(filepath.Dir(dst), dirMode); err != nil {
+		return err
+	}
+	return writeAtomic(dst, data, fileMode)
 }
 
 func copyFile(src, dst string) error {

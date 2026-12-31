@@ -40,6 +40,8 @@ file it did not install.
 | The pack dropped a file you did not edit | It is deleted |
 | The pack dropped a file you edited | It stays |
 
+In an instance, `options.txt` has [its own rules](/packdex/guides/default-options/).
+
 `--overwrite` replaces your edits from `files/` instead. All downloads are
 verified before anything changes, and an interrupted install is finished or
 undone by the next run.

@@ -362,3 +362,4 @@ in CI with longer runs nightly.
 7. Web pages for packs, `packdex site`: [PLAN-site.md](PLAN-site.md) (done).
 8. Fabric and Quilt packs: [PLAN-fabric-quilt.md](PLAN-fabric-quilt.md) (done).
 9. Memory estimate for packs, `packdex memory`: [PLAN-memory.md](PLAN-memory.md) (built, constants not measured).
+10. Default options for packs: [PLAN-default-options.md](PLAN-default-options.md) (built, launchers not tried).

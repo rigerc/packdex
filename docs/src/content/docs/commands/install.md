@@ -24,4 +24,5 @@ entries are resolved first. The loader itself is not installed.
 | `--dry-run` | Show what would change |
 | `--overwrite` | Replace files you edited |
 
-See [servers](/packdex/guides/servers/) for how your edits are kept.
+See [servers](/packdex/guides/servers/) for how your edits are kept, and
+[default options](/packdex/guides/default-options/) for `options.txt`.

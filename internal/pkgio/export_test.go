@@ -364,6 +364,9 @@ func TestExport1201(t *testing.T) {
 	o.Manifest.Minecraft, o.Lock.Minecraft = "1.20.1", "1.20.1"
 	o.Manifest.Loader.Version = "47.1.106"
 	o.Target, o.Strict = TargetCurseForge, true
+	if err := os.Remove(filepath.Join(o.PackDir, "files", "client", "options.txt")); err != nil {
+		t.Fatal(err)
+	}
 	for key := range o.Lock.Entries {
 		if key != "paired" && key != "cf" {
 			delete(o.Lock.Entries, key)

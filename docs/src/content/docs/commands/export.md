@@ -9,8 +9,8 @@ packdex export curseforge --check
 packdex export server --strict
 ```
 
-Writes to `dist/`. `--check` reports only. `--strict` stops on license and
-pairing warnings. Without a target and with prompts allowed, packdex asks which
+Writes to `dist/`. `--check` reports only. `--strict` stops on license,
+pairing and `options.txt` warnings. Without a target and with prompts allowed, packdex asks which
 one to build.
 
 A CurseForge zip recommends memory to players: the client's from

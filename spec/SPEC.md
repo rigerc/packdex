@@ -296,6 +296,15 @@ the path in the game folder. `client` or `server` replaces the same path in `com
 that has the same path as an installed entry is an error. Symlinks are an error. `.DS_Store`,
 `Thumbs.db` and `.gitkeep` are ignored.
 
+`options.txt` holds default options for players, in Minecraft's format: `key:value` lines, of which any may be left
+out. A file with `key_` lines MUST have the `version` line of the game that wrote it, or the game ignores all of it; packdex warns
+with `options_no_version`.
+
+`capture` gives a client's `options.txt` its own rules. A new one goes to `files/client/` with every key but the private
+ones: `lastServer` and what belongs to one computer or player. If the pack has a file, its choice of keys stays: only their
+values and `version` are taken, and a new `version` alone is no difference. `--option <glob>` adds keys to that choice, or limits
+what a new file gets.
+
 ### 4.2 `state.json`
 
 Lists every file packdex installed with the hash it wrote, and where it came from
@@ -319,6 +328,15 @@ Let **S** = hash in state, **D** = hash on disk, **N** = hash wanted now.
 With no state entry, S counts as different from everything. When D is kept, state records N, so the
 same warning is not repeated until the pack changes the file again. `--overwrite` replaces instead
 of keeping. Files not in the state MUST NOT be deleted.
+
+On the client, `options.txt` from `files/` differs from the table, since the game rewrites it all the time:
+
+- Not on disk, in state: write N, also when it equals S. Removing the file is how a player starts over.
+- D differs from S and N, and N from S: append the lines whose keys D lacks (`merge`), keep every byte of D, and put
+  the old file in `.packdex/backup/`. There is no `.new` file. Nothing missing: leave D. If both have a `version` and
+  they differ, only `key_` lines are added, since the game would not convert the rest. If D has no `version`, N's is added; if
+  neither has one, `key_` lines are not.
+- No longer wanted and D differs: keep it without a warning.
 
 Order: take the lock file, download and verify everything into `.packdex/staging/`, write
 `transaction.json`, apply, write `state.json`, remove the transaction. A later run that finds
@@ -618,6 +636,18 @@ Default name: `dist/<slug of name>-<version>-<target>.<ext>`.
 
 `files/common`, `client`, `server` become `overrides`, `client-overrides`, `server-overrides`.
 Bundled entries go in the matching overrides folder.
+
+**Default options.** Launchers may replace a player's `options.txt` when they update a pack. So a `.mrpack` and a
+CurseForge zip store the client's `options.txt` of `files/` where a mod in the pack takes it from. The mod is recognised by its
+ID, or its project on Modrinth, and MUST be on for the client and not optional:
+
+| Mod ID | Stored as |
+|---|---|
+| `defaultoptions` | `config/defaultoptions/options.txt`, and its `key_` lines as `keybindings.txt` next to it |
+| `yosbr` | `config/yosbr/options.txt` |
+
+The first match wins. Without such a mod, or when `files/` already has one of those files, `options.txt` stays where it is, with the
+warning `options_replaced`. `--strict` stops on it and on `options_no_version`.
 
 ### 6.2 CurseForge zip
 

@@ -5,6 +5,9 @@ Copy files changed in the game back into the pack
 Copy files changed in the game folder into files/. Without a path, only list
 them; with prompts allowed, packdex then asks which of them to copy.
 
+The options.txt of the pack keeps its own choice of settings: only their values are
+copied. Without one it gets every setting but private ones, such as the last server.
+
 ```
 packdex capture [path...] [flags]
 ```
@@ -12,8 +15,9 @@ packdex capture [path...] [flags]
 ### Options
 
 ```
-  -h, --help[=true|false]   help for capture
-      --side string         client (default) or server
+  -h, --help[=true|false]    help for capture
+      --option stringArray   also copy these settings of options.txt, such as 'key_key.jei.*'
+      --side string          client (default) or server
 ```
 
 ### Options inherited from parent commands

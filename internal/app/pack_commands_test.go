@@ -349,7 +349,7 @@ func TestCapture(t *testing.T) {
 	t.Parallel()
 	w := standard(t)
 	w.add("jei")
-	w.write("files/client/options.txt", []byte("a\n"))
+	w.write("files/client/options.txt", []byte("gui:1\n"))
 	var q CaptureRequest
 	q.WorkDir = w.dir
 	_, err := w.d.Capture(q)
@@ -363,7 +363,7 @@ func TestCapture(t *testing.T) {
 	q.WorkDir = w.dir
 
 	w.install(request(w.dir))
-	w.write("run/client/options.txt", []byte("b\n"))
+	w.write("run/client/options.txt", []byte("gui:2\nfov:1\nlastServer:x\n"))
 	w.write("run/client/config/new.toml", []byte("new\n"))
 	res, err := w.d.Capture(q)
 	if err != nil || res.Copied || !slices.Equal(res.Files, []CapturedFile{
@@ -372,7 +372,7 @@ func TestCapture(t *testing.T) {
 	}) {
 		t.Fatalf("list = %+v, %v", res, err)
 	}
-	if w.read("files/client/options.txt") != "a\n" || w.read("files/common/config/new.toml") != "" {
+	if w.read("files/client/options.txt") != "gui:1\n" || w.read("files/common/config/new.toml") != "" {
 		t.Fatal("listing copied")
 	}
 
@@ -385,9 +385,25 @@ func TestCapture(t *testing.T) {
 
 	q.Paths = []string{"options.txt"}
 	res, err = w.d.Capture(q)
-	if err != nil || !res.Copied || w.read("files/client/options.txt") != "b\n" || w.read("files/common/config/new.toml") != "" {
+	if err != nil || !res.Copied || w.read("files/client/options.txt") != "gui:2\n" || w.read("files/common/config/new.toml") != "" {
 		t.Fatalf("capture = %+v, %v", res, err)
 	}
+
+	// --option implies the file and adds to it.
+	q.Paths, q.Options = nil, []string{"fo*"}
+	res, err = w.d.Capture(q)
+	if err != nil || !res.Copied || w.read("files/client/options.txt") != "gui:2\nfov:1\n" {
+		t.Fatalf("capture --option = %+v, %v", res, err)
+	}
+	q.Options = []string{"lastServer"}
+	_, err = w.d.Capture(q)
+	wantCode(t, err, model.CodeNotFound)
+	q.Options = []string{"["}
+	_, err = w.d.Capture(q)
+	wantCode(t, err, model.CodeUsage)
+	q.Options, q.Side = []string{"gui"}, model.SideServer
+	_, err = w.d.Capture(q)
+	wantCode(t, err, model.CodeUsage)
 }
 
 func TestExport(t *testing.T) {
