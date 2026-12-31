@@ -3,6 +3,7 @@
 ## Setup
 
 You need Go 1.27.5, GNU Make and, for the full checks, golangci-lint v2.15.0.
+The pinned standalone anti-slop analyzer is built into a cache shared by your worktrees.
 [Just](https://just.systems/) is optional.
 
 ```sh
@@ -36,6 +37,10 @@ go test -tags live ./tests/live   # read-only calls to the real services
 cache key, so set `GOFLAGS=-count=1` after changing either. Fake programs that tests start use 0ms while preserving
 other race options (`internal/testenv`). `make race-selftest` verifies ordinary race detection remains
 enabled; it does not guarantee detection of races first occurring during exit.
+
+`make anti-slop-bin` populates the shared local cache explicitly; `make lint-go`
+uses that standalone analyzer alongside stock golangci-lint. The analyzer version,
+platform, Go toolchain and cgo mode are part of its cache key.
 
 Tests must not use the network, except the live tests.
 

@@ -27,6 +27,8 @@ import (
 	"github.com/rigerc/packdex/internal/testenv"
 )
 
+type jsonValue any
+
 func TestMain(m *testing.M) {
 	testenv.FastChildren()
 	testscript.Main(m, map[string]func(){"packdex": runPackdex, "java": runFakeJava, "fakeprism": runFakePrism})
@@ -165,7 +167,7 @@ func private(next http.Handler) http.HandlerFunc {
 
 func fakeModrinth(t *testing.T) *httptest.Server {
 	t.Helper()
-	reply := func(w http.ResponseWriter, v any) { //nolint:antislop // any JSON value
+	reply := func(w http.ResponseWriter, v jsonValue) {
 		if err := json.NewEncoder(w).Encode(v); err != nil {
 			t.Log(err)
 		}

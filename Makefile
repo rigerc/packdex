@@ -1,7 +1,15 @@
 # Quality checks from go-agentic-template, adapted to the larger CLI codebase.
 GO ?= go
 BIN := dist/packdex
-LINTER_BIN := ./custom-gcl
+GOLANGCI_LINT ?= golangci-lint
+ANTI_SLOP_VERSION ?= v1.4.1
+PACKDEX_CACHE_DIR ?= $(shell $(GO) env GOPATH)/cache/packdex
+ANTI_SLOP_PLATFORM := $(shell $(GO) env GOOS)-$(shell $(GO) env GOARCH)-$(shell $(GO) env GOVERSION)-cgo$(shell $(GO) env CGO_ENABLED)
+ANTI_SLOP_CACHE_DIR := $(PACKDEX_CACHE_DIR)/anti-slop/$(ANTI_SLOP_VERSION)-$(ANTI_SLOP_PLATFORM)
+ANTI_SLOP_BIN := $(ANTI_SLOP_CACHE_DIR)/antislop$(if $(filter windows,$(shell $(GO) env GOOS)),.exe,)
+# The standalone analyzer runs every rule; disable the two opt-ins Packdex has
+# intentionally left off and keep the configured fullstructcomp threshold.
+ANTI_SLOP_FLAGS := -errsemantics=false -separategotwant=false -fullstructcomp.min=3
 COVERAGE_FILE := coverage.out
 COVERAGE_MIN ?= 80
 TEST_LOG := dist/test.log
@@ -45,12 +53,24 @@ COVERED_PACKAGES := ./internal/app/... ./internal/cli/... ./internal/model/... \
 	./internal/testenv
 GO_DIRS := cmd internal scripts skills tests
 
-.PHONY: check check-fast fix format format-check vet lint lint-custom test test-coverage fuzz build run audit secrets secrets-staged secrets-selftest race-selftest skill skill-check hooks-install clean
+.PHONY: check check-fast fix format format-check vet lint lint-go anti-slop-bin test test-coverage fuzz build run audit secrets secrets-staged secrets-selftest race-selftest skill skill-check hooks-install clean
+
+# Build once into a Go-user cache shared by this user's worktrees. The cache key
+# includes platform, toolchain, cgo mode and the pinned analyzer version.
+anti-slop-bin:
+	@set -eu; \
+	if [ ! -x '$(ANTI_SLOP_BIN)' ]; then \
+	  mkdir -p '$(ANTI_SLOP_CACHE_DIR)'; \
+	  tmp="$$(mktemp -d '$(ANTI_SLOP_CACHE_DIR)/.build.XXXXXX')"; \
+	  trap 'rm -rf "$$tmp"' 0; \
+	  GOBIN="$$tmp" $(GO) install github.com/JacobJNilsson/anti-slop-go/cmd/antislop@$(ANTI_SLOP_VERSION); \
+	  mv "$$tmp/antislop$(if $(filter windows,$(shell $(GO) env GOOS)),.exe,)" '$(ANTI_SLOP_BIN)'; \
+	fi
 
 # The parts are independent. Tests run once: test-coverage is the race run.
 # Set CHECK_SECRETS=0 when a dedicated secrets job already covers the scan.
 check:
-	@$(MAKE) --no-print-directory -j$(JOBS) $(SYNC) format-check vet lint-custom test-coverage build $(CHECK_SECRET_TARGET) skill-check race-selftest
+	@$(MAKE) --no-print-directory -j$(JOBS) $(SYNC) format-check vet lint-go test-coverage build $(CHECK_SECRET_TARGET) skill-check race-selftest
 
 # Fast local feedback. NOT a substitute for `make check`: no lint, no race, no
 # coverage gate, no build, no secrets scan, no skill check.
@@ -69,22 +89,19 @@ format-check:
 	  printf 'Files need gofmt:\n%s\n' "$$unformatted"; exit 1; \
 	fi
 
-# Lint every package with the plugin-based anti-slop custom linter; go vet
-# covers the whole project as well, and all tests run with -race. The live tag
-# adds the live tests to vet and lint without running them.
-$(LINTER_BIN): .custom-gcl.yml
-	@command -v golangci-lint >/dev/null 2>&1 || { \
-	  echo 'golangci-lint v2.15.0 is required for the custom linter'; exit 1; \
-	}
-	golangci-lint custom
-
+# Lint all packages with stock golangci-lint and run anti-slop-go separately
+# as a cached standalone go/analysis tool. `vet` covers standard analyzers too.
 vet:
 	$(GO) vet -tags live ./...
 
-lint-custom: $(LINTER_BIN)
-	$(LINTER_BIN) run --concurrency $(LINT_PROCS) --build-tags live ./...
+lint-go: anti-slop-bin
+	@command -v $(GOLANGCI_LINT) >/dev/null 2>&1 || { \
+	  echo 'golangci-lint v2.15.0 is required'; exit 1; \
+	}
+	$(GOLANGCI_LINT) run --concurrency $(LINT_PROCS) --build-tags live ./...
+	$(GO) vet -tags live -vettool='$(ANTI_SLOP_BIN)' $(ANTI_SLOP_FLAGS) ./...
 
-lint: vet lint-custom
+lint: vet lint-go
 
 test:
 	GORACE='$(RACE_ENV)' $(GO) test -race ./...
@@ -142,4 +159,4 @@ hooks-install:
 	git config --local core.hooksPath .githooks
 
 clean:
-	rm -rf dist completions $(COVERAGE_FILE) $(LINTER_BIN)
+	rm -rf dist completions $(COVERAGE_FILE) custom-gcl

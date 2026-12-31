@@ -22,7 +22,6 @@ secrets.toml
 *.out
 /coverage.out
 /coverage.html
-/custom-gcl
 
 # Release build output
 completions/
