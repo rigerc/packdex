@@ -42,7 +42,8 @@ jobs:
 
   portability:
     name: Vet and test on ${{ matrix.os }}
-    if: github.event_name != 'schedule'
+    # Only after a merge: pushes trigger this workflow on main alone.
+    if: github.event_name == 'push'
     strategy:
       fail-fast: false
       matrix:
