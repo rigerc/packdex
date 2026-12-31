@@ -11,6 +11,9 @@ LDFLAGS := -X main.version=$(VERSION)
 # kept low enough not to overload a developer machine.
 JOBS ?= 3
 TEST_PROCS ?= 4
+# Optional per-package test concurrency; empty keeps Go's GOMAXPROCS default.
+TEST_PARALLEL ?=
+TEST_PARALLEL_FLAG := $(if $(TEST_PARALLEL),-parallel $(TEST_PARALLEL),)
 LINT_PROCS ?= 4
 # Group the output of parallel jobs where make supports it (not macOS make 3.81).
 SYNC := $(if $(filter output-sync,$(.FEATURES)),--output-sync=target)
@@ -27,7 +30,7 @@ COVERED_PACKAGES := ./internal/app/... ./internal/cli/... ./internal/model/... \
 	./internal/launcher/cmdlauncher ./internal/gameopts ./internal/server/... ./internal/memory ./internal/sysmem
 GO_DIRS := cmd internal scripts skills tests
 
-.PHONY: check fix format format-check vet lint lint-custom test test-coverage fuzz build run audit secrets secrets-staged secrets-selftest skill skill-check hooks-install clean
+.PHONY: check fix format format-check vet lint lint-custom test test-package test-coverage fuzz build run audit secrets secrets-staged secrets-selftest skill skill-check hooks-install clean
 
 # The parts are independent. Tests run once: test-coverage is the race run.
 check:
@@ -64,10 +67,20 @@ lint: vet lint-custom
 test:
 	$(GO) test -race ./...
 
+# Fast feedback on one package without waiting for the repository-wide suite.
+# This still uses the race detector and atomic coverage instrumentation; the
+# full test-coverage target remains the required check and enforces the gate.
+PKG ?=
+PACKAGE_COVERAGE_FILE ?= dist/package-coverage.out
+test-package:
+	@test -n "$(PKG)" || { echo 'Set PKG to a Go package, e.g. ./internal/cli'; exit 2; }
+	@mkdir -p dist
+	$(GO) test -race $(TEST_PARALLEL_FLAG) -covermode=atomic -coverprofile=$(PACKAGE_COVERAGE_FILE) $(PKG)
+
 test-coverage:
 	@mkdir -p dist
 	@echo '$(GO) test -race -covermode=atomic ./...'
-	@$(GO) test -race -p $(TEST_PROCS) -covermode=atomic -coverprofile=$(COVERAGE_FILE) ./... >$(TEST_LOG) 2>&1; \
+	@$(GO) test -race -p $(TEST_PROCS) $(TEST_PARALLEL_FLAG) -covermode=atomic -coverprofile=$(COVERAGE_FILE) ./... >$(TEST_LOG) 2>&1; \
 	  status=$$?; cat $(TEST_LOG); exit $$status
 	@gated="$$($(GO) list $(COVERED_PACKAGES))" && \
 	  awk -v min=$(COVERAGE_MIN) -v gated="$$gated" -f scripts/covergate.awk $(TEST_LOG)
