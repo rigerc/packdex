@@ -14,7 +14,7 @@ cd $WORK/srv
 exec packdex install $WORK/repo --ref main --side server --dry-run
 stdout 'Dry run'
 ! exists mods .packdex
-exec packdex install file://$WORK/repo --side server --json
+exec packdex install $WORK_URL/repo --side server --json
 stdout '"source": "git"'
 stdout '"commit": "[0-9a-f]{40}"'
 exists mods/alpha.jar server.properties

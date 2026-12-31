@@ -208,10 +208,7 @@ func (p *Prism) Instances(ctx context.Context) ([]launcher.Instance, error) {
 	if err != nil {
 		return nil, err
 	}
-	entries, err := os.ReadDir(dir)
-	if errors.Is(err, fs.ErrNotExist) {
-		return []launcher.Instance{}, nil
-	}
+	entries, err := launcher.ReadInstances(dir)
 	if err != nil {
 		return nil, ioFail(err, "cannot read %s", dir)
 	}

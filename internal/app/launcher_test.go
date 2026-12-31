@@ -533,7 +533,8 @@ func TestLauncherList(t *testing.T) {
 
 func TestLauncherLink(t *testing.T) {
 	s := newLauncherSetup(t, nil)
-	if err := install.WriteLocal(s.pack, install.Local{Format: 1, Client: "/c", Server: "/s"}); err != nil {
+	client, server := t.TempDir(), t.TempDir()
+	if err := install.WriteLocal(s.pack, install.Local{Format: 1, Client: client, Server: server}); err != nil {
 		t.Fatal(err)
 	}
 	s.fake.instances = append(s.fake.instances, launcher.Instance{
@@ -549,7 +550,7 @@ func TestLauncherLink(t *testing.T) {
 	}
 	local, err := install.ReadLocal(s.pack)
 	if err != nil || local.Launcher == nil || local.Launcher.Name != "prism" || local.Launcher.Instance != "inst" ||
-		local.Launcher.Managed || local.Client != "/c" || local.Server != "/s" {
+		local.Launcher.Managed || local.Client != client || local.Server != server {
 		t.Fatalf("local = %+v %v", local, err)
 	}
 
@@ -593,7 +594,8 @@ func TestLauncherLink(t *testing.T) {
 
 func TestLauncherCreate(t *testing.T) {
 	s := newLauncherSetup(t, nil)
-	if err := install.WriteLocal(s.pack, install.Local{Format: 1, Client: "/c", Server: "/s"}); err != nil {
+	client, server := t.TempDir(), t.TempDir()
+	if err := install.WriteLocal(s.pack, install.Local{Format: 1, Client: client, Server: server}); err != nil {
 		t.Fatal(err)
 	}
 	s.fake.createPath = s.game
@@ -610,7 +612,7 @@ func TestLauncherCreate(t *testing.T) {
 	}
 	local, err := install.ReadLocal(s.pack)
 	if err != nil || local.Launcher == nil || local.Launcher.Name != "prism" || local.Launcher.Instance != "new-pack" ||
-		!local.Launcher.Managed || local.Client != "/c" || local.Server != "/s" {
+		!local.Launcher.Managed || local.Client != client || local.Server != server {
 		t.Fatalf("local = %+v %v", local, err)
 	}
 

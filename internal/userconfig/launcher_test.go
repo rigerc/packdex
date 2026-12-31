@@ -12,8 +12,8 @@ import (
 func TestLoadLaunchers(t *testing.T) {
 	dir := t.TempDir()
 	path := write1(t, "format = 1\n"+
-		"[launchers.prism]\ncommand = [\"flatpak\", \"run\", \"org.prismlauncher.PrismLauncher\"]\ndir = \""+dir+"\"\n"+
-		"[launchers.pandora]\ndir = \""+dir+"\"\n")
+		"[launchers.prism]\ncommand = [\"flatpak\", \"run\", \"org.prismlauncher.PrismLauncher\"]\ndir = '"+dir+"'\n"+
+		"[launchers.pandora]\ndir = '"+dir+"'\n")
 	cfg, err := Load(path, noEnv)
 	if err != nil {
 		t.Fatal(err)
@@ -30,7 +30,7 @@ func TestLoadLaunchers(t *testing.T) {
 	}
 
 	refused := map[string]string{
-		"unknown launcher":  "[launchers.other]\ndir = \"" + dir + "\"\n",
+		"unknown launcher":  "[launchers.other]\ndir = '" + dir + "'\n",
 		"relative dir":      "[launchers.prism]\ndir = \"relative\"\n",
 		"empty command arg": "[launchers.prism]\ncommand = [\"a\", \"\"]\n",
 		"command not list":  "[launchers.prism]\ncommand = \"prismlauncher\"\n",
@@ -69,7 +69,7 @@ func TestLauncherKeysAndSet(t *testing.T) {
 	}
 
 	path := filepath.Join(t.TempDir(), "config.toml")
-	if err := os.WriteFile(path, []byte("# settings\nformat = 1\n[launchers.prism]\ndir = '/old' # old\n"), 0o600); err != nil {
+	if err := os.WriteFile(path, []byte("# settings\nformat = 1\n[launchers.prism]\ndir = '"+rooted("/old")+"' # old\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	args := []string{"flatpak", "run", "org.prismlauncher.PrismLauncher"}
@@ -132,7 +132,7 @@ func TestLauncherKeysAndSet(t *testing.T) {
 
 	// An inline table that cannot be edited by line is rewritten.
 	inline := filepath.Join(t.TempDir(), "config.toml")
-	if err := os.WriteFile(inline, []byte("format = 1\nlaunchers = { prism = { dir = '/old' } }\n"), 0o600); err != nil {
+	if err := os.WriteFile(inline, []byte("format = 1\nlaunchers = { prism = { dir = '"+rooted("/old")+"' } }\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	if err := Set(inline, "launchers.prism.dir", dir); err != nil {

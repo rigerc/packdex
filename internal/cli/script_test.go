@@ -295,6 +295,8 @@ func TestScripts(t *testing.T) {
 				"PACKDEX_TEST_URL": server.URL, "PACKDEX_TEST_CONFIG": filepath.Join(work, "user", "config.toml"),
 				"HOME": filepath.Join(work, "home"), "XDG_CACHE_HOME": filepath.Join(work, "cache"),
 				"LocalAppData": filepath.Join(work, "cache"), "USERPROFILE": filepath.Join(work, "home"),
+				// Git's file URLs have slashes, and one before a drive letter.
+				"WORK_URL":          "file:///" + strings.TrimPrefix(filepath.ToSlash(work), "/"),
 				"GIT_CONFIG_GLOBAL": os.DevNull, "GIT_CONFIG_NOSYSTEM": "1",
 				"GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@example.invalid",
 				"GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@example.invalid",

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -153,6 +154,19 @@ func RunCommand(ctx context.Context, rt Runtime, args []string) error {
 		}
 	}
 	return nil
+}
+
+// ReadInstances lists the entries of an instances folder, none when it does not
+// exist. Windows also says "not found" for a file in its place, which is an
+// error on every system.
+func ReadInstances(dir string) ([]fs.DirEntry, error) {
+	entries, err := os.ReadDir(dir)
+	if errors.Is(err, fs.ErrNotExist) {
+		if _, statErr := os.Stat(dir); statErr != nil {
+			return nil, nil
+		}
+	}
+	return entries, err
 }
 
 // DataDir returns Options.Dir, or the platform default for name.

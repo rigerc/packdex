@@ -49,7 +49,7 @@ func localSchemaAccepts(t *testing.T, schema *jsonschema.Schema, doc string) boo
 func TestLocalLauncher(t *testing.T) {
 	dir := t.TempDir()
 	want := Local{
-		Format: 1, Client: "/games/client", Server: "/games/server",
+		Format: 1, Client: rooted("/games/client"), Server: rooted("/games/server"),
 		Launcher: &Launcher{Name: "prism", Instance: "pack-one", Managed: true},
 	}
 	if err := WriteLocal(dir, want); err != nil {

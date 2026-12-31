@@ -627,3 +627,11 @@ func TestCreateCleanupOnWriteFailure(t *testing.T) {
 		t.Fatalf("partial folder left: %v %v", entries, err)
 	}
 }
+
+func TestInstancesPathIsFile(t *testing.T) {
+	data := t.TempDir()
+	write(t, filepath.Join(data, "instances"), "x")
+	if got, err := newTestPrism(data, nil).Instances(context.Background()); err == nil {
+		t.Fatalf("expected an error, got %v", got)
+	}
+}
