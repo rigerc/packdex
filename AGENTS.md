@@ -18,7 +18,12 @@ explicit requirement.
 - Use Go **1.27.5** from `go.mod`, Just, and GNU Make for quality checks.
 - `just build` (writes `bin/packdex` and updates `skills/packdex/`) and
   `just test` run fast development tasks.
-- Run `just check` / `make check` before submitting changes: gofmt check,
+- While iterating, run `just check-fast` / `make check-fast`: gofmt check,
+  `go vet ./...` and `go test ./...`. It skips lint, race tests, the coverage
+  gate, the secret scan, the skill check, the desktop module and the build, so
+  it never replaces `make check`.
+- Run `just check` / `make check` once, when the work is finished and before
+  committing or submitting changes, not after every edit: gofmt check,
   `go vet ./...`, pinned golangci-lint v2.15.0 plus anti-slop-go on all packages,
   race tests across the repository, 80% coverage for each gated package, the
   secret scan, the agent skill check, and the `dist/packdex` build. The parts run in parallel (`JOBS`, default 3).
