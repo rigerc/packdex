@@ -1,6 +1,6 @@
 # Desktop app: plan
 
-Status: agreed on 2026-12-31, steps 1–3 are built. packdex becomes a launcher itself, plays offline without
+Status: agreed on 2026-12-31, steps 1–4 are built. packdex becomes a launcher itself, plays offline without
 sign-in, and Linux and NeoForge come first. Researched against packdex `bd307bc`, mcl `c277694` and
 MyGo 1.0.0-beta.20. Once built, [SPEC.md](SPEC.md) wins where it differs.
 
@@ -328,6 +328,9 @@ player in a network namespace without any connection, on a virtual display with 
 - `packdex play` downloaded Temurin 25 (62 MB) itself into a fresh shared folder, then started Minecraft 26.4.1 with
   NeoForge 26.4.1.9-beta to the first screen offline, in a network namespace with every system Java hidden.
 - A real NeoForge 1.21.1 loading-failure report named the suspected mod `jei`.
+- The `desktop/` MyGo 1.0 app opened its 1100 × 720 window under Xvfb on Linux, took a second launch
+  without opening another window, and `go tool mygo vet` was clean. It builds for all three systems
+  without cgo.
 
-Not tried: a real window of the app, native dialogs, `mygo build` packages, `mygo vet`; the game with a pack's mods,
-with real graphics, in a world, or joining a server.
+Not tried: native dialogs, notifications, `mygo build` packages, a real desktop session (the window ran
+under Xvfb), the game with real graphics, in a world, or joining a server with a pack's mods.
