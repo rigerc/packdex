@@ -304,7 +304,6 @@ func TestInstallLoaderCancelled(t *testing.T) {
 	}
 }
 
-
 // TestLoaderTestEnvUsesFastFakeSubprocess verifies fake Java subprocesses
 // override only the exit delay while preserving other inherited race options.
 func TestLoaderTestEnvUsesFastFakeSubprocess(t *testing.T) {
