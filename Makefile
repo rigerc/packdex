@@ -7,9 +7,8 @@ COVERAGE_MIN ?= 80
 TEST_LOG := dist/test.log
 # RACE_OPTIONS is passed as GORACE to race-instrumented test runs. The race
 # runtime's default atexit_sleep_ms is 1000ms; 100ms retains a short window for
-# background goroutines while avoiding most per-process exit overhead. The
-# controlled fake-Java subprocesses use 0ms (see loaderTestEnv) because their
-# lifecycle is deterministic. race-selftest checks that race reports still fail.
+# background goroutines while avoiding most per-process exit overhead. The fake
+# programs that tests start use 0ms (see internal/testenv). race-selftest checks that race reports still fail.
 RACE_OPTIONS ?= atexit_sleep_ms=100
 # The caller's GORACE is kept; for an option set in both, the last one wins.
 # GORACE is not part of Go's test cache key: after changing either, run with
@@ -42,7 +41,8 @@ COVERED_PACKAGES := ./internal/app/... ./internal/cli/... ./internal/model/... \
 	./internal/loader/... ./internal/resolve/... ./internal/install/... ./internal/pkgio/... ./internal/userconfig/... \
 	./internal/secrets/... ./internal/site/... ./internal/workspace/... \
 	./internal/launcher ./internal/launcher/prism ./internal/launcher/pandora \
-	./internal/launcher/cmdlauncher ./internal/gameopts ./internal/server/... ./internal/memory ./internal/sysmem
+	./internal/launcher/cmdlauncher ./internal/gameopts ./internal/server/... ./internal/memory ./internal/sysmem \
+	./internal/testenv
 GO_DIRS := cmd internal scripts skills tests
 
 .PHONY: check check-fast fix format format-check vet lint lint-custom test test-coverage fuzz build run audit secrets secrets-staged secrets-selftest race-selftest skill skill-check hooks-install clean

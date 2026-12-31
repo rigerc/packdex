@@ -15,6 +15,7 @@ import (
 
 	"github.com/rigerc/packdex/internal/launcher"
 	"github.com/rigerc/packdex/internal/model"
+	"github.com/rigerc/packdex/internal/testenv"
 )
 
 const (
@@ -42,6 +43,7 @@ Options:
 )
 
 func TestMain(m *testing.M) {
+	testenv.FastChildren()
 	if mode := os.Getenv("PACKDEX_FAKE_PANDORA"); mode != "" {
 		os.Exit(fakePandora(mode, os.Args[1:]))
 	}

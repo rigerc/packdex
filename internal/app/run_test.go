@@ -17,12 +17,14 @@ import (
 	"time"
 
 	"github.com/rigerc/packdex/internal/model"
+	"github.com/rigerc/packdex/internal/testenv"
 	"github.com/rigerc/packdex/internal/userconfig"
 )
 
 // TestMain makes this test binary, when copied to a file named java, a Java that
 // installs a pretend NeoForge and plays its server.
 func TestMain(m *testing.M) {
+	testenv.FastChildren()
 	if strings.TrimSuffix(filepath.Base(os.Args[0]), ".exe") != "java" {
 		os.Exit(m.Run())
 	}
@@ -130,7 +132,7 @@ func runSetup(t *testing.T) (*Deps, RunServerRequest) {
 	}
 	return d, RunServerRequest{
 		WorkDir: pack, Check: false, AcceptEULA: false, Frozen: false, Timeout: time.Minute, Port: 0,
-		Environ: append(os.Environ(), "GORACE=atexit_sleep_ms=0"), Confirm: nil, Stdin: nil, Console: io.Discard, Progress: nil,
+		Environ: os.Environ(), Confirm: nil, Stdin: nil, Console: io.Discard, Progress: nil,
 	}
 }
 

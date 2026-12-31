@@ -13,9 +13,11 @@ import (
 	"testing"
 
 	"github.com/rigerc/packdex/internal/model"
+	"github.com/rigerc/packdex/internal/testenv"
 )
 
 func TestMain(m *testing.M) {
+	testenv.FastChildren()
 	base := strings.TrimSuffix(filepath.Base(os.Args[0]), ".exe")
 	if strings.HasPrefix(base, "fake-launcher") {
 		os.Exit(fakeMain(os.Args[1:]))
@@ -68,7 +70,7 @@ func TestRunCommand(t *testing.T) {
 	fake := fakeProgram(t)
 	var out strings.Builder
 	rt := Runtime{
-		Options: Options{}, Environ: []string{"KEEP=1", "GITHUB_TOKEN=secret", "CURSEFORGE_API_KEY=secret", "MODDEX_TOKEN=secret"},
+		Options: Options{}, Environ: []string{testenv.GORACE(), "KEEP=1", "GITHUB_TOKEN=secret", "CURSEFORGE_API_KEY=secret", "MODDEX_TOKEN=secret"},
 		Stdin: nil, Stdout: &out, Stderr: &out,
 	}
 	if err := RunCommand(context.Background(), rt, []string{fake, "hello world", "--flag", "a;b"}); err != nil {

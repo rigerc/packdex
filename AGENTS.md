@@ -70,6 +70,7 @@ explicit requirement.
   readiness and crash reports.
 - `internal/memory/`, `internal/sysmem/`: the memory estimate of a pack, and the
   memory of this computer.
+- `internal/testenv/`: environment of the fake programs that tests start.
 - `scripts/`: coverage gate, fuzzing, completions, agent skill, worktree
   setup, `paircheck`.
 - `skills/packdex/`: generated agent skill for packdex users. `skills/embed.go`

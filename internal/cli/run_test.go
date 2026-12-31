@@ -117,7 +117,7 @@ func readFile(t *testing.T, path string) string {
 
 // fake sets how the fake server behaves and gives packdex credentials to hide.
 func (p editPack) fake(mode string) editPack {
-	p.env.Environ = append(os.Environ(), "FAKE_SERVER="+mode, "GORACE=atexit_sleep_ms=0",
+	p.env.Environ = append(os.Environ(), "FAKE_SERVER="+mode,
 		"CURSEFORGE_API_KEY=s3cret", "MODDEX_TOKEN=s3cret", "GITHUB_TOKEN=s3cret")
 	return p
 }

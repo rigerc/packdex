@@ -14,9 +14,11 @@ import (
 
 	"github.com/rigerc/packdex/internal/launcher"
 	"github.com/rigerc/packdex/internal/model"
+	"github.com/rigerc/packdex/internal/testenv"
 )
 
 func TestMain(m *testing.M) {
+	testenv.FastChildren()
 	base := strings.TrimSuffix(filepath.Base(os.Args[0]), ".exe")
 	if strings.HasPrefix(base, "fake-prism") {
 		os.Exit(fakePrismMain(os.Args[1:]))
@@ -501,7 +503,7 @@ func TestStart(t *testing.T) {
 	var out bytes.Buffer
 	rt := launcher.Runtime{
 		Options: launcher.Options{Command: []string{fake, "run", "--prefix"}},
-		Environ: []string{"GITHUB_TOKEN=secret", "KEEP=1"},
+		Environ: []string{testenv.GORACE(), "GITHUB_TOKEN=secret", "KEEP=1"},
 		Stdout:  &out, Stderr: &out,
 	}
 	p := newPrism(rt, nil)

@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/rigerc/packdex/internal/model"
+	"github.com/rigerc/packdex/internal/testenv"
 )
 
 // fakeJava answers a version probe, or acts as the installer, as the file
@@ -101,23 +102,6 @@ func loaderTestSource(url, jar string) *javaTestSource {
 	}
 }
 
-func loaderTestEnv() []string {
-	env := []string{javaTestEnv + "=1"}
-	// The fake java is this race-instrumented test binary re-execed. Its
-	// lifecycle is controlled by the parent test, so it does not need the
-	// parent's exit grace period. Preserve other race options for the child.
-	options := strings.Fields(os.Getenv("GORACE"))
-	filtered := options[:0]
-	for _, option := range options {
-		if !strings.HasPrefix(option, "atexit_sleep_ms=") {
-			filtered = append(filtered, option)
-		}
-	}
-	filtered = append(filtered, "atexit_sleep_ms=0")
-	env = append(env, "GORACE="+strings.Join(filtered, " "))
-	return env
-}
-
 func loaderTestQuery(t *testing.T, behaviour ...string) (LoaderQuery, *javaTestSource, *bytes.Buffer) {
 	t.Helper()
 	program := javaTestInstall(t, t.TempDir(), append([]string{"install=neoforge/21.1.269"}, behaviour...)...)
@@ -126,7 +110,7 @@ func loaderTestQuery(t *testing.T, behaviour ...string) (LoaderQuery, *javaTestS
 	return LoaderQuery{
 		Dir: filepath.Join(t.TempDir(), "server"), Minecraft: "1.21.1", Loader: "neoforge", Version: "21.1.269",
 		Java: Java{Path: program, Major: 21, Version: "21"}, CacheDir: t.TempDir(), Source: src,
-		Env: loaderTestEnv(), Log: log,
+		Env: []string{javaTestEnv + "=1", testenv.GORACE()}, Log: log,
 	}, src, log
 }
 
@@ -301,15 +285,5 @@ func TestInstallLoaderCancelled(t *testing.T) {
 	}
 	if data, err := os.ReadFile(custom); err != nil || string(data) != "-Xmx8G\n" { //nolint:gosec // test file
 		t.Fatalf("user args: %q %v", data, err)
-	}
-}
-
-// TestLoaderTestEnvUsesFastFakeSubprocess verifies fake Java subprocesses
-// override only the exit delay while preserving other inherited race options.
-func TestLoaderTestEnvUsesFastFakeSubprocess(t *testing.T) {
-	t.Setenv("GORACE", "history_size=2 atexit_sleep_ms=100 halt_on_error=1")
-	env := loaderTestEnv()
-	if !slices.Contains(env, "GORACE=history_size=2 halt_on_error=1 atexit_sleep_ms=0") {
-		t.Fatalf("unexpected fake subprocess environment: %v", env)
 	}
 }
