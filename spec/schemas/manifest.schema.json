@@ -1,15 +1,16 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
   "title": "packdex.toml",
-  "description": "Pack manifest, format 1 or 2. Edited by people.",
+  "description": "Pack manifest, format 1 to 3. Edited by people.",
   "type": "object",
   "properties": {
     "format": {
       "enum": [
         1,
-        2
+        2,
+        3
       ],
-      "description": "2 is needed for accept_minecraft."
+      "description": "2 is needed for accept_minecraft, 3 for java."
     },
     "name": {
       "type": "string",
@@ -89,6 +90,20 @@
       "required": [],
       "additionalProperties": false
     },
+    "java": {
+      "type": "object",
+      "description": "Recommended memory and JVM flags. local.toml can override them.",
+      "properties": {
+        "client": {
+          "$ref": "#/definitions/java"
+        },
+        "server": {
+          "$ref": "#/definitions/java"
+        }
+      },
+      "required": [],
+      "additionalProperties": false
+    },
     "mods": {
       "type": "object",
       "description": "Goes to mods/.",
@@ -132,7 +147,17 @@
     "accept_minecraft": {
       "properties": {
         "format": {
-          "const": 2
+          "enum": [
+            2,
+            3
+          ]
+        }
+      }
+    },
+    "java": {
+      "properties": {
+        "format": {
+          "const": 3
         }
       }
     }
@@ -464,6 +489,33 @@
           }
         }
       ]
+    },
+    "memory": {
+      "type": "string",
+      "pattern": "^[1-9][0-9]{0,6}[MmGg]$",
+      "description": "A whole number and M or G, from 64M to 1024G."
+    },
+    "java": {
+      "type": "object",
+      "description": "Memory and JVM flags of one side.",
+      "properties": {
+        "memory": {
+          "$ref": "#/definitions/memory"
+        },
+        "min_memory": {
+          "$ref": "#/definitions/memory"
+        },
+        "flags": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^-XX:([+-][A-Za-z][A-Za-z0-9]*|[A-Za-z][A-Za-z0-9]*=[0-9]+[kKmMgG]?)$"
+          },
+          "description": "JVM flags: switches and numbers only. Flags that can run a program, load code, use a file or set the heap size are refused."
+        }
+      },
+      "required": [],
+      "additionalProperties": false
     }
   }
 }

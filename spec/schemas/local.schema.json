@@ -42,10 +42,53 @@
         "instance"
       ],
       "additionalProperties": false
+    },
+    "java": {
+      "type": "object",
+      "description": "Memory and JVM flags for this computer. Each field wins over the pack's; flags replace the pack's list.",
+      "properties": {
+        "client": {
+          "$ref": "#/definitions/java"
+        },
+        "server": {
+          "$ref": "#/definitions/java"
+        }
+      },
+      "required": [],
+      "additionalProperties": false
     }
   },
   "required": [
     "format"
   ],
-  "additionalProperties": false
+  "additionalProperties": false,
+  "definitions": {
+    "memory": {
+      "type": "string",
+      "pattern": "^[1-9][0-9]{0,6}[MmGg]$",
+      "description": "A whole number and M or G, from 64M to 1024G."
+    },
+    "java": {
+      "type": "object",
+      "description": "Memory and JVM flags of one side.",
+      "properties": {
+        "memory": {
+          "$ref": "#/definitions/memory"
+        },
+        "min_memory": {
+          "$ref": "#/definitions/memory"
+        },
+        "flags": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^-XX:([+-][A-Za-z][A-Za-z0-9]*|[A-Za-z][A-Za-z0-9]*=[0-9]+[kKmMgG]?)$"
+          },
+          "description": "JVM flags: switches and numbers only. Flags that can run a program, load code, use a file or set the heap size are refused."
+        }
+      },
+      "required": [],
+      "additionalProperties": false
+    }
+  }
 }

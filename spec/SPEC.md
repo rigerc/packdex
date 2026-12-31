@@ -7,7 +7,7 @@ MUST, SHOULD and MAY have their usual RFC 2119 meanings.
 
 | File | Format | Written by | In Git | Schema |
 |---|---|---|---|---|
-| `packdex.toml` | TOML 1.0 | People, `add`, `rm`, `pin` | Yes | [manifest](schemas/manifest.schema.json) |
+| `packdex.toml` | TOML 1.0 | People, `add`, `rm`, `pin`, `java set` | Yes | [manifest](schemas/manifest.schema.json) |
 | `packdex.lock` | JSON | Tool only | Yes | [lock](schemas/lock.schema.json) |
 | `.packdex/local.toml` | TOML | Tool or people | No | [local](schemas/local.schema.json) |
 | `<game>/.packdex/state.json` | JSON | Tool only | No | [state](schemas/state.schema.json) |
@@ -86,15 +86,16 @@ jei = { pin = "19.76.1.484" }
 
 | Field | Type | Required | Default | Notes |
 |---|---|---|---|---|
-| `format` | integer | yes | | `1`, or `2` for `accept_minecraft` |
+| `format` | integer | yes | | `1`, `2` for `accept_minecraft`, or `3` for `java` |
 | `name`, `version` | string | yes | | Version is free text; used in export names |
 | `minecraft` | string | yes | | Exact release, 1.20.1 or later **[code]** |
-| `accept_minecraft` | list | no | empty | Other Minecraft versions whose files will do (5.1), most preferred first. Needs `format = 2`. Any release number, but not `minecraft` or one twice **[code]** |
+| `accept_minecraft` | list | no | empty | Other Minecraft versions whose files will do (5.1), most preferred first. Needs `format = 2` or newer. Any release number, but not `minecraft` or one twice **[code]** |
 | `loader.name`, `loader.version` | string | yes | | Name is `neoforge`, `fabric` or `quilt` **[code]** |
 | `summary`, `authors`, `license` | | no | | Pack metadata |
 | `server_mods_on_client` | boolean | no | `false` | Entries detected as `server` count as `both`, since a singleplayer world runs the server inside the client. An entry's own `side` wins. Does not make the lock stale **[code]** |
 | `targets` | list | no | both platforms | What `export` and warnings consider |
 | `sources.prefer` | list | no | `["modrinth", "curseforge"]` | Order tried for new entries |
+| `java.client`, `java.server` | table | no | empty | Recommended memory and JVM flags (2.4). Needs `format = 3`. Does not make the lock stale |
 | `mods`, `resourcepacks`, `shaders` | table | no | empty | Key to entry |
 
 For NeoForge on Minecraft 1.20.1, `loader.version` omits the prefix: `47.1.106`, not `1.20.1-47.1.106`. A
@@ -144,6 +145,55 @@ Unknown fields are errors, so a typo cannot be ignored.
 Commands that change this file MUST keep comments, order and formatting of everything they do not
 change. New entries go at the end of their table. If a precise edit is impossible, the command fails
 and prints the line to add by hand.
+
+### 2.4 Java settings
+
+```toml
+format = 3
+
+[java.client]
+memory = "10G"
+min_memory = "512M"
+flags = ["-XX:+UseZGC", "-XX:+ZGenerational"]
+
+[java.server]
+memory = "8G"
+```
+
+| Field | Meaning |
+|---|---|
+| `memory` | Maximum heap |
+| `min_memory` | Starting heap. MUST NOT be more than `memory` **[code]** |
+| `flags` | List of extra JVM flags. An empty list means no flags, which differs from leaving it out |
+
+All fields are optional. A size is a whole number and `M` or `G` in either case, from `64M` to `1024G`
+**[code]**.
+
+The same tables in `local.toml` (7.1) win field by field. Local `flags` replace the pack's list and are never
+merged with it, since a merged list could select two garbage collectors. The result MUST again have
+`min_memory` no higher than `memory`. **[code]**
+
+Packs come from strangers, so `flags` is a security boundary. Only these forms are allowed, with a name of
+letters and digits that starts with a letter:
+
+- `-XX:+Name` and `-XX:-Name`
+- `-XX:Name=<digits>`, optionally followed by `k`, `m` or `g` in either case
+
+Of these, the following MUST be refused as well: **[code]**
+
+- Heap sizes, such as `MaxHeapSize`, `MaxRAMPercentage` and `AggressiveHeap`: `memory` and `min_memory` set them.
+- Options that take text, even with a number: `-XX:Flags=1` and `-XX:VMOptionsFile=1` read more options from a
+  file named `1`, which a pack can put in the game folder, and those can run a program. It covers names with
+  `File`, `Path`, `Command`, `Options`, `Archive` and similar parts, and `OnError`, `OnOutOfMemoryError` and
+  `AllocateHeapAt`.
+- Switches that start a program (`ShowMessageBoxOnError`), load a library by its bare name (`PrintAssembly` and
+  others that load `hsdis`, `UseOprofile`) or write the JDK's class archive (`DumpSharedSpaces`).
+
+A refused flag makes the file invalid. Users can still set any flag in their launcher.
+
+`packdex java` shows the values and where each comes from. `java set` and `java unset` change one side in
+`packdex.toml`, or in `local.toml` with `--local`. `java set` raises `format` to 3 when it adds the table;
+`java unset` leaves it.
 
 ## 3. `packdex.lock`
 
@@ -600,11 +650,13 @@ differ.
 ### 7.1 `local.toml`
 
 `local.toml` holds `format = 1`, `client` and `server`: absolute game folder paths, and
-`[launcher]`: the linked launcher instance. `install --to` inside a pack folder writes the path of its
+`[launcher]`: the linked launcher instance. `[java.client]` and `[java.server]` override the pack's Java
+settings on this computer (2.4). `install --to` inside a pack folder writes the path of its
 side.
 
 `local.toml` MUST NOT hold commands or program paths, and MUST be refused if Git tracks it. Otherwise a
-cloned pack could choose a program to run or a folder to write to. **[code]**
+cloned pack could choose a program to run or a folder to write to. For the same reason its JVM flags follow
+the rules of 2.4. **[code]**
 
 - A file is tracked if the index of the repository around the pack folder holds it, changed or not, under
   any spelling the file system treats as the same file. The error names the file and `git rm --cached`.
@@ -614,7 +666,8 @@ cloned pack could choose a program to run or a folder to write to. **[code]**
 - The repository's configuration MUST NOT be able to run a program during this check.
 
 `launcher link` and `launcher create` write `[launcher]`: `name`, `instance`, and `managed`, which is
-true when packdex created it. The [local schema](schemas/local.schema.json) includes the table.
+true when packdex created it. The [local schema](schemas/local.schema.json) includes the table. Commands that
+write `local.toml` keep the tables and fields they do not change.
 
 ### 7.2 `config.toml` and the cache
 
@@ -773,6 +826,9 @@ Manifest `format`, `lock_version` and `state_version` change separately.
   mods. Entries of a version 1 lock count as not read in full.
 - `lock_version` 3 added `minecraft` to entries. A version 2 lock needs no other change.
 - Manifest `format` 2 added `accept_minecraft`. Format 1 stays valid and is not rewritten.
+- Manifest `format` 3 added `java`. Formats 1 and 2 stay valid; `packdex java set` raises the number.
+- `local.toml` stays at `format = 1`: it is not shared, so only the packdex on that computer has to know its
+  tables. An older packdex refuses a file with a table it does not know.
 - An older manifest: read it; `packdex migrate` rewrites it (**planned**, needed once there is a format that cannot be used as it is).
 
 ## 10. Workspace template

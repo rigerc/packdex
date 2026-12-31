@@ -13,11 +13,12 @@ import (
 	"github.com/rigerc/packdex/internal/model"
 )
 
-// The manifest formats. Format 2 adds accept_minecraft and is only needed for
-// it, so new packs start with format 1.
+// The manifest formats. Format 2 adds accept_minecraft and format 3 [java]. Each
+// is only needed for what it adds, so new packs start with format 1.
 const (
 	Format       = 1
 	FormatAccept = 2
+	FormatJava   = 3
 )
 
 // CheckField validates one string-valued resolution field, by its TOML name.
@@ -84,13 +85,14 @@ func checkURL(value string) error {
 }
 
 var (
+	javaFields  = []string{"memory", "min_memory", "flags"}
 	entryFields = []string{
 		"source", "modrinth", "curseforge", "repo", "tag", "asset", "url", "sha512", "path",
 		"pin", "channel", "ignore_dependencies", "side", "optional", "default", "redistribute",
 	}
 	topFields = []string{
 		"format", "name", "version", "summary", "authors", "license", "minecraft", "accept_minecraft",
-		"server_mods_on_client", "targets", "loader", "sources", "mods", "resourcepacks", "shaders",
+		"server_mods_on_client", "targets", "loader", "sources", "java", "mods", "resourcepacks", "shaders",
 	}
 )
 
@@ -105,6 +107,9 @@ func knownPath(path []string) bool {
 		return len(path) == 1 || len(path) == 2 && (path[1] == "name" || path[1] == "version")
 	case "sources":
 		return len(path) == 1 || len(path) == 2 && path[1] == "prefer"
+	case "java":
+		return len(path) == 1 || (path[1] == "client" || path[1] == "server") &&
+			(len(path) == 2 || len(path) == 3 && slices.Contains(javaFields, path[2]))
 	case "mods", "resourcepacks", "shaders":
 		return len(path) <= 2 || len(path) == 3 && slices.Contains(entryFields, path[2])
 	default:

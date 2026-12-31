@@ -150,7 +150,7 @@ type pending struct {
 	old, next []byte
 }
 
-func (p *Pack) save(rename func(from, to string) error) (err error) {
+func (p *Pack) save(rename func(from, to string) error) error {
 	encoded, err := lock.Encode(p.Lock)
 	if err != nil {
 		return err
@@ -159,6 +159,27 @@ func (p *Pack) save(rename func(from, to string) error) (err error) {
 		{path: filepath.Join(p.Dir, manifest.Filename), temp: "", old: p.disk.manifest, next: p.Source},
 		{path: filepath.Join(p.Dir, lock.Filename), temp: "", old: p.disk.lock, next: encoded},
 	}
+	if err := replaceFiles(files, rename); err != nil {
+		return err
+	}
+	p.disk = onDisk{manifest: bytes.Clone(p.Source), lock: encoded}
+	p.HasLock = true
+	return nil
+}
+
+// saveManifest is Save for a change that has nothing to do with the lock, which
+// it neither creates nor rewrites.
+func (p *Pack) saveManifest() error {
+	files := []*pending{{path: filepath.Join(p.Dir, manifest.Filename), temp: "", old: p.disk.manifest, next: p.Source}}
+	if err := replaceFiles(files, os.Rename); err != nil {
+		return err
+	}
+	p.disk.manifest = bytes.Clone(p.Source)
+	return nil
+}
+
+// replaceFiles writes all files, or leaves all as they were.
+func replaceFiles(files []*pending, rename func(from, to string) error) error {
 	defer func() {
 		for _, f := range files {
 			if f.temp != "" {
@@ -183,8 +204,6 @@ func (p *Pack) save(rename func(from, to string) error) (err error) {
 		}
 		done = append(done, f)
 	}
-	p.disk = onDisk{manifest: bytes.Clone(p.Source), lock: encoded}
-	p.HasLock = true
 	return nil
 }
 

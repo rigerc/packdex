@@ -49,7 +49,7 @@ func TestParseErrors(t *testing.T) {
 		{"duplicate key", header + "[mods]\nx = {}\nx = {}\n", model.CodeManifestInvalid, "x"},
 		{"type error", header + "[mods]\nx = { pin = 1 }\n", model.CodeManifestInvalid, "line 9"},
 		{"duplicate across tables", header + "[mods]\nx = {}\n[shaders]\nx = {}\n", model.CodeManifestInvalid, "also used in [mods]"},
-		{"newer format", "format = 3\nfuture = true\n", model.CodeFormatTooNew, "format 3"},
+		{"newer format", "format = 4\nfuture = true\n", model.CodeFormatTooNew, "format 4"},
 		{"accept_minecraft in format 1", "accept_minecraft = [\"1.21\"]\n" + header, model.CodeManifestInvalid, "needs format = 2"},
 		{"accept_minecraft repeats the pack's", "accept_minecraft = [\"1.21.1\"]\n" + strings.Replace(header, "format = 1", "format = 2", 1), model.CodeManifestInvalid, "own version"},
 		{"old minecraft", strings.Replace(header, "1.21.1", "1.20", 1), model.CodeManifestInvalid, "minecraft"},
@@ -230,6 +230,9 @@ func FuzzEdit(f *testing.F) {
 		f.Add(body, "a", "2", true)
 		f.Add(body, "new", "", false)
 	}
+	java := strings.TrimPrefix(strings.Replace(header, "format = 1", "format = 3", 1), "format")
+	f.Add("[java]\n# c\nclient.memory = \"2G\" # d\n", "a", "", false)
+	f.Add("format"+java+"[java.client]\nflags = [\n# c\n]\n", "a", "", true)
 	f.Fuzz(func(t *testing.T, body, key, version string, root bool) {
 		doc := header + body
 		if root && !strings.HasPrefix(body, "[") {
@@ -238,6 +241,8 @@ func FuzzEdit(f *testing.F) {
 		for _, out := range [][]byte{
 			first(SetEntry([]byte(doc), model.TypeMod, key, pin(version))),
 			first(DeleteEntry([]byte(doc), model.TypeMod, key)),
+			first(SetJava([]byte(doc), model.SideClient, model.JavaSettings{Memory: 1024, Flags: []string{}})),
+			first(SetJava([]byte(doc), model.SideClient, model.JavaSettings{})),
 		} {
 			if out == nil {
 				continue

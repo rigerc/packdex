@@ -25,9 +25,12 @@ type Manifest struct {
 	ServerModsOnClient bool
 	Targets            []model.Source
 	Prefer             []model.Source
-	Mods               map[string]Entry
-	ResourcePacks      map[string]Entry
-	Shaders            map[string]Entry
+	// Java holds the recommended memory and JVM flags. It is policy: changing it
+	// does not make the lock stale.
+	Java          model.Java
+	Mods          map[string]Entry
+	ResourcePacks map[string]Entry
+	Shaders       map[string]Entry
 }
 
 // Request holds the resolution fields of an entry. Changing one makes the lock
