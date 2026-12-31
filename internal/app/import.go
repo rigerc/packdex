@@ -10,7 +10,7 @@ import (
 // ImportRequest names what to import and where to put it.
 type ImportRequest struct {
 	WorkDir  string
-	Source   string // .mrpack, CurseForge zip, or packwiz folder or zip
+	Source   string // packdex archive, .mrpack, CurseForge zip, or packwiz folder or zip
 	To       string // default: a new folder in WorkDir named after the pack
 	Progress Progress
 }
@@ -28,6 +28,10 @@ type ImportResult struct {
 	Files         int    `json:"files"`
 	// Unlocked entries wait for a CurseForge API key.
 	Unlocked []string `json:"not_locked"`
+	// NeedsKey entries can only be installed with a CurseForge API key, and
+	// Manual ones have to be downloaded by hand.
+	NeedsKey []string `json:"needs_key,omitempty"`
+	Manual   []string `json:"manual,omitempty"`
 }
 
 // Import turns another pack format into a new pack folder.
@@ -60,7 +64,8 @@ func (d *Deps) Import(ctx context.Context, q ImportRequest) (ImportResult, []mod
 	res = ImportResult{
 		Dir: dir, Name: m.Name, Version: m.Version, Minecraft: m.Minecraft, LoaderVersion: m.Loader.Version,
 		Mods: len(m.Mods), ResourcePacks: len(m.ResourcePacks), Shaders: len(m.Shaders), Files: len(im.Files),
-		Unlocked: append([]string{}, im.Unlocked...),
+		Unlocked: append([]string{}, im.Unlocked...), NeedsKey: nil, Manual: nil,
 	}
+	res.NeedsKey, res.Manual = pkgio.NeedsKey(im.Lock)
 	return res, im.Warnings, scaffold(dir)
 }

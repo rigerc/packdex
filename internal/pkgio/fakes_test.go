@@ -201,6 +201,20 @@ func readZip(t testing.TB, name string) map[string]string {
 	return out
 }
 
+func zipModes(t testing.TB, name string) map[string]os.FileMode {
+	t.Helper()
+	zr, err := zip.OpenReader(name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = zr.Close() }()
+	out := map[string]os.FileMode{}
+	for _, f := range zr.File {
+		out[f.Name] = f.Mode()
+	}
+	return out
+}
+
 func writeFiles(t testing.TB, root string, files map[string]string) {
 	t.Helper()
 	for name, data := range files {

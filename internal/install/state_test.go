@@ -67,6 +67,34 @@ func TestStateRoundTrip(t *testing.T) {
 	}
 }
 
+// A version 1 file is read as it is and written as version 2.
+func TestStateVersions(t *testing.T) {
+	old := bytes.Replace(example(t), []byte(`"state_version": 2`), []byte(`"state_version": 1`), 1)
+	checkSchema(t, "state.schema.json", old)
+	s, err := ParseState(old)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, err := EncodeState(s); err != nil || !bytes.Equal(got, example(t)) {
+		t.Fatalf("got: %v\n%s", err, got)
+	}
+
+	s.Pack.Origin = Origin{Type: OriginArchive, URL: "", Ref: "", Commit: "", Path: "/packs/my-pack-1.0.0-packdex.zip"}
+	data, err := EncodeState(s)
+	if err != nil {
+		t.Fatal(err)
+	}
+	checkSchema(t, "state.schema.json", data)
+	if again, err := ParseState(data); err != nil || again.Pack != s.Pack {
+		t.Fatalf("got %+v, %v", again.Pack, err)
+	}
+	_, err = ParseState(bytes.Replace(data, []byte(`"state_version": 2`), []byte(`"state_version": 1`), 1))
+	wantCode(t, err, model.CodeStateInvalid)
+	s.Pack.Origin.Path = ""
+	_, err = EncodeState(s)
+	wantCode(t, err, model.CodeStateInvalid)
+}
+
 func TestStateStrict(t *testing.T) {
 	base := string(example(t))
 	replace := func(old, repl string) string { return strings.Replace(base, old, repl, 1) }
@@ -75,7 +103,8 @@ func TestStateStrict(t *testing.T) {
 		code model.Code
 	}{
 		"not json":   {"{", model.CodeStateInvalid},
-		"newer":      {replace(`"state_version": 1`, `"state_version": 2`), model.CodeFormatTooNew},
+		"newer":      {replace(`"state_version": 2`, `"state_version": 3`), model.CodeFormatTooNew},
+		"no version": {replace(`"state_version": 2`, `"state_version": 0`), model.CodeStateInvalid},
 		"unknown":    {replace(`"side"`, `"extra": 1, "side"`), model.CodeStateInvalid},
 		"case":       {replace(`"side"`, `"Side"`), model.CodeStateInvalid},
 		"repeated":   {replace(`"side": "server"`, `"side": "server", "side": "server"`), model.CodeStateInvalid},

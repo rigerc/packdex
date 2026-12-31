@@ -1,6 +1,6 @@
 # packdex import
 
-Make a pack from an .mrpack, CurseForge zip or packwiz pack
+Make a pack from a packdex archive, .mrpack, CurseForge zip or packwiz pack
 
 ```
 packdex import [path] [flags]

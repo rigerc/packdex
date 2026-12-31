@@ -15,11 +15,12 @@ func (r *runner) installCommand() *cobra.Command {
 	}
 	var side string
 	cmd := &cobra.Command{
-		Use:   "install [git-url or folder]",
+		Use:   "install [git-url, folder or archive]",
 		Short: "Install or update an instance or server",
 		Long: "Install or update a game folder. Inside a pack folder the target is run/<side>,\n" +
-			"or the folder last given with --to. With a Git URL or pack folder the current\n" +
-			"folder is the target; a folder installed that way updates with no argument.",
+			"or the folder last given with --to. With a Git URL, a pack folder or a\n" +
+			"packdex archive the current folder is the target; a folder installed that way\n" +
+			"updates with no argument.",
 		Args: cobra.MaximumNArgs(1),
 	}
 	cmd.RunE = func(cmd *cobra.Command, args []string) error {

@@ -272,6 +272,10 @@ verified download. **[code]**
 The first four require both platform records. The last two forbid having both. A lookup MAY replace a
 weaker value with a stronger one. It MUST NOT weaken or remove one while the file is unchanged.
 
+With an exact pairing, `install` downloads the other platform's file when the source is down, when it needs a
+CurseForge key that is not set, and when CurseForge does not give the file to other tools. The file is checked against the
+locked `sha512`, the lock does not change, and the warning `download_fallback` says why.
+
 ### 3.5 Validity and staleness
 
 The lock is **invalid** (error) if a dependency key is missing, an entry has no `request` and nothing
@@ -309,6 +313,10 @@ what a new file gets.
 
 Lists every file packdex installed with the hash it wrote, and where it came from
 (`{"entry": key}` or `{"file": pack path}`). Git URLs are stored without credentials.
+
+The origin of the pack is `git`, `folder` or `archive`. `install` without an argument uses it again. For an archive
+(6.7) that is the absolute path of the zip, so a newer archive in the same place is an update. The archive is unpacked to a
+temporary folder, which is removed again, and installed exactly as locked.
 
 ### 4.3 Install
 
@@ -618,7 +626,8 @@ downloaded for it.
 
 ## 6. Import and export
 
-Exports MUST be reproducible: fixed zip timestamps (1980-01-01), sorted entries, no local paths.
+Exports MUST be reproducible: fixed zip timestamps (1980-01-01), sorted entries, no local paths. A file of `files/` that
+is executable is stored as executable; everything else is not.
 Default name: `dist/<slug of name>-<version>-<target>.<ext>`.
 
 ### 6.1 Modrinth `.mrpack`
@@ -696,6 +705,7 @@ contain the loader. Every jar in it is redistributed, so 6.3 applies to all of t
 
 | From | Mapping |
 |---|---|
+| packdex archive | Taken over as it is, see 6.7 |
 | `.mrpack` | Look up files by `sha1` on Modrinth. Unknown GitHub URLs become `github`, others `url`. Overrides map to `files/`; jars in overrides are looked up by hash, else become `local` |
 | CurseForge zip | `files[]` become `curseforge` entries pinned in the lock; overrides as above. `recommendedRam` becomes `java.client.memory`, with `format = 3`; `0` is none, and a value that is no size is dropped with a warning |
 | packwiz | `pack.toml` versions; each `.pw.toml` by its `[update]` table; `side`, `pin` and `option` map directly; `acceptable-game-versions` becomes `accept_minecraft`, in reverse, since packwiz puts the preferred one last; other indexed files go to `files/common/`. Without a CurseForge key, see below |
@@ -766,6 +776,29 @@ differ.
   folder that is a link is refused. Other files stay.
 - The same pack and the same answers give the same bytes. The page itself makes no API requests; it loads icons
   from the platforms' image hosts.
+
+### 6.7 packdex archive
+
+`export packdex` writes a pack as `dist/<slug of name>-<version>-packdex.zip`, which `import` and `install` read:
+
+| In the zip | From |
+|---|---|
+| `packdex.toml`, `packdex.lock` | The files' own bytes |
+| `files/common/`, `files/client/`, `files/server/` | As they are (4.1), for both sides |
+| `jars/` | The files of `local` entries |
+
+- Every other entry is only referenced, by the lock. So 6.3 applies to `local` entries alone, and the side, pairing and
+  `options.txt` rules of the other targets do not apply.
+- `export` and `import` list the CurseForge entries without an exact pairing as `needs_key`: they cannot be installed
+  without a key. Those whose `distribution` is `false` are `manual` instead. This is no warning.
+- `import` writes the same bytes, asks no platform and downloads nothing. The lock MUST be current and valid, and each jar
+  MUST have the locked `sha512`.
+- A zip of a pack folder is an archive too, also inside one or more wrapping folders. The `packdex.toml` nearest to the
+  root counts; several at that depth are an error. Other files are ignored, but a `.packdex/` folder is an error.
+- `install` takes any readable zip for an archive, and another pack format in it is an error. Other files go to Git.
+  An entry to be downloaded by hand cannot be installed from an archive, since that needs a `jars/` folder that stays.
+- There is no version of the archive itself: `format` and `lock_version` say what is in it.
+- The limits of 6.5 apply. An export stores a file unpacked that would shrink more than they allow.
 
 ## 7. Local and user settings
 
@@ -971,6 +1004,7 @@ Manifest `format`, `lock_version` and `state_version` change separately.
 - `lock_version` 2 replaced `mod_ids` with `mods`, added `nested_mods`, and gave `requirements` sides and other
   mods. Entries of a version 1 lock count as not read in full.
 - `lock_version` 3 added `minecraft` to entries. A version 2 lock needs no other change.
+- `state_version` 2 added the origin `archive`. Version 1 needs no other change.
 - Manifest `format` 2 added `accept_minecraft`. Format 1 stays valid and is not rewritten.
 - Manifest `format` 3 added `java`. Formats 1 and 2 stay valid; `packdex java set` raises the number.
 - `local.toml` stays at `format = 1`: it is not shared, so only the packdex on that computer has to know its

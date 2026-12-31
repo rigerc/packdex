@@ -23,8 +23,22 @@ packdex install                                  # later: update from the same p
 
 This needs `git`. The repository is checked out under `.packdex/source` in the
 server folder. A private repository works with whatever access your Git already
-has; credentials in a URL are used but not stored. A Git or folder source is
-installed exactly as locked.
+has; credentials in a URL are used but not stored. A Git, folder or archive
+source is installed exactly as locked.
+
+## From one file, without Git
+
+Make the file with `packdex export packdex` and copy it to the server:
+
+```sh
+cd /srv/mc
+packdex install /srv/packs/my-pack.zip --side server
+packdex install                                  # later: after replacing the file
+```
+
+To update, put the new archive in the same place, or name another one. The mods
+are downloaded, and some from CurseForge need a
+[key](/packdex/configuration/) on the server. The export lists which.
 
 Stop the server before updating it. Use `--dry-run` to see what would change.
 

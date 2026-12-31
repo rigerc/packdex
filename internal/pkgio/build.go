@@ -8,12 +8,15 @@ import (
 	"fmt"
 	"html"
 	"net/url"
+	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
 
 	"github.com/rigerc/packdex/internal/fetch"
 	"github.com/rigerc/packdex/internal/loader"
+	"github.com/rigerc/packdex/internal/lock"
+	"github.com/rigerc/packdex/internal/manifest"
 	"github.com/rigerc/packdex/internal/model"
 )
 
@@ -247,6 +250,33 @@ func buildServer(ctx context.Context, o ExportOptions, p plan, bundled []Bundled
 		entries = append(entries, fileEntry(it.path(), results[it.key].Path))
 	}
 	return append(entries, dataEntry("bundled.md", bundledMarkdown(bundled))), nil
+}
+
+// buildPackdex stores the pack itself. Its two files go in as they are on disk:
+// o.Lock may hold licenses that packdex.lock does not have.
+func buildPackdex(ctx context.Context, o ExportOptions, p plan) ([]zipEntry, error) {
+	results, err := fetchItems(ctx, o.Fetcher, p.items, func(it item) bool { return it.bundle })
+	if err != nil {
+		return nil, err
+	}
+	entries := []zipEntry{
+		fileEntry(manifest.Filename, filepath.Join(o.PackDir, manifest.Filename)),
+		fileEntry(lock.Filename, filepath.Join(o.PackDir, lock.Filename)),
+	}
+	stored := map[string]bool{}
+	for _, it := range p.items {
+		if !it.bundle || stored[it.ref.Path] {
+			continue // two entries may use one jar
+		}
+		stored[it.ref.Path] = true
+		entries = append(entries, fileEntry(it.ref.Path, results[it.key].Path))
+	}
+	for side, files := range p.files {
+		for _, f := range files {
+			entries = append(entries, f.entry("files/"+side+"/"))
+		}
+	}
+	return entries, checkReadable(entries)
 }
 
 func bundledMarkdown(bundled []Bundled) []byte {

@@ -38,6 +38,7 @@ From the project directory, use the export target you need:
 packdex export modrinth
 packdex export curseforge
 packdex export server
+packdex export packdex       # one zip for packdex import
 ```
 
 Use `--check` to validate export readiness without producing a distributable artifact. Review Packdex warnings and redistribution permissions before publishing.

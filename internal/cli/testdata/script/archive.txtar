@@ -1,0 +1,55 @@
+# export packdex -> import, without a key or a request
+
+exec packdex import pack.mrpack --to pack
+cd pack
+exec packdex export packdex --check
+stdout 'Check passed: packdex export, 0 bundled files'
+! exists dist
+exec packdex export packdex
+stdout 'Wrote .*test-pack-1.0.0-packdex.zip'
+
+cd $WORK
+exec packdex import pack/dist/test-pack-1.0.0-packdex.zip --to copy --json
+stdout '"ok": true'
+stdout '"not_locked": \[\]'
+! stdout 'needs_key'
+cmp copy/packdex.toml pack/packdex.toml
+cmp copy/packdex.lock pack/packdex.lock
+cmp copy/files/server/server.properties pack/files/server/server.properties
+exists copy/files/client copy/jars
+! exists copy/dist
+
+fails 2 packdex import pack/dist/test-pack-1.0.0-packdex.zip --to copy
+fails 2 packdex import pack --to other
+stderr 'is a packdex pack already'
+
+# Install from the file, then update from a newer one in the same place.
+cp pack/dist/test-pack-1.0.0-packdex.zip pack.zip
+mkdir srv
+cd srv
+exec packdex install ../pack.zip --side server --dry-run
+stdout 'Dry run'
+! exists mods .packdex
+exec packdex install ../pack.zip --side server --json
+stdout '"source": "archive"'
+exists mods/alpha.jar server.properties
+! exists mods/beta.jar
+grep '"state_version": 2' .packdex/state.json
+exec packdex install
+stdout 'No changes'
+
+cd $WORK/pack
+replace files/server/server.properties 'motd=hi' 'motd=new'
+exec packdex export packdex
+cp dist/test-pack-1.0.0-packdex.zip $WORK/pack.zip
+cd $WORK/srv
+exec packdex install
+stdout 'replace +server.properties'
+grep 'motd=new' server.properties
+
+fails 2 packdex install ../pack.zip --ref v1
+fails 3 packdex install ../pack.mrpack
+stderr 'packdex import'
+rm $WORK/pack.zip
+fails 3 packdex install
+stderr 'pack.zip'

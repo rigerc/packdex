@@ -2,6 +2,7 @@ package cli
 
 import (
 	"context"
+	"strings"
 
 	"github.com/spf13/cobra"
 
@@ -12,10 +13,12 @@ import (
 func (r *runner) exportCommand() *cobra.Command {
 	q := app.ExportRequest{WorkDir: "", Target: "", Check: false, Strict: false, Progress: nil}
 	cmd := &cobra.Command{
-		Use:       "export [modrinth|curseforge|server]",
-		Short:     "Build a pack file for Modrinth, CurseForge or a server",
+		Use:   "export [modrinth|curseforge|server|packdex]",
+		Short: "Build a pack file for Modrinth, CurseForge, a server or packdex",
+		Long: "Build a pack file into dist/. A packdex archive holds packdex.toml, packdex.lock, files/\n" +
+			"and local jars, for packdex import and install. Other mods are downloaded by whoever installs it.",
 		Args:      r.exactArgsOrAsk(1),
-		ValidArgs: []string{string(pkgio.TargetModrinth), string(pkgio.TargetCurseForge), string(pkgio.TargetServer)},
+		ValidArgs: targetNames(),
 	}
 	cmd.RunE = func(cmd *cobra.Command, args []string) error {
 		return r.do(cmd, func(ctx context.Context, d *app.Deps) (Output, error) {
@@ -41,6 +44,7 @@ func (r *runner) exportCommand() *cobra.Command {
 					for _, b := range report.Blocked {
 						p.line("blocked  %s: %s", b.Key, b.Reason)
 					}
+					needsKeyText(p, report.NeedsKey, report.Manual)
 					switch {
 					case report.Output != "":
 						p.line("Wrote %s", report.Output)
@@ -55,4 +59,22 @@ func (r *runner) exportCommand() *cobra.Command {
 	cmd.Flags().BoolVar(&q.Check, "check", false, "report only; write nothing")
 	cmd.Flags().BoolVar(&q.Strict, "strict", false, "treat license and pairing warnings as errors")
 	return cmd
+}
+
+func targetNames() []string {
+	var names []string
+	for _, t := range pkgio.Targets() {
+		names = append(names, string(t))
+	}
+	return names
+}
+
+// needsKeyText names the entries that need more than a download to install.
+func needsKeyText(p *printer, key, manual []string) {
+	if len(key) > 0 {
+		p.line("needs a CurseForge API key to install: %s", strings.Join(key, ", "))
+	}
+	if len(manual) > 0 {
+		p.line("to be downloaded by hand into jars/: %s", strings.Join(manual, ", "))
+	}
 }

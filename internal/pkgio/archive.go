@@ -8,6 +8,7 @@ import (
 	"path"
 	"strings"
 
+	"github.com/rigerc/packdex/internal/manifest"
 	"github.com/rigerc/packdex/internal/model"
 )
 
@@ -107,8 +108,9 @@ func (s *source) index() error {
 	}
 	s.files = files
 
-	// A packwiz zip often wraps everything in one folder.
-	if s.has("modrinth.index.json") || s.has("manifest.json") || s.has("pack.toml") {
+	// A packwiz zip often wraps everything in one folder, and so does a zip of a
+	// repository that GitHub makes.
+	if s.has(manifest.Filename) || s.has("modrinth.index.json") || s.has("manifest.json") || s.has("pack.toml") {
 		return nil
 	}
 	prefix := ""
@@ -117,15 +119,54 @@ func (s *source) index() error {
 			prefix = dir
 		}
 	}
+	if packs := packFolders(files); len(packs) > 0 && (prefix == "" || strings.Count(packs[0], "/") <= strings.Count(prefix, "/")) {
+		if len(packs) > 1 {
+			return failf(model.CodeImportInvalid, "Unpack it and import the pack you want, or zip that folder alone",
+				"the archive holds several packs: %s", strings.Join(packs, ", "))
+		}
+		prefix = packs[0]
+	}
 	if prefix != "" {
 		s.files = map[string]*zip.File{}
 		for name, f := range files {
 			if rest, ok := strings.CutPrefix(name, prefix); ok {
+				// Without its folder a name may be one that is refused, such as .packdex/.
+				if err := model.CheckRelPath(rest); err != nil {
+					return err
+				}
 				s.files[rest] = f
 			}
 		}
 	}
 	return nil
+}
+
+// packFolders lists the folders nearest to the root that hold a packdex pack, each
+// with a slash at the end.
+func packFolders(files map[string]*zip.File) []string {
+	var found []string
+	for _, name := range sortedKeys(files) {
+		dir, base := path.Split(name)
+		if base != manifest.Filename {
+			continue
+		}
+		if len(found) > 0 {
+			switch have := strings.Count(found[0], "/"); {
+			case strings.Count(dir, "/") > have:
+				continue
+			case strings.Count(dir, "/") < have:
+				found = nil
+			}
+		}
+		found = append(found, dir)
+	}
+	return found
+}
+
+// executable reports whether an archive stores name as executable.
+func (s *source) executable(name string) bool {
+	f, ok := s.files[name]
+	return ok && f.Mode()&0o111 != 0
 }
 
 func (s *source) close() {

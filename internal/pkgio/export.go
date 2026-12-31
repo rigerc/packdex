@@ -42,7 +42,13 @@ const (
 	TargetModrinth   Target = "modrinth"
 	TargetCurseForge Target = "curseforge"
 	TargetServer     Target = "server"
+	TargetPackdex    Target = "packdex"
 )
+
+// Targets lists all export targets.
+func Targets() []Target {
+	return []Target{TargetModrinth, TargetCurseForge, TargetServer, TargetPackdex}
+}
 
 // ExportOptions describes one export.
 type ExportOptions struct {
@@ -80,6 +86,10 @@ type Report struct {
 	Bundled  []Bundled       `json:"bundled"`
 	Blocked  []Blocked       `json:"blocked,omitempty"`
 	Warnings []model.Warning `json:"warnings,omitempty"`
+	// Of a packdex archive: the entries that its user can only install with a
+	// CurseForge API key, and those to download by hand.
+	NeedsKey []string `json:"needs_key,omitempty"`
+	Manual   []string `json:"manual,omitempty"`
 }
 
 // item is one entry that takes part in an export.
@@ -99,13 +109,16 @@ type localFile struct {
 	rel  string // slash path in the game folder
 	abs  string
 	data []byte // the content when it is not that of abs
+	exec bool   // the file under files/ is executable
 }
 
 func (f localFile) entry(prefix string) zipEntry {
 	if f.data != nil {
 		return dataEntry(prefix+f.rel, f.data)
 	}
-	return fileEntry(prefix+f.rel, f.abs)
+	e := fileEntry(prefix+f.rel, f.abs)
+	e.exec = f.exec
+	return e
 }
 
 type plan struct {
@@ -116,14 +129,16 @@ type plan struct {
 // Export builds one export. The report is filled even when the error says that
 // entries are blocked or that Strict stopped the run.
 func Export(ctx context.Context, o ExportOptions) (Report, error) {
-	report := Report{Target: o.Target, Output: "", Bundled: []Bundled{}, Blocked: nil, Warnings: nil}
+	report := Report{Target: o.Target, Output: "", Bundled: []Bundled{}, Blocked: nil, Warnings: nil, NeedsKey: nil, Manual: nil}
 	ext := ".zip"
 	switch o.Target {
 	case TargetModrinth:
 		ext = ".mrpack"
 	case TargetCurseForge, TargetServer:
+	case TargetPackdex:
+		report.NeedsKey, report.Manual = NeedsKey(o.Lock)
 	default:
-		return report, failf(model.CodeUsage, "Use modrinth, curseforge or server", "unknown export target %q", o.Target)
+		return report, failf(model.CodeUsage, "Use modrinth, curseforge, server or packdex", "unknown export target %q", o.Target)
 	}
 
 	p, err := makePlan(o, &report)
@@ -151,6 +166,8 @@ func Export(ctx context.Context, o ExportOptions) (Report, error) {
 		entries, err = buildCurseForge(ctx, o, p)
 	case TargetServer:
 		entries, err = buildServer(ctx, o, p, report.Bundled)
+	case TargetPackdex:
+		entries, err = buildPackdex(ctx, o, p)
 	}
 	if err != nil {
 		return report, err
@@ -193,7 +210,9 @@ func makePlan(o ExportOptions, report *Report) (plan, error) {
 			continue
 		}
 
-		if other, ok := taken[folded]; ok {
+		// A pack may have a client and a server entry with the same path, which a
+		// packdex archive keeps apart. The lock is valid, so no side has both.
+		if other, ok := taken[folded]; ok && o.Target != TargetPackdex {
 			return p, failf(model.CodeConflict, "Remove one of them", "%s and %s both install to %s", other, key, entry.Path())
 		}
 		taken[folded] = key
@@ -205,7 +224,8 @@ func makePlan(o ExportOptions, report *Report) (plan, error) {
 				return p, fmt.Errorf("entry %s: %w", key, err)
 			}
 		}
-		if entry.Pairing == model.PairSize || entry.Pairing == model.PairPending {
+		// A packdex archive installs the locked file, whatever its counterpart is.
+		if o.Target != TargetPackdex && (entry.Pairing == model.PairSize || entry.Pairing == model.PairPending) {
 			unproven = append(unproven, key)
 		}
 		if it.bundle {
@@ -245,13 +265,16 @@ func decideBundle(report *Report, it item) {
 	if decision == license.BundleWarn {
 		report.warn(WarnBundled, it.key, fmt.Sprintf("%s is bundled: %s", it.key, reason))
 	}
-	if it.rule.Optional && report.Target != TargetServer {
+	file := it.path()
+	if report.Target == TargetPackdex {
+		file = it.ref.Path
+	} else if it.rule.Optional && report.Target != TargetServer {
 		report.warn(WarnOptionalBundled, it.key, it.key+" is optional, but a bundled file is always installed")
 	}
 	report.Bundled = append(report.Bundled, Bundled{
 		Key:     it.key,
 		Name:    it.entry.Name,
-		File:    it.path(),
+		File:    file,
 		License: it.entry.License,
 		Link:    projectLink(it.entry),
 	})
@@ -316,6 +339,10 @@ func (r *Report) warn(code model.Code, key, message string) {
 func reference(target Target, e lock.Entry) (model.FileRef, bool) {
 	var none model.FileRef
 	switch target {
+	case TargetPackdex:
+		ref := e.File()
+		ref.Source = e.Source
+		return ref, e.Source != model.Local
 	case TargetCurseForge:
 		ref, ok := e.Files[model.CurseForge]
 		ref.Source = model.CurseForge
@@ -409,7 +436,11 @@ func collectFiles(o ExportOptions, p *plan, installed map[string]string) error {
 			if key, ok := installed[model.FoldPath(rel)]; ok {
 				return failf(model.CodeConflict, "Remove the file or the entry", "files/%s/%s has the same path as the entry %s", side, rel, key)
 			}
-			p.files[side] = append(p.files[side], localFile{rel: rel, abs: abs, data: nil})
+			info, err := d.Info()
+			if err != nil {
+				return err
+			}
+			p.files[side] = append(p.files[side], localFile{rel: rel, abs: abs, data: nil, exec: info.Mode()&0o111 != 0})
 			return nil
 		})
 		if err != nil {

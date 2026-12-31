@@ -49,12 +49,15 @@ type Imported struct {
 	Unlocked []string
 
 	stage string
+	// The files of a packdex archive as they were, which Write keeps.
+	manifestData, lockData []byte
 }
 
 // File is a file the pack carries itself, under files/ or jars/.
 type File struct {
 	Path   string // slash path in the pack folder
 	staged string
+	exec   bool
 }
 
 // Close removes the staged files. Write cannot be used afterwards.
@@ -65,23 +68,36 @@ func (im *Imported) Close() error {
 	return nil
 }
 
-// Import reads an .mrpack, a CurseForge zip, or a packwiz folder or zip.
+// Import reads a packdex archive, an .mrpack, a CurseForge zip, or a packwiz
+// folder or zip.
 func Import(ctx context.Context, source string, o ImportOptions) (*Imported, error) {
-	if o.Modrinth == nil {
-		return nil, failf(model.CodeInternal, "", "import needs the Modrinth platform")
-	}
 	src, err := openSource(source, o.Limits)
 	if err != nil {
 		return nil, err
 	}
 	defer src.close()
+	if src.has(manifest.Filename) {
+		if !src.isDir() {
+			return build(o, src, (*builder).packdex)
+		}
+		if !src.has("pack.toml") {
+			return nil, failf(model.CodeUsage, "Work in it, or copy the folder", "%s is a packdex pack already", source)
+		}
+	}
+	if o.Modrinth == nil {
+		return nil, failf(model.CodeInternal, "", "import needs the Modrinth platform")
+	}
+	return build(o, src, func(b *builder) error { return b.read(ctx) })
+}
 
+// build stages what read takes from src.
+func build(o ImportOptions, src *source, read func(*builder) error) (*Imported, error) {
 	stage, err := os.MkdirTemp(o.TempDir, "packdex-import-*")
 	if err != nil {
 		return nil, fmt.Errorf("create staging folder: %w", err)
 	}
 	b := newBuilder(o, src, stage)
-	if err := b.read(ctx); err != nil {
+	if err := read(b); err != nil {
 		_ = os.RemoveAll(stage)
 		return nil, err
 	}
@@ -124,6 +140,8 @@ func newBuilder(o ImportOptions, src *source, stage string) *builder {
 		Warnings: nil,
 		Unlocked: nil,
 		stage:    stage,
+
+		manifestData: nil, lockData: nil,
 	}
 	return &builder{
 		opts: o, src: src, out: out, staged: 0,
@@ -410,7 +428,7 @@ func (b *builder) keep(packPath, staged string) error {
 		return invalid("the pack holds %s twice", packPath)
 	}
 	b.paths[folded] = packPath
-	b.out.Files = append(b.out.Files, File{Path: packPath, staged: staged})
+	b.out.Files = append(b.out.Files, File{Path: packPath, staged: staged, exec: false})
 	return nil
 }
 

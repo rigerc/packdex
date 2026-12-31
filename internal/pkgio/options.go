@@ -48,7 +48,7 @@ func optionsMod(items []item) string {
 // routeOptions moves options.txt to where a mod of the pack takes it from, since
 // launchers may replace the player's own file when they update a pack.
 func routeOptions(o ExportOptions, p *plan, report *Report) error {
-	if o.Target == TargetServer {
+	if o.Target == TargetServer || o.Target == TargetPackdex {
 		return nil
 	}
 	find := func(rel string) (localFile, bool) {
@@ -84,14 +84,14 @@ func routeOptions(o ExportOptions, p *plan, report *Report) error {
 	var moved []localFile
 	switch mod {
 	case "yosbr":
-		moved = []localFile{{rel: yosbrOptions, abs: source.abs, data: nil}}
+		moved = []localFile{{rel: yosbrOptions, abs: source.abs, data: nil, exec: false}}
 	case "defaultoptions":
 		settings, bindings := gameopts.Split(data)
 		if len(settings) > 0 {
-			moved = append(moved, localFile{rel: defaultOptions, abs: "", data: settings})
+			moved = append(moved, localFile{rel: defaultOptions, abs: "", data: settings, exec: false})
 		}
 		if len(bindings) > 0 {
-			moved = append(moved, localFile{rel: defaultBindings, abs: "", data: bindings})
+			moved = append(moved, localFile{rel: defaultBindings, abs: "", data: bindings, exec: false})
 		}
 	default:
 		add := "yosbr"

@@ -3,11 +3,12 @@
 Install or update an instance or server
 
 Install or update a game folder. Inside a pack folder the target is run/<side>,
-or the folder last given with --to. With a Git URL or pack folder the current
-folder is the target; a folder installed that way updates with no argument.
+or the folder last given with --to. With a Git URL, a pack folder or a
+packdex archive the current folder is the target; a folder installed that way
+updates with no argument.
 
 ```
-packdex install [git-url or folder] [flags]
+packdex install [git-url, folder or archive] [flags]
 ```
 
 ### Options

@@ -18,13 +18,14 @@ import (
 // Write places the pack into dir, which must be empty or missing. A failure
 // leaves dir as it was. packdex.toml appears last.
 func (im *Imported) Write(dir string) (err error) {
-	manifestData, err := manifest.Render(im.Manifest)
-	if err != nil {
-		return fmt.Errorf("render manifest: %w", err)
-	}
-	lockData, err := lock.Encode(im.Lock)
-	if err != nil {
-		return fmt.Errorf("encode lock: %w", err)
+	manifestData, lockData := im.manifestData, im.lockData
+	if manifestData == nil {
+		if manifestData, err = manifest.Render(im.Manifest); err != nil {
+			return fmt.Errorf("render manifest: %w", err)
+		}
+		if lockData, err = lock.Encode(im.Lock); err != nil {
+			return fmt.Errorf("encode lock: %w", err)
+		}
 	}
 
 	created := false
@@ -105,7 +106,11 @@ func copyInto(root string, f File) error {
 	if err != nil {
 		return fmt.Errorf("copy %s: %w", f.Path, err)
 	}
-	out, err := os.OpenFile(target, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644) //nolint:gosec // pack files are shared through Git
+	mode := os.FileMode(0o644)
+	if f.exec {
+		mode = 0o755
+	}
+	out, err := os.OpenFile(target, os.O_WRONLY|os.O_CREATE|os.O_EXCL, mode) //nolint:gosec // pack files are shared through Git
 	if err != nil {
 		return fmt.Errorf("create %s: %w", f.Path, errors.Join(err, in.Close()))
 	}

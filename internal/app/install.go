@@ -19,6 +19,7 @@ import (
 	"github.com/rigerc/packdex/internal/lock"
 	"github.com/rigerc/packdex/internal/manifest"
 	"github.com/rigerc/packdex/internal/model"
+	"github.com/rigerc/packdex/internal/pkgio"
 	"github.com/rigerc/packdex/internal/resolve"
 )
 
@@ -31,7 +32,7 @@ const (
 // InstallRequest describes one install or update.
 type InstallRequest struct {
 	WorkDir   string
-	Source    string // Git URL or pack folder; "" is the pack or the recorded origin
+	Source    string // Git URL, pack folder or packdex archive; "" is the pack or the recorded origin
 	To        string
 	Ref       string
 	Side      model.Side // "" is the side already installed in the target, else client
@@ -53,7 +54,7 @@ type InstallAction struct {
 type InstallResult struct {
 	Target      string          `json:"target"`
 	Side        model.Side      `json:"side"`
-	Source      string          `json:"source"` // git or folder
+	Source      string          `json:"source"` // git, folder or archive
 	Commit      string          `json:"commit,omitempty"`
 	DryRun      bool            `json:"dry_run"`
 	Changed     bool            `json:"changed"`
@@ -64,14 +65,15 @@ type InstallResult struct {
 
 // packSource is where the pack of an install comes from.
 type packSource struct {
-	dir      string // local or folder pack; "" for Git
+	dir      string // local or folder pack; "" for the others
 	local    bool   // the pack the user is working in
 	url, ref string // Git
+	archive  string // packdex archive
 }
 
 // Install brings a game folder up to date with a pack (PLAN "Installing and
 // updating servers"). Only the pack the user is working in is re-resolved; a
-// Git or folder source is installed exactly as locked.
+// Git, folder or archive source is installed exactly as locked.
 func (d *Deps) Install(ctx context.Context, q InstallRequest) (InstallResult, []model.Warning, error) {
 	return d.install(ctx, q, installHold{lock: nil, forget: false})
 }
@@ -127,7 +129,22 @@ func (d *Deps) install(ctx context.Context, q InstallRequest, hold installHold) 
 		held   = hold.lock
 		origin install.Origin
 	)
-	if src.url != "" {
+	switch {
+	case src.archive != "":
+		q.Progress.say("unpacking %s", filepath.Base(src.archive))
+		tmp, err := os.MkdirTemp("", "packdex-archive-*")
+		if err != nil {
+			return res, nil, ioError("cannot create a temporary folder", err)
+		}
+		// The install copies what it needs into the game folder before it changes
+		// anything there, so nothing refers to this folder afterwards.
+		defer func() { _ = os.RemoveAll(tmp) }()
+		packDir = filepath.Join(tmp, "pack")
+		if err := unpack(src.archive, packDir); err != nil {
+			return res, nil, err
+		}
+		origin = install.Origin{Type: install.OriginArchive, URL: "", Ref: "", Commit: "", Path: src.archive}
+	case src.url != "":
 		q.Progress.say("fetching the pack with Git")
 		// A dry run must not touch the target, so it checks out elsewhere.
 		at := target.Dir
@@ -146,7 +163,7 @@ func (d *Deps) install(ctx context.Context, q InstallRequest, hold installHold) 
 			return res, nil, err
 		}
 		packDir, origin = checkout.Dir, checkout.Origin
-	} else {
+	default:
 		origin = install.Origin{Type: install.OriginFolder, URL: "", Ref: "", Commit: "", Path: packDir}
 	}
 	res.Source, res.Commit = origin.Type, origin.Commit
@@ -191,6 +208,9 @@ func (d *Deps) install(ctx context.Context, q InstallRequest, hold installHold) 
 		}
 	}
 	if err != nil {
+		if src.archive != "" {
+			err = archiveHint(err, p.Lock)
+		}
 		return res, warnings, err
 	}
 	warnings = append(warnings, loaderWarning(target.Dir, want.Minecraft, want.Loader)...)
@@ -209,6 +229,38 @@ func (d *Deps) install(ctx context.Context, q InstallRequest, hold installHold) 
 		}
 	}
 	return res, warnings, nil
+}
+
+// unpack writes the pack of an archive into dir.
+func unpack(archive, dir string) error {
+	if _, err := os.Stat(archive); err != nil {
+		return &model.Error{
+			Code: model.CodePackNotFound, Message: "cannot read the archive " + archive,
+			Hint: "Put it back, or name the new one: packdex install <file>", Entries: nil, Err: err,
+		}
+	}
+	im, err := pkgio.ReadPack(archive, pkgio.Limits{Files: 0, TotalSize: 0, Ratio: 0})
+	if err != nil {
+		return err
+	}
+	defer func() { _ = im.Close() }()
+	return im.Write(dir)
+}
+
+// archiveHint adds where to put files that have to be downloaded by hand: an
+// archive has no jars/ folder that stays.
+func archiveHint(err error, l *lock.Lock) error {
+	var me *model.Error
+	if !errors.As(err, &me) {
+		return err
+	}
+	_, manual := pkgio.NeedsKey(l)
+	if me.Code != model.CodeManualDownload && !slices.ContainsFunc(me.Entries, func(key string) bool { return slices.Contains(manual, key) }) {
+		return err
+	}
+	out := *me
+	out.Hint = strings.TrimSpace(me.Hint + "\nMake a pack folder with packdex import, put the files into its jars/ and install that folder")
+	return &out
 }
 
 // visible leaves out actions that change nothing and need no attention.
@@ -235,7 +287,7 @@ func visible(a install.Action) (InstallAction, bool) {
 func (d *Deps) findSource(q InstallRequest) (packSource, error) {
 	if q.Source != "" {
 		if d.selected != "" {
-			return packSource{dir: "", local: false, url: "", ref: ""}, usage("--pack and a source do not go together", "Drop one of the two")
+			return packSource{dir: "", local: false, url: "", ref: "", archive: ""}, usage("--pack and a source do not go together", "Drop one of the two")
 		}
 		return namedSource(q.WorkDir, q.Source, q.Ref)
 	}
@@ -244,7 +296,7 @@ func (d *Deps) findSource(q InstallRequest) (packSource, error) {
 		root, err = FindPack(q.WorkDir)
 	}
 	if err == nil {
-		return packSource{dir: root, local: true, url: "", ref: ""}, nil
+		return packSource{dir: root, local: true, url: "", ref: "", archive: ""}, nil
 	}
 	target := q.To
 	if target == "" {
@@ -252,7 +304,7 @@ func (d *Deps) findSource(q InstallRequest) (packSource, error) {
 	}
 	state, found, serr := install.ReadState(target)
 	if serr != nil {
-		return packSource{dir: "", local: false, url: "", ref: ""}, serr
+		return packSource{dir: "", local: false, url: "", ref: "", archive: ""}, serr
 	}
 	origin := state.Pack.Origin
 	switch {
@@ -261,21 +313,27 @@ func (d *Deps) findSource(q InstallRequest) (packSource, error) {
 		if ref == "" {
 			ref = origin.Ref
 		}
-		return packSource{dir: "", local: false, url: origin.URL, ref: ref}, nil
+		return packSource{dir: "", local: false, url: origin.URL, ref: ref, archive: ""}, nil
+	case found && origin.Type == install.OriginArchive:
+		return packSource{dir: "", local: false, url: "", ref: "", archive: origin.Path}, nil
 	case found && origin.Type == install.OriginFolder:
-		return packSource{dir: origin.Path, local: false, url: "", ref: ""}, nil
+		return packSource{dir: origin.Path, local: false, url: "", ref: "", archive: ""}, nil
 	}
 	if root, err = d.findPack(q.WorkDir); err != nil {
-		return packSource{dir: "", local: false, url: "", ref: ""}, err
+		return packSource{dir: "", local: false, url: "", ref: "", archive: ""}, err
 	}
-	return packSource{dir: root, local: true, url: "", ref: ""}, nil
+	return packSource{dir: root, local: true, url: "", ref: "", archive: ""}, nil
 }
 
-// namedSource tells a pack folder from a Git remote. With a ref the argument is
+// namedSource tells a pack folder and an archive from a Git remote. A file that
+// is no zip goes to Git, which can read a bundle. With a ref the argument is
 // always a repository.
 func namedSource(workDir, arg, ref string) (packSource, error) {
-	out := packSource{dir: "", local: false, url: arg, ref: ref}
+	out := packSource{dir: "", local: false, url: arg, ref: ref, archive: ""}
 	path := absFrom(workDir, arg)
+	if pkgio.IsArchive(path) {
+		return packSource{dir: "", local: false, url: "", ref: "", archive: path}, nil
+	}
 	info, err := os.Stat(path)
 	if err != nil || !info.IsDir() {
 		return out, nil
@@ -290,7 +348,7 @@ func namedSource(workDir, arg, ref string) (packSource, error) {
 	}
 	switch {
 	case has(manifest.Filename):
-		return packSource{dir: path, local: false, url: "", ref: ""}, nil
+		return packSource{dir: path, local: false, url: "", ref: "", archive: ""}, nil
 	case has(".git") || has("HEAD"):
 		return out, nil
 	}
@@ -383,7 +441,7 @@ type fallback struct {
 	others map[string]otherFile // by the sha512 of the locked file
 
 	mu   sync.Mutex
-	used []string
+	used map[string][]string // entry keys by reason
 }
 
 type otherFile struct {
@@ -392,7 +450,7 @@ type otherFile struct {
 }
 
 func newFallback(l *lock.Lock) *fallback {
-	f := &fallback{others: map[string]otherFile{}, mu: sync.Mutex{}, used: nil}
+	f := &fallback{others: map[string]otherFile{}, mu: sync.Mutex{}, used: map[string][]string{}}
 	for key, e := range l.Entries {
 		ref, ok := e.Files[e.Source.Counterpart()]
 		if !ok || !e.Pairing.Exact() || e.File().Hashes.SHA512 == "" {
@@ -407,15 +465,30 @@ func newFallback(l *lock.Lock) *fallback {
 func (f *fallback) warnings() []model.Warning {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	if len(f.used) == 0 {
-		return nil
+	var out []model.Warning
+	for _, reason := range slices.Sorted(maps.Keys(f.used)) {
+		keys := slices.Sorted(slices.Values(f.used[reason]))
+		out = append(out, model.Warning{
+			Code:    WarnFallback,
+			Message: reason + "; downloaded the identical file from the other platform for " + strings.Join(keys, ", "),
+			Entries: keys,
+		})
 	}
-	slices.Sort(f.used)
-	return []model.Warning{{
-		Code:    WarnFallback,
-		Message: "a platform is down; downloaded the identical file from the other one for " + strings.Join(f.used, ", "),
-		Entries: slices.Clone(f.used),
-	}}
+	return out
+}
+
+// fallbackReason says why the other platform's identical file may be used after
+// err, or "" when it may not.
+func fallbackReason(err error) string {
+	switch {
+	case platformDown(err):
+		return "a platform is down"
+	case model.CodeOf(err) == model.CodeKeyMissing:
+		return "there is no CurseForge API key"
+	case model.CodeOf(err) == model.CodeManualDownload:
+		return "CurseForge does not give these files to other tools"
+	}
+	return ""
 }
 
 // platformDown reports failures that the other platform may not share.
