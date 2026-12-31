@@ -3,6 +3,7 @@ package tasks
 
 import (
 	"context"
+	"errors"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -10,6 +11,14 @@ import (
 	"time"
 
 	"github.com/rigerc/packdex/internal/app"
+	"github.com/rigerc/packdex/internal/model"
+)
+
+const (
+	messageStarting   = "Starting..."
+	messageCancelling = "Cancelling..."
+	// maxLogLines is how many lines a task keeps.
+	maxLogLines = 500
 )
 
 // Kind names the work a task does.
@@ -49,12 +58,16 @@ type View struct {
 	Status   Status
 	Message  string
 	Log      []string
-	Events   []app.Event
-	Err      string
-	Result   Result
-	Created  time.Time
-	Started  time.Time
-	Ended    time.Time
+	// Progress has the numbers of the download that runs, and is zero without one.
+	Progress app.Event
+	// Err is why the task failed, with what to do about it and what it is about.
+	Err     string
+	Hint    string
+	Entries []string
+	Result  Result
+	Created time.Time
+	Started time.Time
+	Ended   time.Time
 }
 
 // Label returns a human label for the task kind.
@@ -94,7 +107,7 @@ type Task struct {
 	status   Status
 	message  string
 	log      []string
-	events   []app.Event
+	progress app.Event
 	err      error
 	result   Result
 	created  time.Time
@@ -130,8 +143,7 @@ func (t *Task) Log(msg string) {
 		return
 	}
 	t.mu.Lock()
-	t.log = append(t.log, msg)
-	t.message = msg
+	t.addLogLocked(msg)
 	n := t.notify
 	t.mu.Unlock()
 	if n != nil {
@@ -139,13 +151,25 @@ func (t *Task) Log(msg string) {
 	}
 }
 
-// RecordEvent records a progress event and updates the message when present.
+// addLogLocked appends a line and drops the oldest ones over the limit. The
+// caller holds mu.
+func (t *Task) addLogLocked(line string) {
+	t.log = append(t.log, line)
+	if over := len(t.log) - maxLogLines; over > 0 {
+		t.log = slices.Delete(t.log, 0, over)
+	}
+	t.message = line
+}
+
+// RecordEvent records a progress event: a line for people, which begins
+// something new, or the numbers of a download.
 func (t *Task) RecordEvent(e app.Event) {
 	t.mu.Lock()
-	t.events = append(t.events, e)
+	t.progress = app.Event{}
 	if e.Message != "" {
-		t.log = append(t.log, e.Message)
-		t.message = e.Message
+		t.addLogLocked(e.Message)
+	} else {
+		t.progress = e
 	}
 	n := t.notify
 	t.mu.Unlock()
@@ -171,8 +195,7 @@ func (t *Task) Snapshot() View {
 		Status:   t.status,
 		Message:  t.message,
 		Log:      slices.Clone(t.log),
-		Events:   slices.Clone(t.events),
-		Err:      "",
+		Progress: t.progress,
 		Result:   t.result,
 		Created:  t.created,
 		Started:  t.started,
@@ -180,6 +203,9 @@ func (t *Task) Snapshot() View {
 	}
 	if t.err != nil {
 		v.Err = t.err.Error()
+		if e, ok := errors.AsType[*model.Error](t.err); ok {
+			v.Hint, v.Entries = e.Hint, slices.Clone(e.Entries)
+		}
 	}
 	return v
 }
@@ -191,6 +217,10 @@ type Manager struct {
 	tasks    []*Task
 	max      int
 	onChange func()
+	// transitions counts the starts and ends of tasks.
+	transitions int
+	closed      bool
+	running     sync.WaitGroup
 }
 
 // NewManager creates a task manager. maxParallel <= 0 defaults to 1.
@@ -225,6 +255,10 @@ func (m *Manager) Submit(kind Kind, packDir, packName string, fn Func) *Task {
 	m.nextID++
 	t.id = m.nextID
 	m.tasks = append(m.tasks, t)
+	m.transitions++
+	if m.closed {
+		t.cancelWaitingLocked()
+	}
 	m.scheduleLocked()
 	m.mu.Unlock()
 	m.changed()
@@ -248,23 +282,101 @@ func (m *Manager) Cancel(id int64) bool {
 	target.mu.Lock()
 	status := target.status
 	cancel := target.cancel
-	if status == StatusWaiting {
-		target.status = StatusCancelled
-		target.message = "Cancelled"
-		target.ended = time.Now()
+	switch status {
+	case StatusWaiting:
+		target.cancelWaitingLocked()
+		m.transitions++
+	case StatusRunning:
+		target.message = messageCancelling
+	default:
 	}
 	target.mu.Unlock()
 	m.mu.Unlock()
 
-	if status == StatusWaiting {
-		m.changed()
-		return true
-	}
-	if status == StatusRunning && cancel != nil {
+	switch status {
+	case StatusWaiting:
+	case StatusRunning:
 		cancel()
-		return true
+	default:
+		return false
 	}
-	return false
+	m.changed()
+	return true
+}
+
+// cancelWaitingLocked ends a task that has not started. No one else may know the
+// task yet, or the caller holds mu.
+func (t *Task) cancelWaitingLocked() {
+	t.status = StatusCancelled
+	t.message = "Cancelled"
+	t.ended = time.Now()
+}
+
+// CancelPack cancels the waiting and running tasks of a pack that have one of
+// these kinds, and reports whether there were any.
+func (m *Manager) CancelPack(packDir string, kinds ...Kind) bool {
+	packDir = cleanDir(packDir)
+	found := false
+	for _, v := range m.Snapshots() {
+		if v.PackDir == packDir && slices.Contains(kinds, v.Kind) && !v.Status.IsTerminal() {
+			found = m.Cancel(v.ID) || found
+		}
+	}
+	return found
+}
+
+// Shutdown cancels every task, starts no new one, and waits until the running
+// ones have ended, at most for wait. It reports whether they have.
+func (m *Manager) Shutdown(wait time.Duration) bool {
+	m.mu.Lock()
+	m.closed = true
+	m.mu.Unlock()
+	for _, v := range m.Snapshots() {
+		m.Cancel(v.ID)
+	}
+	done := make(chan struct{})
+	go func() {
+		m.running.Wait()
+		close(done)
+	}()
+	select {
+	case <-done:
+		return true
+	case <-time.After(wait):
+		return false
+	}
+}
+
+// Transitions is a number that changes when a task is added, starts or ends, and
+// not with its progress.
+func (m *Manager) Transitions() int {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.transitions
+}
+
+// IDs returns the task IDs, newest first.
+func (m *Manager) IDs() []int64 {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	out := make([]int64, 0, len(m.tasks))
+	for _, t := range slices.Backward(m.tasks) {
+		out = append(out, t.id)
+	}
+	return out
+}
+
+// Get returns the snapshot of one task.
+func (m *Manager) Get(id int64) (View, bool) {
+	m.mu.Lock()
+	i := slices.IndexFunc(m.tasks, func(t *Task) bool { return t.id == id })
+	if i < 0 {
+		m.mu.Unlock()
+		return View{}, false
+	}
+	t := m.tasks[i]
+	m.mu.Unlock()
+	return t.Snapshot(), true
 }
 
 // Snapshots returns task snapshots, newest first.
@@ -353,6 +465,9 @@ func (m *Manager) changed() {
 }
 
 func (m *Manager) scheduleLocked() {
+	if m.closed {
+		return
+	}
 	running := 0
 	runningPacks := map[string]bool{}
 	for _, t := range m.tasks {
@@ -390,12 +505,18 @@ func (m *Manager) scheduleLocked() {
 		t.mu.Lock()
 		t.status = StatusRunning
 		t.started = time.Now()
-		t.message = "Starting..."
+		t.message = messageStarting
 		t.cancel = cancel
 		t.mu.Unlock()
 		running++
 		runningPacks[dir] = true
-		go m.run(ctx, t)
+		m.transitions++
+		m.running.Add(1)
+		go func() {
+			defer m.running.Done()
+			defer cancel()
+			m.run(ctx, t)
+		}()
 	}
 }
 
@@ -406,10 +527,11 @@ func (m *Manager) run(ctx context.Context, t *Task) {
 	t.ended = time.Now()
 	t.result = res
 	t.err = err
+	t.progress = app.Event{}
 	switch {
 	case err == nil:
 		t.status = StatusSucceeded
-		if t.message == "" || t.message == "Starting..." || t.message == "Cancelling..." {
+		if t.message == "" || t.message == messageStarting || t.message == messageCancelling {
 			t.message = "Done"
 		}
 	case ctx.Err() != nil:
@@ -424,6 +546,7 @@ func (m *Manager) run(ctx context.Context, t *Task) {
 	t.mu.Unlock()
 
 	m.mu.Lock()
+	m.transitions++
 	m.scheduleLocked()
 	m.mu.Unlock()
 	m.changed()

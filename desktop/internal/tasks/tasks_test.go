@@ -3,9 +3,13 @@ package tasks
 import (
 	"context"
 	"errors"
+	"fmt"
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/rigerc/packdex/internal/app"
+	"github.com/rigerc/packdex/internal/model"
 )
 
 func waitFor(t *testing.T, cond func() bool) {
@@ -230,4 +234,87 @@ func TestManagerLatestForPack(t *testing.T) {
 	}
 	close(release)
 	waitFor(t, func() bool { return !m.HasRunning() })
+}
+
+func TestManagerCancelPack(t *testing.T) {
+	m := NewManager(2)
+	block := func(ctx context.Context, _ *Task) (Result, error) {
+		<-ctx.Done()
+		return Result{}, ctx.Err()
+	}
+	running := m.Submit(KindPlay, "/a", "a", block)
+	waiting := m.Submit(KindPrepare, "/a", "a", block)
+	other := m.Submit(KindPlay, "/b", "b", block)
+	before := m.Transitions()
+	if !m.CancelPack("/a", KindPlay, KindPrepare) || m.CancelPack("/c", KindPlay) {
+		t.Error("wrong answer")
+	}
+	deadline := time.Now().Add(5 * time.Second)
+	for !running.Snapshot().Status.IsTerminal() && time.Now().Before(deadline) {
+		time.Sleep(time.Millisecond)
+	}
+	if running.Snapshot().Status != StatusCancelled || waiting.Snapshot().Status != StatusCancelled ||
+		other.Snapshot().Status != StatusRunning || m.Transitions() == before {
+		t.Errorf("%+v", m.Snapshots())
+	}
+	if !m.Shutdown(5 * time.Second) {
+		t.Error("a task did not end")
+	}
+}
+
+func TestManagerShutdown(t *testing.T) {
+	m := NewManager(1)
+	cleaned := false
+	m.Submit(KindPlay, "/a", "a", func(ctx context.Context, _ *Task) (Result, error) {
+		<-ctx.Done()
+		time.Sleep(20 * time.Millisecond)
+		cleaned = true
+		return Result{}, ctx.Err()
+	})
+	waiting := m.Submit(KindPlay, "/b", "b", func(context.Context, *Task) (Result, error) {
+		t.Error("a waiting task started")
+		return Result{}, nil
+	})
+	if !m.Shutdown(5*time.Second) || !cleaned || waiting.Snapshot().Status != StatusCancelled || m.HasRunning() {
+		t.Errorf("cleaned %v, %+v", cleaned, m.Snapshots())
+	}
+	if late := m.Submit(KindPlay, "/c", "c", nil); late.Snapshot().Status != StatusCancelled {
+		t.Errorf("a late task: %+v", late.Snapshot())
+	}
+
+	stuck := NewManager(1)
+	release := make(chan struct{})
+	defer close(release)
+	stuck.Submit(KindPlay, "/a", "a", func(context.Context, *Task) (Result, error) {
+		<-release
+		return Result{}, nil
+	})
+	if stuck.Shutdown(10 * time.Millisecond) {
+		t.Error("a task that goes on has ended")
+	}
+}
+
+func TestTaskProgressAndHint(t *testing.T) {
+	m := NewManager(1)
+	said, seen := make(chan struct{}), make(chan struct{})
+	task := m.Submit(KindPlay, "/a", "a", func(_ context.Context, task *Task) (Result, error) {
+		report := task.Progress()
+		for i := range maxLogLines + 10 {
+			report(app.Event{Message: fmt.Sprint("line ", i)})
+		}
+		report(app.Event{Done: 2, Total: 5})
+		close(said)
+		<-seen
+		return Result{}, &model.Error{Code: model.CodeConflict, Message: "no", Hint: "do this", Entries: []string{"jei"}}
+	})
+	<-said
+	v := task.Snapshot()
+	if v.Progress.Done != 2 || v.Progress.Total != 5 || len(v.Log) != maxLogLines || v.Log[len(v.Log)-1] != v.Message {
+		t.Errorf("progress %+v, %d lines, message %q", v.Progress, len(v.Log), v.Message)
+	}
+	close(seen)
+	m.running.Wait()
+	if v := task.Snapshot(); v.Err != "no" || v.Hint != "do this" || len(v.Entries) != 1 || v.Progress.Total != 0 {
+		t.Errorf("%+v", v)
+	}
 }

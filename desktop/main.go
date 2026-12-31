@@ -3,9 +3,12 @@
 package main
 
 import (
+	"errors"
+	"io/fs"
 	"log"
 	"os"
 	"path/filepath"
+	"time"
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
@@ -14,8 +17,6 @@ import (
 	"github.com/rigerc/packdex/desktop/internal/library"
 	"github.com/rigerc/packdex/desktop/internal/tasks"
 	"github.com/rigerc/packdex/desktop/internal/view"
-	"github.com/rigerc/packdex/internal/manifest"
-	"github.com/rigerc/packdex/internal/workspace"
 )
 
 const (
@@ -28,12 +29,17 @@ const (
 	defaultHeight = 720
 	minWidth      = 860
 	minHeight     = 560
+
+	// quitWait is how long cancelled tasks may take to end. Stopping a game takes
+	// up to 20 seconds.
+	quitWait = 25 * time.Second
 )
 
 // desktopApp holds what the window and the app's callbacks share.
 type desktopApp struct {
 	window  *mygo.Window
 	library *library.Model
+	tasks   *tasks.Manager
 }
 
 func main() {
@@ -64,6 +70,7 @@ func main() {
 		eng := engine.NewDefault(appVersion)
 		a.library = library.NewModel(eng, storePath)
 		taskMgr := tasks.NewManager(3)
+		a.tasks = taskMgr
 
 		v := view.New(a.library, eng, taskMgr)
 
@@ -91,7 +98,7 @@ func main() {
 				Type:          mygo.MessageWarning,
 				Title:         "Tasks are running",
 				Message:       "Tasks are still running.",
-				Detail:        "Quit anyway? Running tasks will be cancelled. A game that was already started will keep running.",
+				Detail:        "Quit anyway? Running tasks will be cancelled. A game that packdex's own launcher started keeps running.",
 				Buttons:       []string{"Quit", "Keep running"},
 				DefaultButton: 1,
 				CancelButton:  1,
@@ -110,6 +117,10 @@ func main() {
 	if a.library != nil {
 		a.library.Stop()
 	}
+	// An install that is cancelled leaves the game folder whole.
+	if a.tasks != nil && !a.tasks.Shutdown(quitWait) {
+		log.Print("packdex desktop: some tasks did not end in time")
+	}
 }
 
 func fallbackDataDir() string {
@@ -120,40 +131,15 @@ func fallbackDataDir() string {
 	return filepath.Join(dir, appName)
 }
 
+// seedDefaultRoot starts the first library with the current folder when it has
+// packs. An empty library that exists is the user's choice.
 func seedDefaultRoot(storePath string) {
-	f, err := library.Load(storePath)
-	if err != nil || len(f.Roots) > 0 {
+	if _, err := os.Stat(storePath); !errors.Is(err, fs.ErrNotExist) {
 		return
 	}
 	cwd, err := os.Getwd()
-	if err != nil || cwd == "" {
+	if err != nil || len(library.Discover([]string{cwd})) == 0 {
 		return
 	}
-	if !looksLikePackRoot(cwd) {
-		return
-	}
-	f.Roots = []string{cwd}
-	_ = library.Save(storePath, f)
-}
-
-func looksLikePackRoot(dir string) bool {
-	if info, err := os.Stat(filepath.Join(dir, manifest.Filename)); err == nil && !info.IsDir() {
-		return true
-	}
-	if names := workspace.Packs(dir); len(names) > 0 {
-		return true
-	}
-	entries, err := os.ReadDir(dir)
-	if err != nil {
-		return false
-	}
-	for _, e := range entries {
-		if !e.IsDir() {
-			continue
-		}
-		if info, err := os.Stat(filepath.Join(dir, e.Name(), manifest.Filename)); err == nil && !info.IsDir() {
-			return true
-		}
-	}
-	return false
+	_ = library.Save(storePath, library.File{Version: library.Version, Roots: []string{cwd}})
 }

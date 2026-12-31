@@ -1,7 +1,6 @@
 package library
 
 import (
-	"context"
 	"path/filepath"
 	"slices"
 	"sync"
@@ -60,7 +59,11 @@ type Model struct {
 	watcher       Watcher
 	started       bool
 	gen           int
+	listGen       int // changes when remembered lists are dropped
 	watchDisabled bool
+
+	storeMu sync.Mutex // held while library.json is read and then changed
+	watchMu sync.Mutex // held while the watcher is replaced
 }
 
 // NewModel creates a library model. storePath is the library.json path.
@@ -113,23 +116,28 @@ func (m *Model) AddRoot(root string) error {
 	if root == "" {
 		return nil
 	}
-	m.mu.Lock()
-	roots := append([]string{}, m.roots...)
-	if !slices.Contains(roots, root) {
-		roots = append(roots, root)
-	}
-	m.roots = roots
-	storePath := m.store
-	m.mu.Unlock()
+	return m.changeRoots(func(roots []string) []string {
+		if slices.Contains(roots, root) {
+			return roots
+		}
+		return append(roots, root)
+	})
+}
 
-	if err := Save(storePath, File{Version: Version, Roots: roots}); err != nil {
-		m.post(func() { m.Err.Set(err.Error()) })
+// changeRoots changes the roots in library.json. They come from the file, not
+// from memory: it may not be loaded yet, and one that cannot be read is an error
+// here and stays as it is.
+func (m *Model) changeRoots(change func([]string) []string) error {
+	m.storeMu.Lock()
+	defer m.storeMu.Unlock()
+	f, err := Load(m.store)
+	if err != nil {
 		return err
 	}
-	m.post(func() {
-		m.Roots.Set(append([]string{}, roots...))
-		m.Err.Set("")
-	})
+	f.Roots = change(f.Roots)
+	if err := Save(m.store, f); err != nil {
+		return err
+	}
 	m.RefreshAll()
 	return nil
 }
@@ -137,20 +145,9 @@ func (m *Model) AddRoot(root string) error {
 // RemoveRoot removes a root folder, persists it, and refreshes.
 func (m *Model) RemoveRoot(root string) error {
 	root = cleanAbs(root)
-	m.mu.Lock()
-	roots := slices.DeleteFunc(append([]string{}, m.roots...), func(r string) bool { return cleanAbs(r) == root })
-	m.roots = roots
-	storePath := m.store
-	m.mu.Unlock()
-	if err := Save(storePath, File{Version: Version, Roots: roots}); err != nil {
-		m.post(func() { m.Err.Set(err.Error()) })
-		return err
-	}
-	m.post(func() {
-		m.Roots.Set(append([]string{}, roots...))
+	return m.changeRoots(func(roots []string) []string {
+		return slices.DeleteFunc(roots, func(r string) bool { return cleanAbs(r) == root })
 	})
-	m.RefreshAll()
-	return nil
 }
 
 // RefreshAll reloads roots from disk, discovers packs, and loads overviews off
@@ -166,15 +163,19 @@ func (m *Model) RefreshAllSync() {
 
 func (m *Model) refreshAll() {
 	m.mu.Lock()
-	storePath := m.store
 	m.gen++
-	gen := m.gen
+	gen, send := m.gen, m.post
 	m.mu.Unlock()
+	// A refresh that a newer one overtook must not show its older state.
+	post := func(fn func()) {
+		send(func() {
+			if m.isCurrent(gen) {
+				fn()
+			}
+		})
+	}
 
-	f, err := Load(storePath)
-	m.mu.Lock()
-	post := m.post
-	m.mu.Unlock()
+	f, err := Load(m.store)
 	if err != nil {
 		post(func() {
 			m.Err.Set(err.Error())
@@ -191,6 +192,16 @@ func (m *Model) refreshAll() {
 		m.Err.Set("")
 	})
 
+	// Watched before anything is read, so that no change is missed in between.
+	m.mu.Lock()
+	if gen != m.gen {
+		m.mu.Unlock()
+		return
+	}
+	m.roots, m.packs = roots, found
+	m.mu.Unlock()
+	m.restartWatch(gen)
+
 	infos := make([]PackInfo, len(found))
 	for i, p := range found {
 		ov, oerr := m.engine.Overview(p.Dir)
@@ -202,31 +213,25 @@ func (m *Model) refreshAll() {
 		m.mu.Unlock()
 		return
 	}
-	m.roots = roots
-	m.packs = found
 	m.byDir = map[string]PackInfo{}
 	for _, info := range infos {
 		m.byDir[info.Dir] = info
 	}
-	seen := map[string]bool{}
-	for _, p := range found {
-		seen[p.Dir] = true
-	}
-	for dir := range m.lists {
-		if !seen[dir] {
-			delete(m.lists, dir)
-		}
-	}
-	postFn := m.post
+	m.listGen++
+	m.lists = map[string]PackListResult{}
 	m.mu.Unlock()
 
-	postFn(func() {
+	post(func() {
 		m.Packs.Set(append([]PackInfo{}, infos...))
 		m.Loading.Set(false)
 		m.Revision.Update(func(v int) int { return v + 1 })
 	})
+}
 
-	m.restartWatch()
+func (m *Model) isCurrent(gen int) bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return gen == m.gen
 }
 
 // RefreshPack reloads one pack overview (and invalidates its list cache).
@@ -253,6 +258,7 @@ func (m *Model) refreshPack(dir string) {
 	info.Err = err
 	info.Loaded = true
 	m.byDir[dir] = info
+	m.listGen++
 	delete(m.lists, dir)
 	packs := m.snapshotPacksLocked()
 	post := m.post
@@ -293,12 +299,16 @@ func (m *Model) LoadList(dir string, force bool) PackListResult {
 			return cached
 		}
 	}
+	gen := m.listGen
 	m.mu.Unlock()
 
 	res, warnings, err := m.engine.List(app.ListRequest{WorkDir: dir})
 	out := PackListResult{Dir: dir, List: res, Warnings: warnings, Err: err, Loaded: true}
 	m.mu.Lock()
-	m.lists[dir] = out
+	// Not when the pack changed while it was read.
+	if gen == m.listGen {
+		m.lists[dir] = out
+	}
 	m.mu.Unlock()
 	return out
 }
@@ -306,6 +316,7 @@ func (m *Model) LoadList(dir string, force bool) PackListResult {
 // InvalidateList drops cached list for dir.
 func (m *Model) InvalidateList(dir string) {
 	m.mu.Lock()
+	m.listGen++
 	delete(m.lists, cleanAbs(dir))
 	m.mu.Unlock()
 }
@@ -325,9 +336,11 @@ func (m *Model) SetWatchDisabled(v bool) {
 	}
 }
 
-func (m *Model) restartWatch() {
+func (m *Model) restartWatch(gen int) {
+	m.watchMu.Lock()
+	defer m.watchMu.Unlock()
 	m.mu.Lock()
-	if m.watchDisabled {
+	if m.watchDisabled || gen != m.gen {
 		m.mu.Unlock()
 		return
 	}
@@ -383,6 +396,3 @@ func (m *Model) SnapshotRoots() []string {
 	defer m.mu.Unlock()
 	return append([]string{}, m.roots...)
 }
-
-// Context is unused but keeps room for future cancellation.
-var _ = context.Background

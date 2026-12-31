@@ -234,7 +234,8 @@ desktop/
 - **Watching.** `mygo.WatchFiles` on each `packs/` and pack folder is a signal to read `Overview` again.
 - **Tasks.** One task at a time may change a pack; others wait and say so. Different packs run in parallel, three at most.
   Between processes the existing guards hold: `Save` refuses when a file changed on disk, and a game folder has its lock.
-- **Quitting** with tasks running asks first. A test server gets `stop` and up to 30 seconds. A game keeps running.
+- **Quitting** with tasks running asks first, then cancels them and waits up to 25 seconds for them to end. A test
+  server gets `stop` and up to 30 seconds. A game keeps running.
 - **Desktop services:** native dialogs for folders and files, a notification when a long task ends in the background, one
   running instance, light and dark from the system. Credentials stay in packdex's keyring entries, not `mygo.Secrets`, so
   that the command line shares them.

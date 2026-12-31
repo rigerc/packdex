@@ -4,7 +4,6 @@ package view
 import (
 	"context"
 	"fmt"
-	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -19,6 +18,7 @@ import (
 	"github.com/rigerc/packdex/desktop/internal/engine"
 	"github.com/rigerc/packdex/desktop/internal/library"
 	"github.com/rigerc/packdex/desktop/internal/tasks"
+	"github.com/rigerc/packdex/desktop/internal/view/kit"
 )
 
 // App is the desktop view state.
@@ -28,6 +28,10 @@ type App struct {
 	Tasks      *tasks.Manager
 	Window     *mygo.Window
 	PickFolder func() (string, error)
+
+	// problem is the last thing that went wrong outside a task. Every screen
+	// shows it until it is dismissed or the next play starts.
+	problem *ui.Signal[kit.Problem]
 
 	// Set by View() for polling.
 	Nav         *ui.Signal[string]
@@ -41,6 +45,7 @@ func New(lib *library.Model, eng engine.Engine, taskMgr *tasks.Manager) *App {
 		Library: lib,
 		Engine:  eng,
 		Tasks:   taskMgr,
+		problem: ui.NewSignal(kit.Problem{}),
 		PickFolder: func() (string, error) {
 			paths, err := mygo.Dialog.Open(mygo.OpenDialogOptions{
 				Title:     "Add pack folder",
@@ -54,6 +59,10 @@ func New(lib *library.Model, eng engine.Engine, taskMgr *tasks.Manager) *App {
 		},
 	}
 }
+
+// widePacks is the width of the window from which the table of packs has room for
+// all its columns.
+const widePacks = 1240
 
 type pendingPlay struct {
 	kind     tasks.Kind
@@ -94,7 +103,7 @@ func (a *App) View() {
 		if strings.TrimSpace(st.Log) != "" {
 			tail, tailErr := readLogTail(st.Log, 64*1024)
 			if tailErr == nil {
-				info.LogTail = tail
+				info.LogTail = cleanLog(tail)
 			}
 		}
 		return info, nil
@@ -122,7 +131,14 @@ func (a *App) View() {
 			gameRefresh.Update(func(v int) int { return v + 1 })
 		}
 	})
-	ui.Watch(taskRev.Get, func(_, _ int) {
+	// Progress alone, many times a second, says nothing new about the game.
+	ui.Watch(func() int {
+		_ = taskRev.Get()
+		if a.Tasks == nil {
+			return 0
+		}
+		return a.Tasks.Transitions()
+	}, func(_, _ int) {
 		if nav.Peek() == "game" {
 			gameRefresh.Update(func(v int) int { return v + 1 })
 		}
@@ -141,11 +157,6 @@ func (a *App) View() {
 		query.Set("")
 		typeFilter.Set("all")
 	})
-	ui.Watch(chosenPack.Get, func(dir, _ string) {
-		if dir != "" {
-			nav.Set(dir)
-		}
-	})
 
 	root := s.Of(s.Width(s.Fill), s.Height(s.Fill))
 	ui.Row().Style(root).Children(func() {
@@ -154,6 +165,7 @@ func (a *App) View() {
 		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(s.Palette.Background)).Children(func() {
 			a.topBar(nav, taskRev)
 			ui.Divider()
+			a.problemBanner()
 			ui.Dynamic(func() {
 				switch nav.Get() {
 				case "all", "":
@@ -185,14 +197,13 @@ func (a *App) PollGameStatus(win *mygo.Window) {
 	ticker := time.NewTicker(2 * time.Second)
 	defer ticker.Stop()
 	for range ticker.C {
-		nav := a.Nav
-		refresh := a.GameRefresh
-		if nav == nil || refresh == nil || win == nil {
+		if win == nil {
 			continue
 		}
+		// The view sets the signals, so they are only read on its thread.
 		win.Update(func() {
-			if nav.Get() == "game" {
-				refresh.Update(func(v int) int { return v + 1 })
+			if a.Nav != nil && a.GameRefresh != nil && a.Nav.Peek() == "game" {
+				a.GameRefresh.Update(func(v int) int { return v + 1 })
 			}
 		})
 	}
@@ -278,7 +289,33 @@ func (a *App) topBar(nav *ui.Signal[string], taskRev *ui.Signal[int]) {
 			n := nav.Get()
 			return n == "all" || n == ""
 		}, func() {
-			ui.Button("Add folder").OnClick(func() { a.addFolder() })
+			ui.Row().Style(s.Gap(8)).Children(func() {
+				ui.Show(func() bool { return len(a.Library.Roots.Get()) > 0 }, a.foldersMenu)
+				ui.Button("Add folder").OnClick(func() { a.addFolder() })
+			})
+		})
+	})
+}
+
+// foldersMenu takes folders out of the library. It deletes nothing on disk.
+func (a *App) foldersMenu() {
+	ui.MenuButton("Folders", func(m *ui.Menu) {
+		for _, root := range a.Library.Roots.Peek() {
+			m.Item("Remove from list: " + root).OnClick(func() {
+				if err := a.Library.RemoveRoot(root); err != nil {
+					a.showError(err)
+				}
+			})
+		}
+	})
+}
+
+// problemBanner shows what went wrong, on every screen.
+func (a *App) problemBanner() {
+	ui.Show(func() bool { return a.problem.Get() != kit.Problem{} }, func() {
+		ui.Row().Style(s.Width(s.Fill), s.Padding(12, 16, 0, 16), s.Gap(8), s.Align(s.Start)).Children(func() {
+			ui.Column().Style(s.Width(s.Fill)).Children(func() { kit.ErrorBlock(a.problem.Get) })
+			ui.Button("Dismiss").OnClick(func() { a.problem.Set(kit.Problem{}) })
 		})
 	})
 }
@@ -289,13 +326,15 @@ func (a *App) addFolder() {
 	}
 	dir, err := a.PickFolder()
 	if err != nil {
-		a.Library.Err.Set(err.Error())
+		a.showError(err)
 		return
 	}
 	if dir == "" {
 		return
 	}
-	_ = a.Library.AddRoot(dir)
+	if err := a.Library.AddRoot(dir); err != nil {
+		a.showError(err)
+	}
 }
 
 func (a *App) allPacksScreen(nav, chosenPack, gamePack *ui.Signal[string], namePromptOpen *ui.Signal[bool], namePromptValue, namePromptErr *ui.Signal[string], pending *ui.Signal[pendingPlay], worldPromptOpen *ui.Signal[bool], worldPromptValue, worldPromptErr, worldPromptPack *ui.Signal[string]) {
@@ -304,7 +343,7 @@ func (a *App) allPacksScreen(nav, chosenPack, gamePack *ui.Signal[string], nameP
 			ui.Text("Loading packs…").Style(s.TextColor(s.Palette.TextMuted))
 		})
 		ui.Show(func() bool { return a.Library.Err.Get() != "" }, func() {
-			a.errorBlock(func() string { return a.Library.Err.Get() })
+			kit.ErrorBlock(func() kit.Problem { return kit.Problem{Message: a.Library.Err.Get()} })
 		})
 
 		ui.Show(func() bool { return len(a.Library.Roots.Get()) == 0 }, func() {
@@ -341,53 +380,97 @@ func (a *App) noPacksState() {
 }
 
 func (a *App) packsTable(nav, chosenPack, gamePack *ui.Signal[string], namePromptOpen *ui.Signal[bool], namePromptValue, namePromptErr *ui.Signal[string], pending *ui.Signal[pendingPlay], worldPromptOpen *ui.Signal[bool], worldPromptValue, worldPromptErr, worldPromptPack *ui.Signal[string]) {
-	a.selectedPackActions(chosenPack, gamePack, nav, namePromptOpen, namePromptValue, namePromptErr, pending, worldPromptOpen, worldPromptValue, worldPromptErr, worldPromptPack)
-
-	cols := []ui.TableColumn{
-		{Title: "Name", MinWidth: 180, Sortable: true},
-		{Title: "Minecraft", Width: 100, Sortable: true},
-		{Title: "Loader", Width: 170, Sortable: true},
-		{Title: "Mods", Width: 70, Align: s.End, Sortable: true},
-		{Title: "RP", Width: 60, Align: s.End, Sortable: true},
-		{Title: "Shaders", Width: 80, Align: s.End, Sortable: true},
-		{Title: "Lock", Width: 100, Sortable: true},
-		{Title: "Launcher", MinWidth: 120, Sortable: true},
-		{Title: "Play", Width: 90, Sortable: false},
+	// All columns need more than the window has when it opens; Play must not be
+	// the one that is cut off.
+	c := ui.Current()
+	wide := ui.NewMemo(func() bool { return c.Size().Get().Width >= widePacks })
+	play := func(p library.PackInfo) {
+		a.requestPlay(p.Dir, p.DisplayName(), tasks.KindPlay, "", "", gamePack, nav, namePromptOpen, namePromptValue, namePromptErr, pending)
 	}
+	ui.Dynamic(func() { a.packsColumns(wide.Get(), nav, chosenPack, play) })
 
+	ui.Column().Style(s.Width(s.Fill), s.MinHeight(36), s.Justify(s.Center)).Children(func() {
+		ui.Show(func() bool { return chosenPack.Get() == "" }, func() {
+			ui.Text("Double-click a pack or press Enter to open it. Select one for more actions.").Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
+		})
+		a.selectedPackActions(chosenPack, gamePack, nav, namePromptOpen, namePromptValue, namePromptErr, pending, worldPromptOpen, worldPromptValue, worldPromptErr, worldPromptPack)
+	})
+}
+
+// packColumn is a column of the table of packs.
+type packColumn struct {
+	ui.TableColumn
+	cell func(library.PackInfo)
+}
+
+func packColumns(wide bool, chosenPack *ui.Signal[string], play func(library.PackInfo)) []packColumn {
+	number := func(title string, width float32, value func(library.PackInfo) int) packColumn {
+		return packColumn{
+			ui.TableColumn{Title: title, Width: width, Align: s.End, Sortable: true},
+			func(p library.PackInfo) { ui.Text(fmt.Sprintf("%d", value(p))) },
+		}
+	}
+	name := packColumn{
+		ui.TableColumn{Title: "Name", MinWidth: 140, Sortable: true},
+		func(p library.PackInfo) { ui.Text(p.DisplayName()) },
+	}
+	minecraft := packColumn{
+		ui.TableColumn{Title: "Minecraft", Width: 90, Sortable: true},
+		func(p library.PackInfo) { ui.Text(p.Overview.Minecraft) },
+	}
+	loader := packColumn{
+		ui.TableColumn{Title: "Loader", Width: 150, Sortable: true},
+		func(p library.PackInfo) { ui.Text(loaderLabel(p.Overview)) },
+	}
+	mods := number("Mods", 62, func(p library.PackInfo) int { return p.Overview.Mods })
+	lock := packColumn{
+		ui.TableColumn{Title: "Lock", Width: 80, Sortable: true},
+		func(p library.PackInfo) {
+			ui.Text(lockLabel(p)).Style(s.TextColor(func() s.Color {
+				if chosenPack.Get() == p.Dir {
+					return s.Palette.AccentText // as the rest of the selected row
+				}
+				return lockColor(p)
+			}))
+		},
+	}
+	start := packColumn{
+		ui.TableColumn{Title: "Play", Width: 80},
+		func(p library.PackInfo) {
+			// A selected row colors its text for its own background, not the button's.
+			ui.Button("Play").Style(s.TextColor(s.Palette.Text)).OnClick(func() { play(p) })
+		},
+	}
+	if !wide {
+		return []packColumn{name, minecraft, loader, mods, lock, start}
+	}
+	return []packColumn{
+		name, minecraft, loader, mods,
+		number("RP", 60, func(p library.PackInfo) int { return p.Overview.ResourcePacks }),
+		number("Shaders", 80, func(p library.PackInfo) int { return p.Overview.Shaders }),
+		lock,
+		{
+			ui.TableColumn{Title: "Launcher", MinWidth: 120, Sortable: true},
+			func(p library.PackInfo) { ui.Text(launcherLabel(p.Overview)) },
+		},
+		start,
+	}
+}
+
+func (a *App) packsColumns(wide bool, nav, chosenPack *ui.Signal[string], play func(library.PackInfo)) {
+	columns := packColumns(wide, chosenPack, play)
+	shown := make([]ui.TableColumn, 0, len(columns))
+	for _, c := range columns {
+		shown = append(shown, c.TableColumn)
+	}
 	ui.Table(
 		a.Library.Packs,
 		func(p library.PackInfo) string { return p.Dir },
-		cols,
-		func(p library.PackInfo, col int) {
-			switch col {
-			case 0:
-				ui.Text(p.DisplayName())
-			case 1:
-				ui.Text(p.Overview.Minecraft)
-			case 2:
-				ui.Text(loaderLabel(p.Overview))
-			case 3:
-				ui.Text(fmt.Sprintf("%d", p.Overview.Mods))
-			case 4:
-				ui.Text(fmt.Sprintf("%d", p.Overview.ResourcePacks))
-			case 5:
-				ui.Text(fmt.Sprintf("%d", p.Overview.Shaders))
-			case 6:
-				ui.Text(lockLabel(p)).Style(s.TextColor(lockColor(p)))
-			case 7:
-				ui.Text(launcherLabel(p.Overview))
-			case 8:
-				ui.Button("Play").OnClick(func() {
-					a.requestPlay(p.Dir, p.DisplayName(), tasks.KindPlay, "", "", gamePack, nav, namePromptOpen, namePromptValue, namePromptErr, pending)
-				})
-			}
-		},
+		shown,
+		func(p library.PackInfo, col int) { columns[col].cell(p) },
 	).Select(chosenPack).RowLabel(func(p library.PackInfo) string { return p.DisplayName() }).OnActivate(func(p library.PackInfo) {
 		nav.Set(p.Dir)
 	}).Label("Packs").Style(s.Width(s.Fill), s.Height(s.Fill))
-
-	ui.Text("Select a pack to open it. Double-click or press Enter also works.").Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
 }
 
 func (a *App) selectedPackActions(chosenPack, gamePack, nav *ui.Signal[string], namePromptOpen *ui.Signal[bool], namePromptValue, namePromptErr *ui.Signal[string], pending *ui.Signal[pendingPlay], worldPromptOpen *ui.Signal[bool], worldPromptValue, worldPromptErr, worldPromptPack *ui.Signal[string]) {
@@ -400,9 +483,13 @@ func (a *App) selectedPackActions(chosenPack, gamePack, nav *ui.Signal[string], 
 		if !ok {
 			return
 		}
+		if p.Err != nil {
+			kit.ErrorBlock(func() kit.Problem { return kit.ProblemOf(p.Err) })
+		}
 		ui.Row().Style(s.Width(s.Fill), s.Gap(8), s.Align(s.Center)).Children(func() {
 			ui.Text(p.DisplayName()).Style(s.FontWeight(s.Bold))
 			ui.Spacer()
+			ui.Button("Open").OnClick(func() { nav.Set(dir) })
 			a.playMenu(dir, p.DisplayName(), gamePack, nav, namePromptOpen, namePromptValue, namePromptErr, pending, worldPromptOpen, worldPromptValue, worldPromptErr, worldPromptPack)
 		})
 	})
@@ -473,7 +560,7 @@ func (a *App) showError(err error) {
 	if err == nil {
 		return
 	}
-	a.Library.Err.Set(err.Error())
+	a.problem.Set(kit.ProblemOf(err))
 }
 
 func (a *App) submitPlayTask(dir, name string, kind tasks.Kind, world, launcher, player string, gamePack, nav *ui.Signal[string]) {
@@ -485,7 +572,7 @@ func (a *App) submitPlayTask(dir, name string, kind tasks.Kind, world, launcher,
 	if strings.TrimSpace(display) == "" {
 		display = filepath.Base(dir)
 	}
-	a.Library.Err.Set("")
+	a.problem.Set(kit.Problem{})
 	a.Tasks.Submit(kind, dir, display, func(ctx context.Context, task *tasks.Task) (tasks.Result, error) {
 		req := app.PlayRequest{
 			WorkDir:  dir,
@@ -494,6 +581,7 @@ func (a *App) submitPlayTask(dir, name string, kind tasks.Kind, world, launcher,
 			Prepare:  kind == tasks.KindPrepare,
 			Detach:   kind == tasks.KindPlay && (launcher == "" || launcher == string(model.LauncherPackdex)),
 			Player:   player,
+			Environ:  os.Environ(),
 			Progress: task.Progress(),
 			Confirm: func(ctx context.Context, url string) (bool, error) {
 				return a.confirmEULA(ctx, url)
@@ -675,7 +763,7 @@ func (a *App) contentScreen(nav *ui.Signal[string], query, typeFilter, selectedE
 				res := list.Get()
 				if res.Err != nil {
 					ui.Column().Style(s.Padding(16), s.Gap(8)).Children(func() {
-						a.errorBlock(func() string { return errString(res.Err) })
+						kit.ErrorBlock(func() kit.Problem { return kit.ProblemOf(res.Err) })
 					})
 					return
 				}
@@ -695,9 +783,9 @@ func (a *App) contentScreen(nav *ui.Signal[string], query, typeFilter, selectedE
 					}
 
 					c := ui.Current()
+					wide := ui.NewMemo(func() bool { return c.Size().Get().Width >= 1040 })
 					ui.Dynamic(func() {
-						wide := c.Size().Get().Width >= 1040
-						if wide {
+						if wide.Get() {
 							ui.Row().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
 								ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(16), s.Gap(8)).Children(func() {
 									a.entriesTable(entries, selectedEntry)
@@ -852,7 +940,7 @@ func (a *App) whySection(why *ui.Async[whyData]) {
 					return
 				}
 				if data.Err != nil {
-					a.errorBlock(func() string { return errString(data.Err) })
+					kit.ErrorBlock(func() kit.Problem { return kit.ProblemOf(data.Err) })
 					return
 				}
 				for _, w := range data.Warnings {
@@ -878,12 +966,6 @@ func (a *App) whySection(why *ui.Async[whyData]) {
 				})
 			})
 		})
-	})
-}
-
-func (a *App) errorBlock(msg func() string) {
-	ui.Column().Style(s.Padding(10), s.Gap(4), s.Background(s.Palette.Surface), s.BorderWidth(1), s.BorderColor(s.Palette.Border), s.Radius(6)).Children(func() {
-		ui.Text(msg).Style(s.TextColor(s.Palette.Danger))
 	})
 }
 
@@ -963,13 +1045,6 @@ func valueOrDash(v string) string {
 	return v
 }
 
-func errString(err error) string {
-	if err == nil {
-		return ""
-	}
-	return err.Error()
-}
-
 func loaderLabel(ov app.OverviewResult) string {
 	if ov.Loader.Name == "" {
 		return "—"
@@ -1011,333 +1086,4 @@ func launcherLabel(ov app.OverviewResult) string {
 		return ov.Launcher.Name + " · " + ov.Launcher.Instance
 	}
 	return ov.Launcher.Name
-}
-
-func (a *App) activityScreen(taskRev *ui.Signal[int]) {
-	ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(16), s.Gap(12)).Children(func() {
-		ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(8)).Children(func() {
-			ui.Text("Running and finished tasks").Style(s.TextColor(s.Palette.TextMuted))
-			ui.Spacer()
-			ui.Text(func() string {
-				_ = taskRev.Get()
-				if a.Tasks == nil {
-					return ""
-				}
-				n := a.Tasks.RunningCount()
-				if n == 0 {
-					return "No running tasks"
-				}
-				if n == 1 {
-					return "1 running"
-				}
-				return fmt.Sprintf("%d running", n)
-			}).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
-		})
-
-		ui.Dynamic(func() {
-			_ = taskRev.Get()
-			if a.Tasks == nil || len(a.Tasks.Snapshots()) == 0 {
-				ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Align(s.Center), s.Justify(s.Center), s.Gap(8)).Children(func() {
-					ui.Text("No tasks yet").Style(s.FontSize(20), s.FontWeight(s.Bold))
-					ui.Text("Play or prepare a pack to see task progress here.").Style(s.TextColor(s.Palette.TextMuted))
-				})
-				return
-			}
-			ui.ScrollView().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
-				ui.Column().Style(s.Width(s.Fill), s.Gap(8)).Children(func() {
-					ui.For(func() []tasks.View {
-						_ = taskRev.Get()
-						if a.Tasks == nil {
-							return nil
-						}
-						return a.Tasks.Snapshots()
-					}, func(t tasks.View) int64 { return t.ID }, func(t tasks.View) {
-						a.taskRow(t)
-					})
-				})
-			})
-		})
-	})
-}
-
-func (a *App) taskRow(t tasks.View) {
-	ui.Column().Style(s.Width(s.Fill), s.Padding(10), s.Gap(6), s.Background(s.Palette.Surface), s.BorderWidth(1), s.BorderColor(s.Palette.Border), s.Radius(6)).Children(func() {
-		ui.Row().Style(s.Width(s.Fill), s.Gap(8), s.Align(s.Center)).Children(func() {
-			ui.Text(t.Kind.Label()).Style(s.FontWeight(s.Bold))
-			ui.Text(t.PackName).Style(s.TextColor(s.Palette.TextMuted))
-			ui.Spacer()
-			ui.Text(string(t.Status)).Style(s.TextColor(taskStatusColor(t.Status)))
-			if t.Status == tasks.StatusWaiting || t.Status == tasks.StatusRunning {
-				id := t.ID
-				ui.Button("Cancel").OnClick(func() {
-					if a.Tasks != nil {
-						a.Tasks.Cancel(id)
-					}
-				})
-			}
-		})
-		if strings.TrimSpace(t.Message) != "" {
-			ui.Text(t.Message).Style(s.FontSize(12))
-		}
-		if strings.TrimSpace(t.Err) != "" {
-			ui.Text(t.Err).Style(s.FontSize(12), s.TextColor(s.Palette.Danger))
-		}
-		if len(t.Log) > 0 {
-			ui.Column().Style(s.Gap(2), s.Padding(4, 0, 0, 0)).Children(func() {
-				start := 0
-				if len(t.Log) > 8 {
-					start = len(t.Log) - 8
-				}
-				for _, line := range t.Log[start:] {
-					line := line
-					ui.Text(line).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
-				}
-			})
-		}
-	})
-}
-
-func taskStatusColor(status tasks.Status) s.Color {
-	switch status {
-	case tasks.StatusRunning:
-		return s.Palette.Accent
-	case tasks.StatusSucceeded:
-		return s.Palette.Success
-	case tasks.StatusFailed:
-		return s.Palette.Danger
-	case tasks.StatusCancelled:
-		return s.Palette.Warning
-	default:
-		return s.Palette.TextMuted
-	}
-}
-
-type gameScreenInfo struct {
-	Dir     string
-	Status  app.GameStatusResult
-	LogTail string
-	Err     error
-}
-
-func readLogTail(path string, maxBytes int64) (string, error) {
-	f, err := os.Open(path) // #nosec G304 -- log path comes from local game status
-	if err != nil {
-		return "", err
-	}
-	defer func() { _ = f.Close() }()
-	st, err := f.Stat()
-	if err != nil {
-		return "", err
-	}
-	size := st.Size()
-	start := int64(0)
-	if size > maxBytes {
-		start = size - maxBytes
-	}
-	if _, err := f.Seek(start, 0); err != nil {
-		return "", err
-	}
-	b, err := io.ReadAll(f)
-	if err != nil {
-		return "", err
-	}
-	s := string(b)
-	if start > 0 {
-		if i := strings.IndexByte(s, '\n'); i >= 0 {
-			s = s[i+1:]
-		}
-		s = "...(truncated)...\n" + s
-	}
-	return s, nil
-}
-
-func (a *App) gameScreen(dir string, taskRev *ui.Signal[int], infoAsync *ui.Async[gameScreenInfo], _ *ui.Signal[string]) {
-	ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(16), s.Gap(12)).Children(func() {
-		dir = strings.TrimSpace(dir)
-		if dir == "" {
-			a.gameEmptyState()
-			return
-		}
-
-		display := filepath.Base(dir)
-		if p, ok := a.packByDir(dir); ok {
-			display = p.DisplayName()
-		}
-
-		ui.Row().Style(s.Width(s.Fill), s.Gap(8), s.Align(s.Center)).Children(func() {
-			ui.Column().Style(s.Gap(2), s.Width(s.Fill)).Children(func() {
-				ui.Text(display).Style(s.FontSize(18), s.FontWeight(s.Bold))
-				ui.Text(dir).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
-			})
-			ui.Button("Refresh").OnClick(func() {
-				if a.GameRefresh != nil {
-					a.GameRefresh.Update(func(v int) int { return v + 1 })
-				}
-			})
-			ui.Button("Open folder").OnClick(func() { a.openGameFolder(dir) })
-			ui.Button("Stop").OnClick(func() { a.stopGame(dir, display) })
-		})
-
-		ui.Divider()
-
-		ui.ScrollView().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
-			ui.Column().Style(s.Width(s.Fill), s.Gap(12)).Children(func() {
-				a.gameTaskCard(dir, taskRev)
-				a.gameStatusCard(infoAsync)
-				a.gameLogCard(infoAsync)
-			})
-		})
-	})
-}
-
-func (a *App) gameEmptyState() {
-	ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Align(s.Center), s.Justify(s.Center), s.Gap(8)).Children(func() {
-		ui.Text("No game selected").Style(s.FontSize(20), s.FontWeight(s.Bold))
-		ui.Text("Play or prepare a pack to see its game status here.").Style(s.TextColor(s.Palette.TextMuted))
-	})
-}
-
-func (a *App) gameTaskCard(dir string, taskRev *ui.Signal[int]) {
-	ui.Column().Style(s.Width(s.Fill), s.Padding(12), s.Gap(8), s.Background(s.Palette.Surface), s.BorderWidth(1), s.BorderColor(s.Palette.Border), s.Radius(6)).Children(func() {
-		ui.Row().Style(s.Width(s.Fill), s.Gap(8), s.Align(s.Center)).Children(func() {
-			ui.Text("Task").Style(s.FontWeight(s.Bold))
-			ui.Spacer()
-			ui.Dynamic(func() {
-				_ = taskRev.Get()
-				if a.Tasks == nil {
-					return
-				}
-				t, ok := a.Tasks.ActiveForPack(dir)
-				if !ok {
-					return
-				}
-				id := t.ID
-				ui.Button("Cancel task").OnClick(func() { a.Tasks.Cancel(id) })
-			})
-		})
-		ui.Dynamic(func() {
-			_ = taskRev.Get()
-			if a.Tasks == nil {
-				ui.Text("No task system.").Style(s.TextColor(s.Palette.TextMuted))
-				return
-			}
-			t, ok := a.Tasks.LatestForPack(dir)
-			if !ok {
-				ui.Text("No task for this pack yet.").Style(s.TextColor(s.Palette.TextMuted))
-				return
-			}
-			ui.Column().Style(s.Gap(4)).Children(func() {
-				ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
-					ui.Text(t.Kind.Label())
-					ui.Text(string(t.Status)).Style(s.TextColor(taskStatusColor(t.Status)))
-				})
-				if strings.TrimSpace(t.Message) != "" {
-					ui.Text(t.Message).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
-				}
-				if strings.TrimSpace(t.Err) != "" {
-					ui.Text(t.Err).Style(s.FontSize(12), s.TextColor(s.Palette.Danger))
-				}
-				if len(t.Log) > 0 {
-					ui.Column().Style(s.Gap(2), s.Padding(4, 0, 0, 0)).Children(func() {
-						start := 0
-						if len(t.Log) > 10 {
-							start = len(t.Log) - 10
-						}
-						for _, line := range t.Log[start:] {
-							line := line
-							ui.Text(line).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
-						}
-					})
-				}
-			})
-		})
-	})
-}
-
-func (a *App) gameStatusCard(infoAsync *ui.Async[gameScreenInfo]) {
-	ui.Column().Style(s.Width(s.Fill), s.Padding(12), s.Gap(8), s.Background(s.Palette.Surface), s.BorderWidth(1), s.BorderColor(s.Palette.Border), s.Radius(6)).Children(func() {
-		ui.Text("Game status").Style(s.FontWeight(s.Bold))
-		ui.Loading(func() {
-			ui.Text("Loading status…").Style(s.TextColor(s.Palette.TextMuted))
-		}, func() {
-			ui.Dynamic(func() {
-				info := infoAsync.Get()
-				if info.Err != nil {
-					a.errorBlock(func() string { return errString(info.Err) })
-					return
-				}
-				st := info.Status
-				ui.Column().Style(s.Gap(4)).Children(func() {
-					if st.Running {
-						ui.Text("Running").Style(s.TextColor(s.Palette.Success))
-						if st.PID > 0 {
-							ui.Text(fmt.Sprintf("PID: %d", st.PID)).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
-						}
-						if !st.Started.IsZero() {
-							ui.Text("Started: "+st.Started.Format("2006-01-02 15:04:05")).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
-						}
-					} else {
-						ui.Text("Not running").Style(s.TextColor(s.Palette.TextMuted))
-					}
-					if strings.TrimSpace(st.Log) != "" {
-						ui.Text("Log: "+st.Log).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
-					}
-					if strings.TrimSpace(st.CrashReport) != "" {
-						ui.Text("Crash report: "+st.CrashReport).Style(s.FontSize(12), s.TextColor(s.Palette.Danger))
-					}
-					if len(st.Reasons) > 0 {
-						ui.Text("Crash reasons:").Style(s.FontSize(12), s.FontWeight(s.Bold))
-						for _, r := range st.Reasons {
-							r := r
-							ui.Text("• "+r).Style(s.FontSize(12), s.TextColor(s.Palette.Danger))
-						}
-					}
-				})
-			})
-		})
-	})
-}
-
-func (a *App) gameLogCard(infoAsync *ui.Async[gameScreenInfo]) {
-	ui.Column().Style(s.Width(s.Fill), s.Padding(12), s.Gap(8), s.Background(s.Palette.Surface), s.BorderWidth(1), s.BorderColor(s.Palette.Border), s.Radius(6)).Children(func() {
-		ui.Text("Log tail").Style(s.FontWeight(s.Bold))
-		ui.Loading(func() {
-			ui.Text("Loading log…").Style(s.TextColor(s.Palette.TextMuted))
-		}, func() {
-			ui.Dynamic(func() {
-				info := infoAsync.Get()
-				logText := strings.TrimSpace(info.LogTail)
-				if logText == "" {
-					ui.Text("No log output yet.").Style(s.TextColor(s.Palette.TextMuted))
-					return
-				}
-				// Show log as selectable-ish text block; simple Text is fine.
-				ui.ScrollView().Style(s.Width(s.Fill), s.MaxHeight(360)).Children(func() {
-					ui.Text(logText).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
-				})
-			})
-		})
-	})
-}
-
-func (a *App) stopGame(dir, display string) {
-	if a.Engine == nil || a.Tasks == nil {
-		return
-	}
-	dir = filepath.Clean(dir)
-	if strings.TrimSpace(display) == "" {
-		display = filepath.Base(dir)
-	}
-	a.Tasks.Submit(tasks.KindStop, dir, display, func(ctx context.Context, task *tasks.Task) (tasks.Result, error) {
-		stopped, err := a.Engine.StopGame(ctx, dir)
-		if err != nil {
-			return tasks.Result{}, err
-		}
-		if stopped {
-			task.Log("Game stopped")
-		} else {
-			task.Log("Game was not running")
-		}
-		return tasks.Result{Stopped: stopped}, nil
-	})
 }
