@@ -16,7 +16,7 @@ import (
 func pageWith(projects ...Project) Page {
 	return Page{
 		Slug: "demo", Name: "Demo", Version: "1.0", Summary: "", Minecraft: "1.21.1", Loader: model.Loader{Name: "neoforge", Version: "21.1.269"},
-		Projects: projects, Configs: nil, Unnamed: 0,
+		Memory: 0, Settings: nil, Projects: projects, Configs: nil, Others: nil, Unnamed: 0,
 	}
 }
 
@@ -89,7 +89,10 @@ func TestRenderEscapes(t *testing.T) {
 	p.Description = "<img src=x onerror=alert(1)>"
 	page := pageWith(p)
 	page.Name, page.Summary = "</title><script>alert(1)</script>", `"><script>alert(2)</script>`
-	page.Configs = []ConfigGroup{{Folder: "config", Files: []string{"<u>.toml"}}}
+	page.Configs = []ConfigGroup{{Project: 0, Label: p.Name, Files: []ConfigFile{
+		{Path: "config/<u>.toml", Side: model.SideBoth, Settings: "a = '</pre><script>alert(3)</script>'", Long: false},
+	}}}
+	page.Others = []FolderGroup{{Folder: "kubejs", Files: []string{"<u>.js"}}}
 	out := render(t, page)
 	lacks(t, out, "<script>alert", "<img src=x", "<b>\"x\"", "<u>", `a"><i>`)
 	if strings.Count(out, "</script>") != 3 {
@@ -145,14 +148,27 @@ func TestRenderSectionsAndConfigs(t *testing.T) {
 	page := pageWith(mod("Mod"), pack, shader)
 	page.Unnamed = 2
 	page.Configs = []ConfigGroup{
-		{Folder: "", Files: []string{"options.txt"}},
-		{Folder: "config", Files: []string{"few/a", "few/b", "many/a", "many/b", "many/c", "x.toml"}},
+		{Project: 0, Label: "Mod", Files: []ConfigFile{
+			{Path: "config/mod.toml", Side: model.SideClient, Settings: "a = 1", Long: false},
+			{Path: "config/mod.toml", Side: model.SideServer, Settings: "", Long: true},
+		}},
+		{Project: noProject, Label: "Not matched to a mod", Files: []ConfigFile{{Path: "config/x", Side: model.SideBoth, Settings: "", Long: false}}},
+	}
+	page.Others = []FolderGroup{
+		{Folder: "", Files: []string{"ops"}},
+		{Folder: "kubejs", Files: []string{"few/a", "few/b", "many/a", "many/b", "many/c", "x.toml"}},
 	}
 	out := render(t, page)
 	contains(t, out,
 		`data-tab="mod" aria-pressed="true">Mods <span class="n">1</span>`, `data-tab="resourcepack" aria-pressed="false">Resource packs`,
-		`data-tab="shader"`, `data-tab="config" aria-pressed="false">Config files <span class="n">7</span>`,
-		`<h3>Game folder <span class="n">1</span></h3><ul><li data-item data-counted>options.txt</li></ul>`,
+		`data-tab="shader"`, `data-tab="config" aria-pressed="false">Config files <span class="n">3</span>`,
+		`Other files <span class="n">7</span>`, `id="configured"`,
+		`<h3>Mod <span class="n">2</span></h3><ul class="settings">`,
+		`<li data-item data-counted data-side="CLIENT" data-title="Mod config/mod.toml"><details><summary>config/mod.toml <span class="mark">Client</span></summary><pre tabindex="0">a = 1</pre></details></li>`,
+		`data-side="SERVER" data-title="Mod config/mod.toml"><p>config/mod.toml <span class="mark">Server</span> <span class="mark">Too long to show</span></p></li>`,
+		`data-side="BOTH" data-title="config/x"><p>config/x</p></li>`,
+		`href="#tab=config&amp;q=Mod" target="_self" aria-label="2 config files for Mod">2 config files</a>`,
+		`<h3>Game folder <span class="n">1</span></h3><ul><li data-item data-counted>ops</li></ul>`,
 		`<li data-item data-counted>few/b</li><li data-item data-counted>x.toml</li></ul><div class="folders">`,
 		`<h4>many <span class="n">3</span></h4><ul><li data-item data-counted><span class="vh">many/</span>a</li>`,
 		"2 more files could not be identified.", `<p id="unknown" hidden>2 files have no name`,
@@ -162,6 +178,8 @@ func TestRenderSectionsAndConfigs(t *testing.T) {
 	if strings.Count(out, "data-lines=") != 1 {
 		t.Error("only mods have lines")
 	}
+	page.Configs = page.Configs[1:]
+	lacks(t, render(t, page), `id="configured"`, `class="configured"`)
 	contains(t, render(t, pageWith()), "This pack has no projects yet.")
 }
 

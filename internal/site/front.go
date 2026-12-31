@@ -36,9 +36,11 @@ type frontView struct {
 	Mesh    []template.CSS
 	Packs   []packView
 	Rows    []sharedRow
-	Lines   map[string][]lineView
-	CSS     template.CSS
-	Script  template.JS
+	// Settings are the labels of the settings that a comparison shows.
+	Settings []string
+	Lines    map[string][]lineView
+	CSS      template.CSS
+	Script   template.JS
 }
 
 type packView struct {
@@ -49,6 +51,7 @@ type packView struct {
 	Contents string
 	About    string
 	Facts    string
+	Settings []Setting
 	Stops    []stopView
 	Rest     int
 }
@@ -76,7 +79,8 @@ func RenderFront(pages []Page) ([]byte, error) {
 	view := frontView{
 		Summary: count(len(pages), "pack") + " with " + count(len(shared), "project") + ".", Overlap: "",
 		Search: "Search " + count(len(shared), "project"), Count: len(shared), Mesh: nil, Packs: nil, Rows: nil,
-		Lines: map[string][]lineView{}, CSS: "", Script: "",
+		Settings: sharedSettings(pages),
+		Lines:    map[string][]lineView{}, CSS: "", Script: "",
 	}
 	several := 0
 	// places finds the shared project of each project of each page.
@@ -111,9 +115,11 @@ func RenderFront(pages []Page) ([]byte, error) {
 	classes := make([]string, len(pages))
 	for i, p := range pages {
 		classes[i] = packClass(i)
-		view.Lines[""] = append(view.Lines[""], lineView{
-			ID: p.Slug, Label: labels[i], CSS: classes[i], Facts: []string{p.Version, p.Minecraft, loaderOf(p)},
-		})
+		values := []string{p.Version, p.Minecraft, loaderOf(p)}
+		for _, label := range view.Settings {
+			values = append(values, settingValue(p, label))
+		}
+		view.Lines[""] = append(view.Lines[""], lineView{ID: p.Slug, Label: labels[i], CSS: classes[i], Facts: values})
 		view.Packs = append(view.Packs, newPackView(p, labels[i], classes[i], shared, places[i]))
 	}
 	view.Mesh = meshStyles(classes)
@@ -156,7 +162,7 @@ func newPackView(p Page, label, class string, shared []sharedProject, places map
 	mods := mainMods(p.Projects, needs)
 	v := packView{
 		Label: label, Class: class, Address: address(p), Name: p.Name, Contents: "", About: p.Summary, Facts: facts(p),
-		Stops: nil, Rest: len(p.Projects) - len(mods),
+		Settings: p.Settings, Stops: nil, Rest: len(p.Projects) - len(mods),
 	}
 	var holds []string
 	for _, t := range model.Types() {

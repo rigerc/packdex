@@ -1,0 +1,76 @@
+# Commands outside of a pack find it in the packs folder of the workspace.
+
+exec packdex repo ws --pin v1.2.3 --no-skills
+cd ws
+fails 3 packdex ls
+stderr 'no packdex.toml in'
+
+# The only pack is used, and named on stderr. Paths start from the working folder.
+exec packdex import ../pack.mrpack --to packs/a
+cp ../mine.jar mine.jar
+exec packdex add ./mine.jar
+stdout 'added    mine'
+stderr 'Using packs/a'
+exec packdex ls --json
+stdout '"key": "mine"'
+! stdout 'Using'
+stderr 'Using packs/a'
+exec packdex -C scripts ls
+stdout 'mine'
+
+# In a pack nothing changes.
+exec packdex -C packs/a ls
+! stderr 'Using'
+
+# With several, name one: without prompts there is nothing to go by.
+exec packdex init packs/b --minecraft 1.21.1 --loader-version 21.1.200
+! stderr 'Using'
+fails 2 packdex ls --json
+stdout '"code": "pack_ambiguous"'
+fails 2 packdex ls
+stderr 'has several packs'
+stderr '  - a'
+stderr '--pack <name>'
+exec packdex ls --pack a
+stdout 'mine'
+! stderr 'Using'
+exec packdex --pack packs/a ls
+stdout 'mine'
+exec packdex -C packs/b ls --pack a
+stdout 'mine'
+exec packdex java set --pack b --memory 6G
+grep '6G' packs/b/packdex.toml
+! grep '6G' packs/a/packdex.toml
+
+# A command that needs no pack goes on without one, but a wrong name stands out.
+exec packdex launcher list --help
+stdout '--pack'
+fails 3 packdex ls --pack c
+stderr 'no pack c in'
+fails 3 packdex search alpha --pack c
+fails 2 packdex ls --pack ''
+fails 2 packdex init packs/c --pack a --minecraft 1.21.1
+stderr 'unknown flag: --pack'
+fails 2 packdex site packs/a --pack b
+stderr 'do not go together'
+fails 2 packdex install packs/a --pack b --to ../x
+stderr 'do not go together'
+
+# install takes the pack that the folder came from before one of the workspace.
+exec packdex install --pack a --to ../game
+exists ../game/mods/alpha.jar
+exec packdex install --to ../game
+stdout 'up to date'
+fails 2 packdex install --to ../new
+
+# A terminal asks which one, once.
+env PACKDEX_TEST_TTY=1
+stdin ../pick
+exec packdex ls
+stdout 'mine'
+stderr 'Pack:'
+
+-- mine.jar --
+not really a jar
+-- pick --
+1

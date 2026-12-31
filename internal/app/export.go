@@ -22,7 +22,7 @@ type ExportRequest struct {
 // when entries are blocked.
 func (d *Deps) Export(ctx context.Context, q ExportRequest) (pkgio.Report, error) {
 	none := pkgio.Report{Target: q.Target, Output: "", Bundled: []pkgio.Bundled{}, Blocked: nil, Warnings: nil, NeedsKey: nil, Manual: nil}
-	p, err := openFrom(q.WorkDir)
+	p, err := d.openFrom(q.WorkDir)
 	if err != nil {
 		return none, err
 	}

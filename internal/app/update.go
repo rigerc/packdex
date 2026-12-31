@@ -26,7 +26,7 @@ type UpdateResult struct {
 // accepts unmet requirements and declared incompatibilities.
 func (d *Deps) Update(ctx context.Context, dir string, keys []string, check, force bool) (UpdateResult, []model.Warning, error) {
 	out := UpdateResult{Check: check, Changes: []Change{}, Skipped: []Skipped{}}
-	pack, err := openFrom(dir)
+	pack, err := d.openFrom(dir)
 	if err != nil {
 		return out, nil, err
 	}

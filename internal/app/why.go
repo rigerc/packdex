@@ -22,7 +22,7 @@ type WhyResult struct {
 // Why explains what needs key.
 func (d *Deps) Why(_ context.Context, dir, key string) (WhyResult, []model.Warning, error) {
 	out := WhyResult{Key: key, Requested: false, Paths: [][]string{}}
-	pack, err := openFrom(dir)
+	pack, err := d.openFrom(dir)
 	if err != nil {
 		return out, nil, err
 	}

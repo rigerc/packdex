@@ -3,7 +3,9 @@ package app
 import (
 	"context"
 	"errors"
+	"io"
 	"maps"
+	"os"
 	"path/filepath"
 	"slices"
 
@@ -50,7 +52,7 @@ type SiteResult struct {
 // It changes nothing in the packs themselves.
 func (d *Deps) Site(ctx context.Context, q SiteRequest) (SiteResult, []model.Warning, error) {
 	out := SiteResult{Output: "", Front: "", Pages: []SitePage{}}
-	packs, err := openSitePacks(q)
+	packs, err := d.openSitePacks(q)
 	if err != nil {
 		return out, nil, err
 	}
@@ -102,7 +104,7 @@ func (d *Deps) sitePage(ctx context.Context, p *Pack, progress Progress) (site.P
 	if err := p.CheckLock(); err != nil {
 		return none, nil, err
 	}
-	files, err := install.PackFiles(p.Dir)
+	files, err := siteFiles(p.Dir)
 	if err != nil {
 		return none, nil, err
 	}
@@ -114,6 +116,36 @@ func (d *Deps) sitePage(ctx context.Context, p *Pack, progress Progress) (site.P
 		return none, warnings, err
 	}
 	return site.NewPage(site.Input{Manifest: p.Manifest, Lock: p.Lock, Details: details, Files: files}), warnings, nil
+}
+
+// siteFiles lists the files that the pack brings itself, with the content of those
+// whose settings the page shows.
+func siteFiles(packDir string) ([]site.File, error) {
+	files, err := install.PackFiles(packDir)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]site.File, len(files))
+	for i, f := range files {
+		out[i] = site.File{Path: f.Path, Side: f.Side, Data: nil}
+		if !site.HasSettings(f.Path) {
+			continue
+		}
+		if out[i].Data, err = readStart(f.Local, site.MaxSettings+1); err != nil {
+			return nil, &model.Error{Code: model.CodeInternal, Message: "cannot read " + f.Local, Hint: "", Entries: nil, Err: err}
+		}
+	}
+	return out, nil
+}
+
+// readStart reads at most limit bytes of a file.
+func readStart(file string, limit int64) ([]byte, error) {
+	f, err := os.Open(file) // #nosec G304 -- a regular file in files/
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = f.Close() }()
+	return io.ReadAll(io.LimitReader(f, limit))
 }
 
 // nameSlugs gives each page its folder, from the name of the pack. When two have
@@ -163,10 +195,13 @@ func (d *Deps) jarNames(ctx context.Context, p *Pack, details map[string]site.De
 	return nil
 }
 
-func openSitePacks(q SiteRequest) ([]*Pack, error) {
+func (d *Deps) openSitePacks(q SiteRequest) ([]*Pack, error) {
 	if len(q.Packs) == 0 {
-		p, err := openFrom(q.WorkDir)
+		p, err := d.openFrom(q.WorkDir)
 		return []*Pack{p}, err
+	}
+	if d.selected != "" {
+		return nil, usage("--pack and pack folders do not go together", "Drop one of the two")
 	}
 	out := make([]*Pack, len(q.Packs))
 	for i, dir := range q.Packs {

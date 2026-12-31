@@ -32,6 +32,7 @@ packdex run server [flags]
   -C, --dir string              run as if started in this folder; a packdex.toml stands for its folder
       --json[=true|false]       print one JSON object on stdout
       --no-input[=true|false]   never prompt; fail when input is missing
+      --pack string             use this pack of the workspace, by its folder name in packs/
   -y, --yes[=true|false]        skip optional prompts (never accepts the EULA)
 ```
 

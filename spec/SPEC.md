@@ -748,14 +748,25 @@ differ.
 | On the page | From |
 |---|---|
 | Name, version, summary, Minecraft, loader | manifest |
+| Settings: `authors`, `license`, `java`, `accept_minecraft` and `server_mods_on_client` | manifest, only those that are set. `local.toml` MUST NOT be used |
 | Project name | The platform, else the lock. For `url` and `local` mods the name that the jar gives itself, else its mod ID |
 | Description, icon | Modrinth, else the catalog |
 | Categories, and the order of well-known mods | Modrinth |
 | Side | Effective side; where that is `both`, the detected side |
 | What a mod needs | `dependencies`, and `requirements` that exactly one other entry meets |
-| Config files | Paths in `files/` |
+| Config files | Paths, sides and settings of the files in `files/` |
 
-- The page MUST NOT show jar names, hashes, download counts or the contents of files. Files in `mods/`,
+- **Config files** are those in `config/`, `defaultconfigs/` and `serverconfig/`, `options.txt`, and settings files at
+  the top of the game folder. A file is listed under the one mod whose ID, else whose key, is the name of a folder or file in
+  its path, ignoring case, punctuation and endings such as `-client`. If no mod or several fit, the page MUST say that the
+  file is not matched. A path is listed once for each side if the sides get different files.
+- The page shows the lines of config files in known text formats, without empty lines and lines that only hold a
+  comment. Comments stay in YAML, in `options.txt` and in files with values over several lines. Files over 256 KiB, or
+  over 32 KiB without comments, are only named, and so are the files of quest mods. packdex does not look for
+  credentials in them: a pack gives these files to every player anyway.
+- All other files in `files/` are listed by path only.
+- A comparison of two packs has a row for each pack setting that a pack on the site has.
+- The page MUST NOT show the names of downloaded jars, hashes, download counts or the contents of files that are not config files. Files in `mods/`,
   `resourcepacks/` and `shaderpacks/` below `files/` are only counted. Hidden files and
   `config/embersquesting/`, whose names give away hidden quests, are left out.
 - Modrinth MUST be asked without the user's token, and the keyring is not opened.
@@ -931,7 +942,7 @@ Codes are stable; messages are not. Progress and logs go to stderr.
 |---|---|
 | 0 | Success, including with warnings |
 | 1 | Other failure |
-| 2 | Wrong usage, unknown command, or invalid `config.toml` |
+| 2 | Wrong usage, unknown command, several packs to choose from (8.2), or invalid `config.toml` |
 | 3 | Invalid or stale manifest or lock, or a file written for a newer packdex |
 | 4 | Could not resolve: no version, conflict, ambiguous, a jar's loader requirement unmet |
 | 5 | Network or platform failure |
@@ -960,6 +971,29 @@ argument, and `info` searches and asks for the project. `play` without a linked 
 or creates one. `capture` without a path asks which of the listed files to copy; none only lists them. `init`
 preselects the newest Minecraft version that the loader has a release for, or that `--loader-version` is for.
 
+### 8.2 Finding the pack
+
+A command that works on a pack uses the first of these:
+
+1. The pack named with `--pack`, from the workspace around the start folder (`--dir` applies first). The name is
+   that of the pack's folder; `packs/` before it is allowed.
+2. The nearest folder with a `packdex.toml`, from the start folder upwards.
+3. A pack of the workspace around the start folder. One pack is used, and `Using packs/<name>` goes to stderr, also
+   with `--json`. With several, a prompt asks (8.1); without prompts the error is `pack_ambiguous`, with the names
+   in `entries`.
+
+The **workspace** is the nearest folder with at least one `packs/<name>/packdex.toml`, from the start folder up to
+the folder that holds `.git`. Outside a Git repository only the start folder itself counts. Nothing deeper than
+that is searched, there is no file that lists packs, and symlinks at `packs`, `packs/<name>` or its `packdex.toml`
+are not followed.
+
+- `--pack` and the workspace choose only the pack. Relative paths still start from the start folder.
+- `search`, `info` and `launcher list` also work without a pack. They use the only pack of a workspace, but with
+  several they go on without one and do not ask. A `--pack` that does not exist is still an error (`pack_not_found`).
+- `install` without a source looks at the origin recorded in the target before 3.
+- `--pack` is a usage error with a source for `install` or with pack folders for `site`. `init`, `import`, `repo` and
+  `config` do not have it. `repo` refuses a folder by 2 alone.
+
 ## 9. Versioning
 
 Manifest `format`, `lock_version` and `state_version` change separately.
@@ -982,7 +1016,7 @@ Manifest `format`, `lock_version` and `state_version` change separately.
 `packdex repo [dir]` writes a **workspace**: a Git repository that holds several independent packs under
 `packs/`, each a normal pack folder with its own `packdex.toml` and `packdex.lock`. The template is built
 into packdex. The workspace holds no pack, no sample mod list and no default Minecraft version; a pack is
-created with `packdex init packs/<name>`.
+created with `packdex init packs/<name>`. Commands find the packs from anywhere in the repository (8.2).
 
 | Written | In Git | Purpose |
 |---|---|---|

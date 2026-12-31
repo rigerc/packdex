@@ -60,7 +60,7 @@ func (d *Deps) Search(ctx context.Context, dir string, o SearchOptions) (SearchR
 		o.Type = model.TypeMod
 	}
 	q := platform.Query{Text: o.Query, Type: o.Type, Minecraft: "", Loader: "", Limit: o.Limit}
-	pack, err := openFrom(dir)
+	pack, err := d.openIfClear(dir)
 	switch {
 	case model.CodeOf(err) == model.CodePackNotFound:
 	case err != nil:

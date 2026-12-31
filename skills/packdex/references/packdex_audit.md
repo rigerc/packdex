@@ -10,6 +10,7 @@ packdex audit [flags]
 
 ```
   -h, --help[=true|false]     help for audit
+      --pack string           use this pack of the workspace, by its folder name in packs/
       --strict[=true|false]   fail when anything is found
 ```
 

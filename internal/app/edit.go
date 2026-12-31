@@ -74,15 +74,6 @@ func sameFile(a, b lock.Entry) bool {
 	return a.Source == b.Source && x.FileID == y.FileID && x.Filename == y.Filename && x.Hashes.SHA512 == y.Hashes.SHA512
 }
 
-// openFrom opens the pack that dir is in.
-func openFrom(dir string) (*Pack, error) {
-	root, err := FindPack(dir)
-	if err != nil {
-		return nil, err
-	}
-	return OpenPack(root)
-}
-
 // setEntry edits packdex.toml in memory.
 func (p *Pack) setEntry(t model.Type, key string, e manifest.Entry) error {
 	src, err := manifest.SetEntry(p.Source, t, key, e)

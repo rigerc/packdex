@@ -14,6 +14,7 @@ packdex export [modrinth|curseforge|server|packdex] [flags]
 ```
       --check[=true|false]    report only; write nothing
   -h, --help[=true|false]     help for export
+      --pack string           use this pack of the workspace, by its folder name in packs/
       --strict[=true|false]   treat license and pairing warnings as errors
 ```
 

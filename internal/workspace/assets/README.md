@@ -50,7 +50,7 @@ Discover projects:
 
 ## Common operations
 
-Run these commands from the relevant pack directory:
+Run these commands from the relevant pack directory, or add `--pack <name>` anywhere else in the workspace:
 
 ```bash
 packdex add <mod-id>

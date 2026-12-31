@@ -20,6 +20,7 @@ packdex java [flags]
 
 ```
   -h, --help[=true|false]   help for java
+      --pack string         use this pack of the workspace, by its folder name in packs/
 ```
 
 ### Options inherited from parent commands

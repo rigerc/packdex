@@ -20,4 +20,4 @@ packdex site packs/<pack-name> --open
 
 Run `packdex repo --pages` in the workspace to add `.github/workflows/site.yml`, which builds the site and deploys it to GitHub Pages. The workflow only runs for public repositories and installs the pinned packdex build through `.github/actions/setup-packdex`. Enable Pages with GitHub Actions as the publishing source in repository settings.
 
-Review generated pages and links before publishing. Project names, metadata, mod listings, and links may be public. Keep generated output dedicated to the site because Packdex may replace it when rebuilding.
+Review generated pages and links before publishing. Project names, metadata, mod listings, links, and the settings in config files (also server-only ones) may be public. Packdex does not look for passwords or tokens in them. Keep generated output dedicated to the site because Packdex may replace it when rebuilding.

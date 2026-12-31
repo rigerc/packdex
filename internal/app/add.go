@@ -121,7 +121,7 @@ func (d *Deps) Add(ctx context.Context, dir string, o AddOptions) (AddResult, []
 	if err := o.check(); err != nil {
 		return out, nil, err
 	}
-	pack, err := openFrom(dir)
+	pack, err := d.openFrom(dir)
 	if err != nil {
 		return out, nil, err
 	}

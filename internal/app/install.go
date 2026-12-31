@@ -95,7 +95,7 @@ func (d *Deps) install(ctx context.Context, q InstallRequest, hold installHold) 
 	if q.To != "" {
 		q.To = absFrom(q.WorkDir, q.To)
 	}
-	src, err := findSource(q)
+	src, err := d.findSource(q)
 	if err != nil {
 		return res, nil, err
 	}
@@ -281,13 +281,20 @@ func visible(a install.Action) (InstallAction, bool) {
 	return InstallAction{Op: a.Op, Path: a.Path, Entry: entry}, true
 }
 
-// findSource applies: the named source, else the pack around the working
-// folder, else the origin recorded in the target.
-func findSource(q InstallRequest) (packSource, error) {
+// findSource applies: the named source, else the pack chosen with SelectPack or
+// around the working folder, else the origin recorded in the target, else a pack
+// of the workspace.
+func (d *Deps) findSource(q InstallRequest) (packSource, error) {
 	if q.Source != "" {
+		if d.selected != "" {
+			return packSource{dir: "", local: false, url: "", ref: "", archive: ""}, usage("--pack and a source do not go together", "Drop one of the two")
+		}
 		return namedSource(q.WorkDir, q.Source, q.Ref)
 	}
-	root, err := FindPack(q.WorkDir)
+	root, err := d.selected, error(nil)
+	if root == "" {
+		root, err = FindPack(q.WorkDir)
+	}
 	if err == nil {
 		return packSource{dir: root, local: true, url: "", ref: "", archive: ""}, nil
 	}
@@ -312,7 +319,10 @@ func findSource(q InstallRequest) (packSource, error) {
 	case found && origin.Type == install.OriginFolder:
 		return packSource{dir: origin.Path, local: false, url: "", ref: "", archive: ""}, nil
 	}
-	return packSource{dir: "", local: false, url: "", ref: "", archive: ""}, err
+	if root, err = d.findPack(q.WorkDir); err != nil {
+		return packSource{dir: "", local: false, url: "", ref: "", archive: ""}, err
+	}
+	return packSource{dir: root, local: true, url: "", ref: "", archive: ""}, nil
 }
 
 // namedSource tells a pack folder and an archive from a Git remote. A file that

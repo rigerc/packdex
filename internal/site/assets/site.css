@@ -66,6 +66,16 @@ h1 { font-size: clamp(3rem, 8vw, 6rem); font-weight: 700; line-height: 0.95; let
 .facts { margin-top: 6px; text-wrap: pretty; }
 .about { max-width: 65ch; margin-top: 12px; }
 .tagline { font-size: 1.125rem; font-weight: 600; }
+/* What packdex.toml recommends and says about the pack. Closed, so that the mods stay in view. */
+.pack-settings { max-width: 84ch; margin-top: 10px; }
+.pack-settings summary { width: fit-content; padding: 6px 0; font-weight: 600; cursor: pointer; }
+.pack-settings summary:hover { text-decoration: underline 2px; text-underline-offset: 3px; }
+.pack-settings summary:focus-visible { outline-color: #ffffff; }
+.pack-settings dl { padding: 4px 0 6px; font-variant-numeric: tabular-nums; }
+.pack-settings dl > div { display: grid; grid-template-columns: minmax(0, 10rem) minmax(0, 1fr); gap: 0 16px; padding: 3px 0; }
+.pack-settings dt { font-weight: 600; }
+.pack-settings dd { overflow-wrap: anywhere; }
+.pack-settings code { display: inline-block; margin-right: 8px; font: 0.875rem/1.5 ui-monospace, "Cascadia Mono", Menlo, Consolas, monospace; }
 .links a:hover, .home a:hover { text-decoration-thickness: 3px; }
 
 /* Search and tabs: a frosted bar that everything else passes under. */
@@ -149,6 +159,8 @@ button.stop { cursor: pointer; }
 .pack { display: flex; flex-direction: column; }
 .pack-facts { order: 1; position: relative; z-index: 1; padding: 6px var(--gutter) 0; font-size: 0.9375rem; }
 .pack-facts span { display: block; font-variant-numeric: tabular-nums; text-wrap: pretty; }
+.pack-facts .pack-settings { margin-top: 4px; }
+.pack-facts .pack-settings dl > div { grid-template-columns: minmax(0, 1fr); padding: 4px 0; }
 .pack-facts .holds { font-weight: 700; font-size: 1.0625rem; }
 
 /* The list: a calm sheet in the reader's own theme. */
@@ -299,6 +311,16 @@ a.name:hover { text-decoration-color: currentColor; }
 .files > ul { columns: 17rem; column-gap: 40px; }
 .files li { font: 0.875rem/1.7 ui-monospace, "Cascadia Mono", Menlo, Consolas, monospace; overflow-wrap: anywhere; }
 .files li { break-inside: avoid; }
+.files > .settings { columns: auto; }
+.settings summary { padding: 3px 0; cursor: pointer; }
+.settings summary:hover { background: var(--hover); }
+/* As far in as the path beside a triangle. */
+.settings p { padding: 3px 0 3px 1.1em; }
+.settings pre {
+  max-height: 60vh; margin: 4px 0 14px 1.1em; padding: 10px 14px; overflow: auto; overflow-wrap: normal;
+  border: 1px solid var(--rule); border-radius: 6px; font: inherit; line-height: 1.5; tab-size: 2;
+}
+.mark { margin-left: 8px; color: var(--soft); font-family: "Cabin", "Gill Sans", "Trebuchet MS", sans-serif; }
 
 .empty { padding: 36px var(--gutter); }
 .also { padding: 20px var(--gutter) 0; }
@@ -339,6 +361,7 @@ a.name:hover { text-decoration-color: currentColor; }
   .chosen { gap: 10px; }
   .chosen .pill { padding: 0 16px; font-size: 1.125rem; letter-spacing: -0.01em; }
   .chosen button { padding: 0 14px; font-size: 0.9375rem; }
+  .pack-settings dl > div { grid-template-columns: minmax(0, 1fr); padding: 5px 0; }
   .comparing .chosen .pill { height: auto; padding-block: 8px; line-height: 1.2; white-space: normal; }
   .versions :is(th, td) { padding-right: 16px; }
 }
