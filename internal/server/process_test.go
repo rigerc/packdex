@@ -15,6 +15,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/rigerc/packdex/internal/crash"
+	"github.com/rigerc/packdex/internal/java"
 	"github.com/rigerc/packdex/internal/loader"
 	"github.com/rigerc/packdex/internal/model"
 )
@@ -73,14 +75,14 @@ func fakeQuery(t *testing.T, mode string) (RunQuery, *recorder) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	fixture, err := filepath.Abs("testdata/run/crash-missing-dependency.txt")
+	fixture, err := filepath.Abs("../crash/testdata/crash-missing-dependency.txt")
 	if err != nil {
 		t.Fatal(err)
 	}
 	env := append(os.Environ(), helperEnv+"=server", fakeMode+"="+mode, fakeReport+"="+fixture)
 	console := newRecorder()
 	return RunQuery{
-		Dir: t.TempDir(), Java: Java{Path: self, Major: 21, Version: "21"}, Settings: model.JavaSettings{}, Loader: "neoforge", LaunchFile: "libraries/args.txt",
+		Dir: t.TempDir(), Java: java.Java{Path: self, Major: 21, Version: "21"}, Settings: model.JavaSettings{}, Loader: "neoforge", LaunchFile: "libraries/args.txt",
 		Args: nil, Env: env, Stdin: nil, Console: console, Check: true, Timeout: patience, Grace: patience, Now: nil,
 	}, console
 }
@@ -165,6 +167,7 @@ func TestRunCheckStopsOnceReady(t *testing.T) {
 
 func TestRunOutcomes(t *testing.T) {
 	const reason = "Mod jei requires mezz_config 0.6.10 or above, and below 1.0.0; Currently, mezz_config is not installed"
+	const suspected = "Suspected mod: jei (jei-1.21.1-neoforge-19.76.1.484.jar)"
 	const report = "crash-reports/crash-2026-12-29_21.11.35-fml.txt"
 	for _, tc := range []struct {
 		mode    string
@@ -173,8 +176,8 @@ func TestRunOutcomes(t *testing.T) {
 		reasons []string
 		tail    string
 	}{
-		{"missing", flags{ready: false, stopped: false, timedOut: false, killed: false}, report, []string{reason}, "Failed to start"},
-		{"crash-on-stop", flags{ready: true, stopped: true, timedOut: false, killed: false}, report, []string{reason}, "Stopping"},
+		{"missing", flags{ready: false, stopped: false, timedOut: false, killed: false}, report, []string{reason, suspected}, "Failed to start"},
+		{"crash-on-stop", flags{ready: true, stopped: true, timedOut: false, killed: false}, report, []string{reason, suspected}, "Stopping"},
 		{"exit-on-stop", flags{ready: true, stopped: true, timedOut: false, killed: false}, "",
 			[]string{"the server ended with exit status 3"}, "Stopping"},
 		{"jvm", flags{ready: false, stopped: false, timedOut: false, killed: false}, "",
@@ -197,7 +200,7 @@ func TestRunOutcomes(t *testing.T) {
 
 func TestRunIgnoresAnEarlierReport(t *testing.T) {
 	q, _ := fakeQuery(t, "ok")
-	old := filepath.Join(q.Dir, crashDir, "crash-old-fml.txt")
+	old := filepath.Join(q.Dir, "crash-reports", "crash-old-fml.txt")
 	write(t, old, "\tFailure message: from last week\n")
 	// Newer than anything written during the run: the clock must not decide.
 	future := time.Now().Add(time.Hour)
@@ -430,7 +433,7 @@ func TestRunLongLine(t *testing.T) {
 	if n := len(console.String()); n < 4<<20 {
 		t.Errorf("console has %d bytes", n)
 	}
-	if len(r.Tail[0]) != maxTextRune {
+	if len(r.Tail[0]) != crash.MaxText {
 		t.Errorf("first tail line has %d bytes", len(r.Tail[0]))
 	}
 }

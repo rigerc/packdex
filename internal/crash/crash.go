@@ -1,4 +1,7 @@
-package server
+// Package crash finds and reads Minecraft's crash reports, and what a loader
+// prints when it refuses to start, and extracts the reasons. Mods write this
+// text, so it is not trusted.
+package crash
 
 import (
 	"io"
@@ -6,6 +9,7 @@ import (
 	"os"
 	"path"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 	"unicode"
@@ -17,7 +21,9 @@ const (
 	crashDir    = "crash-reports"
 	crashLimit  = 1 << 20 // bytes of a report that are read
 	maxReasons  = 20
-	maxTextRune = 500 // of a reason or a tail line
+	maxSuspects = 5
+	// MaxText is the most characters that CleanText keeps.
+	MaxText = 500
 )
 
 // Names outside this set are ignored: the path is printed, and mods write here.
@@ -29,9 +35,13 @@ type stamp struct {
 	size     int64
 }
 
-// crashReports lists the regular report files in dir, keyed by path relative to it.
-func crashReports(dir string) map[string]stamp {
-	found := map[string]stamp{}
+// Reports are the report files of a game folder at one moment, keyed by path
+// relative to it, with forward slashes.
+type Reports map[string]stamp
+
+// List lists the regular report files of the game folder dir.
+func List(dir string) Reports {
+	found := Reports{}
 	root, err := os.OpenRoot(dir)
 	if err != nil {
 		return found
@@ -53,11 +63,12 @@ func crashReports(dir string) map[string]stamp {
 	return found
 }
 
-// newReport is the newest report that was not there, as it is now, in before.
-func newReport(dir string, before map[string]stamp) string {
+// Newest is the newest report that was not there, as it is now, in before, and
+// "" when there is none.
+func Newest(dir string, before Reports) string {
 	best := ""
 	var newest time.Time
-	for name, now := range crashReports(dir) {
+	for name, now := range List(dir) {
 		old, known := before[name]
 		if known && old.size == now.size && old.modified.Equal(now.modified) {
 			continue
@@ -69,8 +80,21 @@ func newReport(dir string, before map[string]stamp) string {
 	return best
 }
 
-// readReport reads the start of a report without following a link.
-func readReport(dir, name string) string {
+// NewestSince is the newest report written at since or later, and "" when there
+// is none.
+func NewestSince(dir string, since time.Time) string {
+	before := List(dir)
+	for name, report := range before {
+		if !report.modified.Before(since) {
+			delete(before, name)
+		}
+	}
+	return Newest(dir, before)
+}
+
+// Read reads the start of a report without following a link. It returns "" for
+// a report that it cannot read safely.
+func Read(dir, name string) string {
 	root, err := os.OpenRoot(dir)
 	if err != nil {
 		return ""
@@ -96,17 +120,18 @@ func readReport(dir, name string) string {
 	return string(data)
 }
 
-// failureReader finds in the console why Fabric Loader refused to start, since
+// FailureReader finds in the console why Fabric Loader refused to start, since
 // it writes no crash report. The exception's text has a few titles, each with a
 // list; the last list has the details. The titles are in the user's language, so
-// only the form counts.
-type failureReader struct {
+// only the form counts. The zero value is ready to use.
+type FailureReader struct {
 	inside  bool // in the exception's text
 	last    bool // the line before was an item of the list
 	reasons []string
 }
 
-func (f *failureReader) read(line string) {
+// Read looks at the next console line, without colour codes.
+func (f *FailureReader) Read(line string) {
 	if strings.HasPrefix(line, "net.fabricmc.loader.impl.FormattedException: ") {
 		f.inside, f.last, f.reasons = true, false, nil
 		return
@@ -131,6 +156,11 @@ func (f *failureReader) read(line string) {
 	}
 }
 
+// Reasons are the failure messages read so far, at most 20.
+func (f *FailureReader) Reasons() []string {
+	return f.reasons
+}
+
 // quiltFailures finds the errors in a report of Quilt Loader: blocks that begin
 // with a line such as "-- Error 1 --", then the message.
 func quiltFailures(lines []string) []string {
@@ -140,7 +170,7 @@ func quiltFailures(lines []string) []string {
 	}
 	wanted := false
 	for _, line := range lines {
-		text := cleanText(line)
+		text := CleanText(line)
 		switch {
 		case strings.HasPrefix(text, "-- "):
 			wanted = strings.HasPrefix(text, "-- Error ")
@@ -151,34 +181,45 @@ func quiltFailures(lines []string) []string {
 	return reasons
 }
 
-// crashReasons finds what a report blames: the loader's loading failures, or else
-// the description and exception of an ordinary crash.
-func crashReasons(report string) []string {
+// Reasons finds what a report blames: the loader's loading failures, or else
+// the description and exception of an ordinary crash, and the suspected mods
+// that the report names. There are at most 20.
+func Reasons(report string) []string {
 	lines := strings.Split(report, "\n")
+	var reasons []string
 	if failures := loadingFailures(lines); len(failures) > 0 {
-		return failures
-	}
-	if failures := quiltFailures(lines); len(failures) > 0 {
-		return failures
-	}
-	for i, line := range lines {
-		description, ok := strings.CutPrefix(line, "Description:")
-		if !ok {
-			continue
-		}
-		reason := cleanText(description)
-		for _, next := range lines[i+1:] {
-			if exception := cleanText(next); exception != "" {
-				reason = clip(reason + ": " + exception)
-				break
+		reasons = failures
+	} else if failures := quiltFailures(lines); len(failures) > 0 {
+		reasons = failures
+	} else {
+		for i, line := range lines {
+			description, ok := strings.CutPrefix(line, "Description:")
+			if !ok {
+				continue
 			}
+			reason := CleanText(description)
+			for _, next := range lines[i+1:] {
+				if exception := CleanText(next); exception != "" {
+					reason = clip(reason + ": " + exception)
+					break
+				}
+			}
+			if reason != "" {
+				reasons = []string{reason}
+			}
+			break
 		}
-		if reason == "" {
-			return nil
-		}
-		return []string{reason}
 	}
-	return nil
+	for _, mod := range SuspectedMods(report) {
+		if len(reasons) >= maxReasons {
+			break
+		}
+		entry := "Suspected mod: " + mod
+		if !slices.Contains(reasons, entry) {
+			reasons = append(reasons, entry)
+		}
+	}
+	return reasons
 }
 
 func loadingFailures(lines []string) []string {
@@ -191,14 +232,14 @@ func loadingFailures(lines []string) []string {
 			continue
 		}
 		indent := len(lines[i]) - len(text)
-		parts := []string{cleanText(message)}
+		parts := []string{CleanText(message)}
 		// Continuation lines are indented further than the line they continue.
 		for ; i+1 < len(lines); i++ {
 			next := strings.TrimLeft(lines[i+1], " \t")
 			if len(lines[i+1])-len(next) <= indent {
 				break
 			}
-			if part := cleanText(next); part != "" && len(parts) < 8 {
+			if part := CleanText(next); part != "" && len(parts) < 8 {
 				parts = append(parts, part)
 			}
 		}
@@ -218,9 +259,12 @@ func cutFold(s, prefix string) (string, bool) {
 	return s[len(prefix):], true
 }
 
-// cleanText makes text written by a mod safe to print: no escape sequences,
-// control or invisible formatting characters, and not too long.
-func cleanText(s string) string {
+// CleanText makes text written by a mod safe to print: no escape sequences,
+// control or invisible formatting characters, and at most MaxText characters.
+func CleanText(s string) string { return clip(cleanLine(s)) }
+
+// cleanLine is CleanText without the length limit, for reading a whole line.
+func cleanLine(s string) string {
 	s = ansi.Strip(strings.ToValidUTF8(s, ""))
 	s = strings.Map(func(r rune) rune {
 		switch {
@@ -231,13 +275,13 @@ func cleanText(s string) string {
 		}
 		return r
 	}, s)
-	return clip(strings.TrimSpace(s))
+	return strings.TrimSpace(s)
 }
 
 func clip(s string) string {
 	runes := 0
 	for i := range s {
-		if runes == maxTextRune {
+		if runes == MaxText {
 			return s[:i]
 		}
 		runes++

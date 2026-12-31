@@ -15,6 +15,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/rigerc/packdex/internal/crash"
 	"github.com/rigerc/packdex/internal/loader"
 	"github.com/rigerc/packdex/internal/model"
 )
@@ -74,7 +75,7 @@ func Run(ctx context.Context, q RunQuery) (RunResult, error) {
 	ctx, release := withHangup(ctx)
 	defer release()
 
-	before := crashReports(q.Dir)
+	before := crash.List(q.Dir)
 	started := now()
 	p, err := start(q)
 	if err != nil {
@@ -139,9 +140,9 @@ func Run(ctx context.Context, q RunQuery) (RunResult, error) {
 	}
 
 	result.Tail = p.output.tail
-	result.Reasons = p.output.failure.reasons
-	if result.CrashReport = newReport(q.Dir, before); result.CrashReport != "" {
-		if reasons := crashReasons(readReport(q.Dir, result.CrashReport)); len(reasons) > 0 {
+	result.Reasons = p.output.failure.Reasons()
+	if result.CrashReport = crash.Newest(q.Dir, before); result.CrashReport != "" {
+		if reasons := crash.Reasons(crash.Read(q.Dir, result.CrashReport)); len(reasons) > 0 {
 			result.Reasons = reasons
 		}
 	}
@@ -279,7 +280,7 @@ func start(q RunQuery) (*process, error) {
 	p := &process{
 		tree: tree, exited: make(chan error, 1), stop: make(chan struct{}), quit: make(chan struct{}),
 		fed: make(chan struct{}), drained: make(chan struct{}),
-		output: &console{out: out, ready: make(chan struct{}), readyLine: installed.ReadyLine(), found: false, line: nil, tail: nil, failure: failureReader{inside: false, last: false, reasons: nil}},
+		output: &console{out: out, ready: make(chan struct{}), readyLine: installed.ReadyLine(), found: false, line: nil, tail: nil, failure: crash.FailureReader{}},
 		pipe:   read, input: input, stdin: readInput(q.Stdin), finished: false,
 	}
 	go func() { p.exited <- cmd.Wait() }()
@@ -418,7 +419,7 @@ type console struct {
 	// readyLine matches the line that reports it.
 	readyLine *regexp.Regexp
 	// failure collects why the loader refused to start.
-	failure failureReader
+	failure crash.FailureReader
 	found   bool
 	line    []byte // the start of the current line, at most lineLimit
 	tail    []string
@@ -456,7 +457,7 @@ func (c *console) scan(chunk string) {
 }
 
 func (c *console) endLine() {
-	line := cleanText(string(c.line))
+	line := crash.CleanText(string(c.line))
 	c.line = c.line[:0]
 	if line == "" {
 		return
@@ -465,7 +466,7 @@ func (c *console) endLine() {
 		c.found = true
 		close(c.ready)
 	}
-	c.failure.read(line)
+	c.failure.Read(line)
 	if len(c.tail) == tailLines {
 		c.tail = append(c.tail[:0], c.tail[1:]...)
 	}

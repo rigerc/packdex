@@ -62,7 +62,7 @@ func (r *runner) runServer() *cobra.Command {
 				q.Stdin = r.env.Stdin
 			}
 			// --yes does not reach this: only the user can accept the EULA.
-			if r.canPrompt() {
+			if r.mayAsk() {
 				q.Confirm = r.confirmEULA
 			}
 			res, warnings, err := d.RunServer(ctx, q)
@@ -97,12 +97,17 @@ func (r *runner) confirmEULA(ctx context.Context, url string) (bool, error) {
 		line string
 		err  error
 	}
+	// What an earlier question has read ahead still counts.
+	in := r.env.Stdin
+	if p, ok := r.prompter.(plainPrompt); ok {
+		in = p.in
+	}
 	done := make(chan answer, 1)
 	go func() {
 		var line []byte
 		b := make([]byte, 1)
 		for len(line) < 16 {
-			n, err := r.env.Stdin.Read(b)
+			n, err := in.Read(b)
 			if n > 0 && b[0] == '\n' {
 				break
 			}

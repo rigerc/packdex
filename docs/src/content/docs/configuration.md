@@ -22,8 +22,9 @@ concurrency = 8
 
 | Setting | Default | Meaning |
 |---|---|---|
-| `java_paths` | empty | Java programs to try first for `run server`, as absolute paths |
-| `accept_eula` | `false` | Accept Minecraft's EULA for `run server` without the flag |
+| `java_paths` | empty | Java programs to try first for `run server` and `play`, as absolute paths |
+| `accept_eula` | `false` | Accept Minecraft's EULA for `run server` and `play` without the flag |
+| `player_name` | empty | The name `play` gives an offline player: 3 to 16 characters of A-Z, a-z, 0-9 and `_` |
 | `launchers.<name>.command` | on `PATH` | List: program and leading arguments for the launcher, such as `["flatpak", "run", "org.prismlauncher.PrismLauncher"]` |
 | `launchers.<name>.dir` | system launcher folder | Launcher data folder, an absolute path |
 | `catalog` | `auto` | Where to look projects up: `auto` uses ModDex and falls back to the platforms, `moddex` fails instead of falling back, `direct` never calls ModDex |

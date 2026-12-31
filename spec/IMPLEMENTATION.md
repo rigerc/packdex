@@ -73,7 +73,11 @@ internal/pkgio/             importers and exporters
 internal/license/           bundling decision
 internal/site/              web page of a pack: projects, needs, themes, config files; no network code
 internal/launcher/          Launcher interface, registry and helpers; prism/ (1.16); pandora/ and cmdlauncher/ (1.17-1.18)
-internal/server/            Java choice, loader install, EULA, start and watch
+internal/java/              Java version of a Minecraft version, and finding that Java
+internal/game/              own client launcher: shared game files, loader client, offline player, start
+internal/installer/         verified download and run of a loader installer
+internal/crash/             crash reports and loader refusals: find, read, extract reasons
+internal/server/            loader install, EULA, start and watch
 ```
 
 Imports point downwards only: `cli` → `app` → the rest → `model`. No global state and no `init`
@@ -363,3 +367,4 @@ in CI with longer runs nightly.
 8. Fabric and Quilt packs: [PLAN-fabric-quilt.md](PLAN-fabric-quilt.md) (done).
 9. Memory estimate for packs, `packdex memory`: [PLAN-memory.md](PLAN-memory.md) (built, constants not measured).
 10. Default options for packs: [PLAN-default-options.md](PLAN-default-options.md) (built, launchers not tried).
+11. A launcher of our own and a desktop app for several packs: [PLAN-desktop.md](PLAN-desktop.md) (agreed, in progress).

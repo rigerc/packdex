@@ -1,14 +1,14 @@
 //go:build !windows
 
-package server
+package installer
 
 import (
 	"os/exec"
 	"syscall"
 )
 
-// loaderKillWhole makes cancelling cmd end everything it started.
-func loaderKillWhole(cmd *exec.Cmd) {
+// killWhole makes cancelling cmd end everything it started.
+func killWhole(cmd *exec.Cmd) {
 	attr := new(syscall.SysProcAttr)
 	attr.Setpgid = true
 	cmd.SysProcAttr = attr

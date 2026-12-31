@@ -6,24 +6,20 @@ import (
 	"context"
 	"io"
 	"net/http"
-	"os"
 	"path/filepath"
 	"time"
 
 	"github.com/rigerc/packdex/internal/catalog"
-	"github.com/rigerc/packdex/internal/catalog/direct"
-	"github.com/rigerc/packdex/internal/catalog/moddex"
 	"github.com/rigerc/packdex/internal/fetch"
 	"github.com/rigerc/packdex/internal/httpx"
+	"github.com/rigerc/packdex/internal/java"
 	"github.com/rigerc/packdex/internal/launcher"
 	"github.com/rigerc/packdex/internal/loader"
 	"github.com/rigerc/packdex/internal/model"
 	"github.com/rigerc/packdex/internal/platform"
 	"github.com/rigerc/packdex/internal/platform/curseforge"
 	"github.com/rigerc/packdex/internal/platform/github"
-	"github.com/rigerc/packdex/internal/platform/modrinth"
 	"github.com/rigerc/packdex/internal/secrets"
-	"github.com/rigerc/packdex/internal/sysmem"
 	"github.com/rigerc/packdex/internal/userconfig"
 )
 
@@ -41,7 +37,10 @@ type Endpoints struct {
 	Transport http.RoundTripper
 }
 
-// Deps is everything a command needs from outside.
+// Deps is everything a command needs from outside. It serves one operation at a
+// time and must not be used from several goroutines at once: what it remembers
+// about packs is not locked, and its clients keep every answer for as long as it
+// lives. Make one for each operation; see Session.
 type Deps struct {
 	Version string
 	Config  userconfig.Config
@@ -81,6 +80,13 @@ type Deps struct {
 	// endpoints keeps the test base URLs; only the ones the app reads later
 	// are kept here.
 	endpoints Endpoints
+	// GameDir is the folder of the game files that packdex's own launcher shares
+	// between packs; "" when it cannot be found.
+	GameDir string
+	// gameOS and gameArch are the system the game would run on, and findJava
+	// finds its Java. Tests replace them.
+	gameOS, gameArch string
+	findJava         func(context.Context, java.Query) (java.Java, []model.Warning, error)
 	// launchers overrides the launcher registry in tests; nil uses the real
 	// adapters.
 	launchers *launcher.Registry
@@ -94,51 +100,9 @@ const modrinthPerMinute = 280
 // many requests it allows, and blocks a key for some time when there are too many.
 const curseforgePerMinute = 120
 
-// NewDeps wires the real clients.
+// NewDeps wires the real clients for one command in a process of its own.
 func NewDeps(version string, cfg userconfig.Config, configPath string, ep Endpoints) (*Deps, error) {
-	cache := cfg.CacheDir
-	if cache == "" {
-		dir, err := os.UserCacheDir()
-		if err != nil {
-			return nil, &model.Error{Code: model.CodeInternal, Message: "cannot find the user cache folder", Hint: "Set cache_dir with packdex config set", Entries: nil, Err: err}
-		}
-		cache = filepath.Join(dir, "packdex")
-	}
-	agent := "packdex/" + version
-	options := func(name string, retries int) httpx.Options {
-		dir := ""
-		if name != "" {
-			dir = filepath.Join(cache, "http", name)
-		}
-		return httpx.Options{UserAgent: agent, Timeout: 0, Retries: retries, MaxRetryAfter: 0, PerMinute: 0, ResetHeader: "", CacheDir: dir, Transport: ep.Transport, Sleep: nil, Now: nil}
-	}
-	client := func(name string, retries int) *httpx.Client { return httpx.New(options(name, retries)) }
-
-	limited := options("modrinth", 0)
-	limited.PerMinute, limited.ResetHeader = modrinthPerMinute, "X-Ratelimit-Reset"
-	mrClient := httpx.New(limited)
-	mr := modrinth.New(mrClient, ep.Modrinth, cfg.Credentials.ModrinthToken)
-	slow := options("curseforge", 0)
-	slow.PerMinute = curseforgePerMinute
-	cf := curseforge.New(httpx.New(slow), ep.CurseForge, cfg.Credentials.CurseForgeAPIKey)
-	platforms := map[model.Source]platform.Platform{model.Modrinth: mr}
-	if cfg.Credentials.CurseForgeAPIKey != "" {
-		platforms[model.CurseForge] = cf
-	}
-
-	// Auto owns waiting and falling back, so this client must not retry.
-	md := moddex.New(client("moddex", -1), ep.ModDex, cfg.Credentials.ModDexToken)
-	md.Version = version
-	auto := catalog.NewAuto(md, direct.New(platforms, []model.Source{model.Modrinth, model.CurseForge}),
-		catalog.AutoOptions{Mode: catalog.Mode(cfg.Catalog), Timeout: 0, Sleep: nil, Now: nil, HasToken: cfg.Credentials.ModDexToken != ""})
-
-	return &Deps{
-		Version: version, Config: cfg, ConfigPath: configPath, Secrets: secrets.None{}, Platforms: platforms, CurseForge: cf,
-		GitHub: github.New(client("github", 0), ep.GitHub, cfg.Credentials.GitHubToken), Catalog: auto,
-		Loader: loader.New(client("", 0), loader.Endpoints{NeoForge: ep.NeoForge, Fabric: ep.Fabric, Quilt: ep.Quilt}), Now: time.Now,
-		public: modrinth.New(mrClient, ep.Modrinth, ""),
-		files:  client("", 0), cacheDir: cache, endpoints: ep, totalMemory: sysmem.Total,
-	}, nil
+	return NewSession(version, configPath, ep).Deps(cfg)
 }
 
 // Fetcher returns a downloader. packDir resolves local jars and may be "".

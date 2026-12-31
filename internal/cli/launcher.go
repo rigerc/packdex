@@ -2,6 +2,7 @@ package cli
 
 import (
 	"context"
+	"errors"
 	"strings"
 
 	"github.com/spf13/cobra"
@@ -156,40 +157,60 @@ func (r *runner) playCommand() *cobra.Command {
 	q := app.PlayRequest{}
 	cmd := &cobra.Command{
 		Use:   "play",
-		Short: "Install into the linked launcher instance and start it",
-		Long: "Install this pack into the launcher instance linked with packdex launcher link or\n" +
-			"create, then ask the launcher to start it. The launcher owns the account,\n" +
-			"Java and the game process. Without a link and with prompts allowed, packdex asks\n" +
-			"which instance to link, or creates one.\n\n" +
-			"An instance that packdex created also gets the client settings of packdex java,\n" +
-			"except where you changed them in the launcher. When no memory is set and the\n" +
-			"instance has less than packdex memory estimates, play warns and changes nothing.",
+		Short: "Install this pack and start the game",
+		Long: "Install the client side of this pack and start the game.\n\n" +
+			"A pack that is linked to a launcher instance with packdex launcher link or\n" +
+			"create is installed into it, and the launcher starts it. The launcher owns the\n" +
+			"account, Java and the game process. An instance that packdex created also gets\n" +
+			"the client settings of packdex java, except where you changed them in the\n" +
+			"launcher. When no memory is set and the instance has less than packdex memory\n" +
+			"estimates, play warns and changes nothing.\n\n" +
+			"Without a link, packdex starts the game itself, as an offline player: there is\n" +
+			"no sign-in, you still need to own Minecraft, and servers that check accounts\n" +
+			"refuse you. So far this works for NeoForge on Linux on x86-64; for other packs\n" +
+			"packdex asks which instance to link. The pack is installed into run/client,\n" +
+			"Minecraft and NeoForge into a folder that all packs share, and play waits until\n" +
+			"the game ends. A pack that was played once starts again without a network. When\n" +
+			"the exact Java version is not installed, play downloads Eclipse Adoptium's\n" +
+			"Temurin JRE into the shared folder and reuses it afterwards.",
 		Args: cobra.NoArgs,
 	}
 	cmd.RunE = func(cmd *cobra.Command, _ []string) error {
+		for name, value := range map[string]string{"launcher": q.Launcher, "player": q.Player} {
+			if cmd.Flags().Changed(name) && value == "" {
+				return errors.New("--" + name + " is empty")
+			}
+		}
+		if q.Prepare && (q.Detach || q.World != "" || q.Server != "") {
+			return errors.New("--prepare does not start the game, so it takes no --detach, --world or --server")
+		}
 		return r.do(cmd, func(ctx context.Context, d *app.Deps) (Output, error) {
 			q.WorkDir, q.Environ, q.Streams = r.env.Dir, r.env.Environ, r.launcherStreams()
 			q.Progress = r.progress()
+			// --yes does not reach this: only the user can accept the EULA.
+			if r.mayAsk() {
+				q.Confirm = r.confirmEULA
+			}
 			var created []model.Warning
 			// Flags that contradict each other fail before anything is asked.
 			if r.mayAsk() && (q.World == "" || q.Server == "") {
-				linked, err := d.LauncherLinked(r.env.Dir)
-				if err == nil && !linked {
-					created, err = r.linkInstance(ctx, d)
-				}
-				if err != nil {
+				var err error
+				if created, err = r.askForPlay(ctx, d, &q); err != nil {
 					return Output{Data: nil, Text: nil, Warnings: nil}, err
 				}
 			}
 			res, warnings, err := d.Play(ctx, q)
 			warnings = append(created, warnings...)
 			out := Output{Data: nil, Text: nil, Warnings: warnings}
-			if err != nil {
+			// A game that ended badly still has a result.
+			if err != nil && !res.Started {
 				return out, err
 			}
 			out.Data = JSON[app.PlayResult]{res}
-			out.Text = text(func(p *printer) { playText(p, res) })
-			return out, nil
+			if err == nil {
+				out.Text = text(func(p *printer) { playText(p, res, q.Prepare) })
+			}
+			return out, err
 		})
 	}
 	f := cmd.Flags()
@@ -197,10 +218,52 @@ func (r *runner) playCommand() *cobra.Command {
 	f.StringVar(&q.Server, "server", "", "join this server address")
 	f.BoolVar(&q.Frozen, "frozen", false, "fail instead of updating a stale lock")
 	f.BoolVar(&q.IgnoreMissingMods, "ignore-missing-mods", false, "start although a jar needs a mod that the pack lacks")
+	f.StringVar(&q.Launcher, "launcher", "", "packdex for its own launcher, or the pack's linked launcher")
+	f.StringVar(&q.Player, "player", "", "the player's name for this run, instead of player_name")
+	f.BoolVar(&q.AcceptEULA, "accept-eula", false, "accept Minecraft's EULA")
+	f.BoolVar(&q.Prepare, "prepare", false, "get everything to play without a network, and do not start")
+	f.BoolVar(&q.Detach, "detach", false, "return once the game has started")
 	return cmd
 }
 
-func playText(p *printer, res app.PlayResult) {
+// askForPlay asks what play lacks: an instance for a pack that packdex cannot
+// start itself, or else the player's name, which is saved.
+func (r *runner) askForPlay(ctx context.Context, d *app.Deps, q *app.PlayRequest) ([]model.Warning, error) {
+	linked, err := d.LauncherLinked(r.env.Dir)
+	if err != nil {
+		return nil, err
+	}
+	own := q.Launcher == string(model.LauncherPackdex)
+	if !own && (q.Launcher != "" || linked) {
+		return nil, nil
+	}
+	supported, err := d.OwnLauncherSupports(r.env.Dir)
+	if err != nil {
+		return nil, err
+	}
+	if !supported {
+		// Flags of the own launcher ask for it, and Play says why it cannot.
+		if own || q.Prepare || q.Detach || q.Player != "" || q.AcceptEULA {
+			return nil, nil
+		}
+		return r.linkInstance(ctx, d)
+	}
+	if q.Prepare || q.Player != "" || d.Config.PlayerName != "" {
+		return nil, nil
+	}
+	name, err := r.prompts().Input(ctx, "Player name (3 to 16 of A-Z, a-z, 0-9 and _; no sign-in)", "")
+	if err != nil || name == "" {
+		return nil, err // Play says that the name is missing
+	}
+	if _, err := d.ConfigSet(ctx, "player_name", name); err != nil {
+		return nil, err
+	}
+	q.Player = name
+	return nil, nil
+}
+
+func playText(p *printer, res app.PlayResult, prepared bool) {
+	own := res.Launcher == string(model.LauncherPackdex)
 	if res.Updated {
 		p.line("Updated instance %s to Minecraft %s and %s %s", res.Instance,
 			showVersion(res.Minecraft), showLoader(res.Loader), showVersion(res.LoaderVersion))
@@ -211,7 +274,20 @@ func playText(p *printer, res app.PlayResult) {
 	} else {
 		p.line("No changes: %s is up to date", res.Path)
 	}
-	p.line("Started %s instance %s", res.Launcher, res.Instance)
+	switch {
+	case !own:
+		p.line("Started %s instance %s", res.Launcher, res.Instance)
+	case prepared:
+		p.line("Prepared Minecraft %s with %s %s: it now starts without a network",
+			res.Minecraft, showLoader(res.Loader), res.LoaderVersion)
+	case res.Game == nil:
+	case res.Game.ExitCode == nil:
+		p.line("Started Minecraft as %s (process %d); its output goes to %s", res.Game.Player, res.Game.PID, res.Game.Log)
+	case res.Game.Stopped != nil && *res.Game.Stopped:
+		p.line("Stopped the game; its output is in %s", res.Game.Log)
+	default:
+		p.line("The game ended; its output is in %s", res.Game.Log)
+	}
 }
 
 // javaApplied reports a change of the instance's Java settings.

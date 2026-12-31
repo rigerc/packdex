@@ -50,6 +50,9 @@ type Options struct {
 	// PerMinute limits the requests of Do client-side; 0 is unlimited. Downloads
 	// do not count, since they come from another host than the API.
 	PerMinute int
+	// Limiter counts the requests of Do together with those of the other
+	// clients that have it. It replaces PerMinute.
+	Limiter *Limiter
 	// ResetHeader names a response header that gives, in seconds, when a rate
 	// limit ends. It stands in for a missing Retry-After. "" is none.
 	ResetHeader string
@@ -110,12 +113,42 @@ func (e *StatusError) Error() string {
 	return fmt.Sprintf("%s answered %d %s", e.Host, e.Status, http.StatusText(e.Status))
 }
 
+// Limiter limits the requests of every Client that shares it, taken together. It
+// is safe for concurrent use.
+type Limiter struct {
+	perMinute int
+
+	mu    sync.Mutex
+	slots []time.Time // start times of the last perMinute requests
+}
+
+// NewLimiter allows perMinute requests in any minute; 0 is unlimited.
+func NewLimiter(perMinute int) *Limiter {
+	return &Limiter{perMinute: perMinute, mu: sync.Mutex{}, slots: nil}
+}
+
+// reserve takes the next slot and returns how long to wait for it.
+func (l *Limiter) reserve(clock func() time.Time) time.Duration {
+	if l.perMinute <= 0 {
+		return 0
+	}
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	now := clock()
+	start := now
+	if len(l.slots) >= l.perMinute {
+		if free := l.slots[0].Add(time.Minute); free.After(start) {
+			start = free
+		}
+		l.slots = l.slots[1:]
+	}
+	l.slots = append(l.slots, start)
+	return start.Sub(now)
+}
+
 // Client is safe for concurrent use.
 type Client struct {
 	opts Options
-
-	mu    sync.Mutex
-	slots []time.Time // start times of the last PerMinute requests
 }
 
 // New builds a Client.
@@ -141,7 +174,10 @@ func New(opts Options) *Client {
 	if opts.Now == nil {
 		opts.Now = time.Now
 	}
-	return &Client{opts: opts, mu: sync.Mutex{}, slots: nil}
+	if opts.Limiter == nil {
+		opts.Limiter = NewLimiter(opts.PerMinute)
+	}
+	return &Client{opts: opts}
 }
 
 // Do sends a request and reads the whole response. Network failures are
@@ -301,21 +337,7 @@ func (c *Client) throttle(ctx context.Context) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	if c.opts.PerMinute <= 0 {
-		return nil
-	}
-	c.mu.Lock()
-	now := c.opts.Now()
-	start := now
-	if len(c.slots) >= c.opts.PerMinute {
-		if free := c.slots[0].Add(time.Minute); free.After(start) {
-			start = free
-		}
-		c.slots = c.slots[1:]
-	}
-	c.slots = append(c.slots, start)
-	c.mu.Unlock()
-	if wait := start.Sub(now); wait > 0 {
+	if wait := c.opts.Limiter.reserve(c.opts.Now); wait > 0 {
 		return c.opts.Sleep(ctx, wait)
 	}
 	return nil

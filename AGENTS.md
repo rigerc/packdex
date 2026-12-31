@@ -22,6 +22,11 @@ explicit requirement.
   `go vet ./...`, pinned golangci-lint v2.15.0 plus anti-slop-go on all packages,
   race tests across the repository, 80% coverage for each gated package, the
   secret scan, the agent skill check, and the `dist/packdex` build. The parts run in parallel (`JOBS`, default 3).
+- The desktop app in `desktop/` is its own Go module with MyGo 1.0 pinned
+  (`go tool mygo`). `make check-desktop` runs its format, vet, lint, race
+  tests, `mygo vet` and host and cross builds; it is part of `make check`.
+  GTK 4.6 or later on Linux is needed only to run the window: builds need no
+  cgo.
 - A new package under `internal/` goes in `COVERED_PACKAGES` in the Makefile.
 - `make lint-go` runs stock golangci-lint and the pinned standalone anti-slop-go
   analyzer. `make anti-slop-bin` builds it once into a Go-user cache shared by
@@ -47,6 +52,8 @@ explicit requirement.
 
 ## Structure
 
+- `desktop/`: the desktop app, a separate Go module on MyGo 1.0 (pinned);
+  `main.go` starts the window, `mygo.json` has its name, identifier and icon.
 - `cmd/packdex/`: entry point: signals, terminal detection, exit code, version.
 - `internal/cli/`: commands, flags, prompts, text and JSON output, exit codes.
 - `internal/app/`: one function per command; no printing, no `os.Exit`.
@@ -67,8 +74,13 @@ explicit requirement.
 - `internal/secrets/`: credentials in the system keyring.
 - `internal/launcher/`: launcher adapters (`prism`, `pandora`, `cmdlauncher`)
   and the logic behind `launcher` and `play`.
-- `internal/server/`: `run server` support: loader install, Java, EULA,
-  readiness and crash reports.
+- `internal/java/`: the Java version Mojang names for Minecraft, and finding it.
+- `internal/game/`: packdex's own launcher: the shared game files, NeoForge's
+  client and starting the game offline.
+- `internal/installer/`: verified download and run of a loader's installer.
+- `internal/crash/`: crash reports and loader refusals, and their reasons.
+- `internal/server/`: `run server` support: loader install, EULA, start and
+  readiness.
 - `internal/memory/`, `internal/sysmem/`: the memory estimate of a pack, and the
   memory of this computer.
 - `internal/testenv/`: environment of the fake programs that tests start.

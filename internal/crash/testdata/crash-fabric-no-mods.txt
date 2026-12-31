@@ -1,0 +1,33 @@
+---- Minecraft Crash Report ----
+// Hey, that tickles! Hehehe!
+
+Time: 2026-12-31 17:34:04
+Description: Initializing game
+
+java.lang.IllegalStateException: Unable to initialize SDL: wayland not available
+	at knot//com.mojang.blaze3d.systems.RenderSystem.initBackendSystem(RenderSystem.java:225)
+	at knot//net.minecraft.client.Minecraft.<init>(Minecraft.java:502)
+	at knot//net.minecraft.client.main.Main.main(Main.java:276)
+	at net.fabricmc.loader.impl.game.minecraft.MinecraftGameProvider.launch(MinecraftGameProvider.java:517)
+	at net.fabricmc.loader.impl.launch.knot.Knot.launch(Knot.java:72)
+	at net.fabricmc.loader.impl.launch.knot.KnotClient.main(KnotClient.java:23)
+
+
+A detailed walkthrough of the error, its code path and all known details is as follows:
+---------------------------------------------------------------------------------------
+
+-- Head --
+Thread: Render thread
+Stacktrace:
+	at knot//com.mojang.blaze3d.systems.RenderSystem.initBackendSystem(RenderSystem.java:225)
+	at knot//net.minecraft.client.Minecraft.<init>(Minecraft.java:502)
+
+-- System Details --
+Details:
+	Minecraft Version: 26.4.1
+	Minecraft Version ID: 26.4.1
+	Operating System: Linux (amd64) version 7.4.0-6-cachyos
+	Java Version: 25.0.5.1, Eclipse Adoptium
+	Is Modded: Definitely; Client brand changed to 'fabric'
+	Type: Client
+	Fabric Loader: 0.19.3

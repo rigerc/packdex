@@ -41,6 +41,9 @@ type AutoOptions struct {
 	// HasToken is whether the primary is asked with a token, which allows more
 	// requests.
 	HasToken bool
+	// Wait is shared with other Autos that use the same token; nil is one of its
+	// own.
+	Wait *Wait
 }
 
 // Auto uses a primary catalog and falls back to a second one when the primary
@@ -53,9 +56,7 @@ type Auto struct {
 	mu      sync.Mutex
 	outages int
 	down    bool
-	// limitedUntil is when the primary takes requests again.
-	limitedUntil time.Time
-	warning      *model.Warning
+	warning *model.Warning
 }
 
 var _ Catalog = (*Auto)(nil)
@@ -74,7 +75,10 @@ func NewAuto(primary, fallback Catalog, opts AutoOptions) *Auto {
 	if opts.Now == nil {
 		opts.Now = time.Now
 	}
-	return &Auto{primary: primary, fallback: fallback, opts: opts, mu: sync.Mutex{}, outages: 0, down: false, limitedUntil: time.Time{}, warning: nil}
+	if opts.Wait == nil {
+		opts.Wait = &Wait{mu: sync.Mutex{}, until: time.Time{}}
+	}
+	return &Auto{primary: primary, fallback: fallback, opts: opts, mu: sync.Mutex{}, outages: 0, down: false, warning: nil}
 }
 
 // Name returns the mode.
@@ -265,7 +269,31 @@ func classifyService(e *ServiceError) verdict {
 func (a *Auto) skipPrimary() bool {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	return a.down || a.opts.Now().Before(a.limitedUntil)
+	if a.down {
+		return true
+	}
+	if !a.opts.Wait.pending(a.opts.Now()) {
+		return false
+	}
+	// The wait may come from another Auto, and this one has to say so too.
+	a.warn(a.limitMessage())
+	return true
+}
+
+// warn keeps the first warning. a.mu must be held.
+func (a *Auto) warn(message string) {
+	if a.warning == nil {
+		a.warning = &model.Warning{Code: CodeCatalogUnavailable, Message: message, Entries: nil}
+	}
+}
+
+func (a *Auto) limitMessage() string {
+	message := "ModDex's request limit is reached, using Modrinth and CurseForge directly. " +
+		"Entries may lack their file on the other platform; run packdex pair later to look again"
+	if !a.opts.HasToken {
+		message += ". A ModDex token (packdex config set moddex_token) raises the limit"
+	}
+	return message
 }
 
 func (a *Auto) recordAnswer() {
@@ -286,17 +314,11 @@ func (a *Auto) recordFallback(cause error, outage bool) {
 		var service *ServiceError
 		if errors.As(cause, &service) && service.RetryAfter > 0 {
 			// Asking again before that is refused as well.
-			a.limitedUntil = a.opts.Now().Add(service.RetryAfter)
+			a.opts.Wait.extend(a.opts.Now().Add(service.RetryAfter))
 		}
-		message = "ModDex's request limit is reached, using Modrinth and CurseForge directly. " +
-			"Entries may lack their file on the other platform; run packdex pair later to look again"
-		if !a.opts.HasToken {
-			message += ". A ModDex token (packdex config set moddex_token) raises the limit"
-		}
+		message = a.limitMessage()
 	}
-	if a.warning == nil {
-		a.warning = &model.Warning{Code: CodeCatalogUnavailable, Message: message, Entries: nil}
-	}
+	a.warn(message)
 }
 
 func sleep(ctx context.Context, d time.Duration) error {

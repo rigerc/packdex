@@ -38,6 +38,7 @@ const (
 	CodeUpdatesFound      Code = "updates_available"  // exit 7
 	CodeEULA              Code = "eula_not_accepted"  // exit 7
 	CodeServerFailed      Code = "server_failed"      // exit 8
+	CodeGameFailed        Code = "game_failed"        // exit 8
 	CodeJavaMissing       Code = "java_missing"       // exit 1
 	CodeKeyring           Code = "keyring"            // exit 1
 	CodeCancelled         Code = "cancelled"          // exit 1

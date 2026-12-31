@@ -42,6 +42,8 @@ type Client struct {
 	base string
 	key  string
 	memo *memo
+	// block is shared with other clients of the same key; nil is none.
+	block *Block
 }
 
 var (
@@ -55,8 +57,12 @@ func New(c *httpx.Client, baseURL, apiKey string) *Client {
 	if baseURL == "" {
 		baseURL = DefaultBaseURL
 	}
-	return &Client{http: c, base: strings.TrimRight(baseURL, "/"), key: apiKey, memo: newMemo()}
+	return &Client{http: c, base: strings.TrimRight(baseURL, "/"), key: apiKey, memo: newMemo(), block: nil}
 }
+
+// ShareBlock makes the client obey and report the refusals in b, which must
+// belong to its API key. Set it before first use.
+func (c *Client) ShareBlock(b *Block) { c.block = b }
 
 // Name implements platform.Platform.
 func (c *Client) Name() model.Source { return model.CurseForge }
@@ -421,9 +427,10 @@ func (c *Client) ready() error {
 
 // call sends a GET, or a POST when body is set, and decodes the envelope. what
 // names the thing asked for in errors. Once CurseForge refuses a request for
-// asking too often, no more are sent: they could only prolong that.
+// asking too often, no more are sent: they could only prolong that. Clients that
+// share its Block hold back for a while too.
 func call[T any](ctx context.Context, c *Client, path string, body []byte, what string) (envelope[T], error) {
-	if err := c.memo.refusal(); err != nil {
+	if err := c.refusal(); err != nil {
 		return envelope[T]{}, err
 	}
 	req := httpx.Request{
@@ -442,11 +449,31 @@ func call[T any](ctx context.Context, c *Client, path string, body []byte, what 
 	if err != nil {
 		failed := apiError(err, what)
 		if tooMany(err) {
-			c.memo.refuse(failed)
+			c.refuse(failed)
 		}
 		return out, failed
 	}
 	return out, nil
+}
+
+// refusal returns why no request may be sent, or nil. A client that met a
+// shared block stays blocked, as one that was refused itself does.
+func (c *Client) refusal() error {
+	if err := c.memo.refusal(); err != nil || c.block == nil {
+		return err
+	}
+	err := c.block.refusal()
+	if err != nil {
+		c.memo.refuse(err)
+	}
+	return err
+}
+
+func (c *Client) refuse(err error) {
+	c.memo.refuse(err)
+	if c.block != nil {
+		c.block.refuse(err)
+	}
 }
 
 func apiError(err error, what string) error {

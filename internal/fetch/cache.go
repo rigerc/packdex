@@ -144,7 +144,7 @@ func mismatch(ref model.FileRef, got model.Hashes, size int64) string {
 }
 
 // manual looks for a file the user downloaded by hand.
-func (f *Fetcher) manual(ctx context.Context, ref model.FileRef) (Result, bool, error) {
+func (f *Fetcher) manual(ctx context.Context, ref model.FileRef, read func(int64)) (Result, bool, error) {
 	if f.opts.ManualDir == "" {
 		return noResult(), false, nil
 	}
@@ -195,7 +195,7 @@ func (f *Fetcher) manual(ctx context.Context, ref model.FileRef) (Result, bool, 
 		if err != nil {
 			continue
 		}
-		res, _, err := f.ingest(ctx, ref, file)
+		res, _, err := f.ingest(ctx, ref, file, read)
 		_ = file.Close() // read-only
 		return res, err == nil, err
 	}
@@ -203,11 +203,13 @@ func (f *Fetcher) manual(ctx context.Context, ref model.FileRef) (Result, bool, 
 }
 
 // source records why reading failed, which the hasher would report as its own
-// error, and stops at cancellation.
+// error, stops at cancellation and tells read, if set, how much was read.
 type source struct {
-	ctx context.Context
-	r   io.Reader
-	err error
+	ctx  context.Context
+	r    io.Reader
+	err  error
+	read func(int64)
+	n    int64
 }
 
 func (s *source) Read(p []byte) (int, error) {
@@ -216,6 +218,10 @@ func (s *source) Read(p []byte) (int, error) {
 		return 0, err
 	}
 	n, err := s.r.Read(p)
+	if s.read != nil && n > 0 {
+		s.n += int64(n)
+		s.read(s.n)
+	}
 	if err != nil && !errors.Is(err, io.EOF) {
 		s.err = err
 	}
@@ -238,7 +244,7 @@ func (s *sink) Write(p []byte) (int, error) {
 
 // ingest copies body into the cache if it is the file ref describes. again
 // reports that another download could succeed.
-func (f *Fetcher) ingest(ctx context.Context, ref model.FileRef, body io.Reader) (res Result, again bool, err error) {
+func (f *Fetcher) ingest(ctx context.Context, ref model.FileRef, body io.Reader, read func(int64)) (res Result, again bool, err error) {
 	dir := filepath.Join(f.opts.CacheDir, "tmp")
 	if err := os.MkdirAll(dir, 0o750); err != nil {
 		return noResult(), false, cacheError(err)
@@ -258,7 +264,7 @@ func (f *Fetcher) ingest(ctx context.Context, ref model.FileRef, body io.Reader)
 		limit = maxUnknownSize
 	}
 	// One byte more than expected is enough to know the body is too long.
-	in := &source{ctx: ctx, r: io.LimitReader(body, limit+1), err: nil}
+	in := &source{ctx: ctx, r: io.LimitReader(body, limit+1), err: nil, read: read, n: 0}
 	out := &sink{w: tmp, err: nil}
 	hashes, size, err := jar.HashAll(io.TeeReader(in, out))
 	switch {

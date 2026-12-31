@@ -46,10 +46,10 @@ func serve(in io.Reader) {
 func report() {
 	data, err := os.ReadFile(os.Getenv(fakeReport)) // #nosec G703 -- a test child process
 	if err == nil {
-		err = os.MkdirAll(crashDir, 0o750)
+		err = os.MkdirAll("crash-reports", 0o750)
 	}
 	if err == nil {
-		err = os.WriteFile(crashDir+"/crash-2026-12-29_21.11.35-fml.txt", data, 0o600) // #nosec G703 -- as above
+		err = os.WriteFile("crash-reports/crash-2026-12-29_21.11.35-fml.txt", data, 0o600) // #nosec G703 -- as above
 	}
 	if err != nil {
 		say(err.Error())

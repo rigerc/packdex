@@ -5,6 +5,7 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"os"
 	"slices"
 	"strings"
 
@@ -90,15 +91,27 @@ type LauncherLinkResult struct {
 // PlayRequest describes `play`.
 type PlayRequest struct {
 	WorkDir string
-	World   string
-	Server  string
-	Frozen  bool
+	// Launcher is "" for the linked instance, else packdex's own launcher; or
+	// "packdex" or the name of the linked launcher.
+	Launcher string
+	World    string
+	Server   string
+	Frozen   bool
+	// The next four are only for packdex's own launcher.
+	Player     string // the player's name for this run; "" is player_name
+	AcceptEULA bool
+	Prepare    bool // get everything to play without a network, and do not start
+	Detach     bool // return once the game has started
+	// Confirm asks the user to accept the EULA; nil when nobody can be asked.
+	Confirm func(ctx context.Context, url string) (bool, error)
 	// IgnoreMissingMods starts the game although a jar needs a mod that the
 	// pack lacks; the game will most likely stop at its own error screen.
 	IgnoreMissingMods bool
 	// Streams are given to the launcher program. With --json, Stdout should be
 	// stderr so stdout carries only the result.
-	Streams  LauncherStreams
+	Streams LauncherStreams
+	// Environ is the environment for what play starts, without packdex's
+	// credentials; nil is that of this process.
 	Environ  []string
 	Progress Progress
 }
@@ -117,6 +130,8 @@ type PlayResult struct {
 	Changed       bool            `json:"changed"`
 	Actions       []InstallAction `json:"actions"`
 	Started       bool            `json:"started"`
+	// Game is set when packdex's own launcher started the game.
+	Game *PlayGame `json:"game,omitempty"`
 }
 
 // launcherRegistry returns the adapters this build supports. Tests replace it
@@ -138,10 +153,13 @@ func (d *Deps) openLauncher(name model.LauncherName, streams LauncherStreams, en
 		return nil, usage("launcher "+string(name)+" is not available in this build",
 			"Use a launcher this build supports, or update packdex")
 	}
+	if environ == nil {
+		environ = os.Environ()
+	}
 	lc := d.Config.Launchers[string(name)]
 	return factory(launcher.Runtime{
 		Options: launcher.Options{Command: slices.Clone(lc.Command), Dir: lc.Dir},
-		Environ: environ, Stdin: streams.Stdin, Stdout: streams.Stdout, Stderr: streams.Stderr,
+		Environ: launcher.CleanEnv(environ), Stdin: streams.Stdin, Stdout: streams.Stdout, Stderr: streams.Stderr,
 	}), nil
 }
 
@@ -322,20 +340,27 @@ func (d *Deps) LauncherCreate(ctx context.Context, q LauncherCreateRequest) (Lau
 	return res, warnings, nil
 }
 
-// Play installs the client side into the linked launcher's instance and asks
-// the launcher to start it (SPEC section 4.4).
+// Play installs the client side and starts the game: in the linked launcher's
+// instance, or with packdex's own launcher (SPEC section 4.4).
 func (d *Deps) Play(ctx context.Context, q PlayRequest) (PlayResult, []model.Warning, error) {
 	var res PlayResult
 	if q.World != "" && q.Server != "" {
 		return res, nil, usage("--world and --server cannot be used together", "Choose one of them")
 	}
+	// An empty environment has no display, so the game could not open a window.
+	if q.Environ == nil {
+		q.Environ = os.Environ()
+	}
 	packDir, local, err := d.packLocal(q.WorkDir)
 	if err != nil {
 		return res, nil, err
 	}
-	if local.Launcher == nil {
-		return res, nil, usage("this pack has no linked launcher instance",
-			"Run packdex launcher link <launcher> <instance> first")
+	own, err := ownPlay(q, local)
+	if err != nil {
+		return res, nil, err
+	}
+	if own {
+		return d.playOwn(ctx, q, packDir, local)
 	}
 	parsed, err := parseLauncherName(local.Launcher.Name)
 	if err != nil {
@@ -361,6 +386,7 @@ func (d *Deps) Play(ctx context.Context, q PlayRequest) (PlayResult, []model.War
 		Minecraft: inst.Minecraft, Loader: inst.Loader, LoaderVersion: inst.LoaderVersion,
 		Managed: local.Launcher.Managed, Updated: false,
 		Java: newLauncherJava(model.JavaSettings{Memory: 0, MinMemory: 0, Flags: nil}, false, nil), Changed: false, Actions: []InstallAction{}, Started: false,
+		Game: nil,
 	}
 	var warnings []model.Warning
 

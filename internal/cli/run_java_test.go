@@ -5,7 +5,9 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
+	"time"
 )
 
 // runFakeJava is a java program that reports Java 21, installs a pretend
@@ -26,6 +28,11 @@ func runFakeJava() {
 	switch {
 	case len(args) > 0 && args[len(args)-1] == "-version":
 		fmt.Printf("    java.version = 21.0.2\n    java.home = %s\n", filepath.Dir(filepath.Dir(self)))
+	case len(args) == 4 && args[0] == "-jar" && args[2] == "--install-client":
+		fakeClientInstaller(args[3])
+	case slices.Contains(args, "--fakeGame"):
+		record("game.seen")
+		os.Exit(fakeGame(os.Getenv("FAKE_GAME")))
 	case len(args) == 4 && args[0] == "-jar":
 		dir := args[3]
 		record(filepath.Join(dir, "installer.seen"))
@@ -77,4 +84,30 @@ func serve(mode string) {
 			os.Exit(94)
 		}
 	}
+}
+
+// fakeClientInstaller is NeoForge's installer with --install-client.
+func fakeClientInstaller(dir string) {
+	profile := filepath.Join(dir, "versions", "neoforge-21.1.200")
+	body := `{"inheritsFrom":"1.21.1","mainClass":"cpw.mods.Launch","libraries":[],"arguments":{"jvm":[],"game":[]}}`
+	if os.MkdirAll(profile, 0o750) != nil || // #nosec G703 -- a test program
+		os.WriteFile(filepath.Join(profile, "neoforge-21.1.200.json"), []byte(body), 0o600) != nil { // #nosec G703 -- as above
+		os.Exit(93)
+	}
+}
+
+// fakeGame stands for the game and returns its exit code.
+func fakeGame(mode string) int {
+	fmt.Println("up")
+	switch mode {
+	case "crash":
+		if os.MkdirAll("crash-reports", 0o750) == nil {
+			_ = os.WriteFile(filepath.Join("crash-reports", "crash-client.txt"),
+				[]byte("Description: Ticking\n\njava.lang.Error: boom\n"), 0o600)
+		}
+		return 3
+	case "hang":
+		time.Sleep(time.Minute) // a test that forgets it must not leave it for ever
+	}
+	return 0
 }

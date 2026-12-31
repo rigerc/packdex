@@ -83,6 +83,17 @@ type ServerInstaller interface {
 	ReadyLine() *regexp.Regexp
 }
 
+// ClientInstaller is the knowledge needed to install the loader's client side
+// for packdex's own launcher (SPEC section 4.4). Loaders without a client
+// installer that packdex can run do not implement it.
+type ClientInstaller interface {
+	// ClientInstall describes the installer to fetch and run for this Minecraft
+	// and loader version. It is false when there is none for them.
+	ClientInstall(minecraft, version string) (ClientSpec, bool)
+	// ClientArgs are the installer's own arguments to install into dir.
+	ClientArgs(minecraft, version, dir string) []string
+}
+
 // LineChecker is the knowledge of which loader versions belong to a Minecraft
 // version: loaders that number their versions after the game line implement
 // it, and the manifest, lock and server-install checks run it after the shape
@@ -139,6 +150,17 @@ type ServerSpec struct {
 	Extra string
 }
 
+// ClientSpec describes one client-side loader installation: which installer to
+// fetch from where, and the profile that it writes. The fields that it shares
+// with ServerSpec mean the same.
+type ClientSpec struct {
+	Repo, Group, Artifact, Version string
+	InstallerName                  string
+	// ProfileID names the folder and the JSON below versions/ that the installer
+	// writes.
+	ProfileID string
+}
+
 // Default is the name of the loader of a new pack.
 const Default = model.LoaderNeoForge
 
@@ -183,6 +205,22 @@ func Server(name string) (ServerInstaller, error) {
 		}
 	}
 	return s, nil
+}
+
+// ClientSide returns the client knowledge of the loader with that name.
+func ClientSide(name string) (ClientInstaller, error) {
+	l, err := Get(name)
+	if err != nil {
+		return nil, err
+	}
+	c, ok := l.(ClientInstaller)
+	if !ok {
+		return nil, &model.Error{
+			Code: model.CodeUsage, Message: "packdex's own launcher cannot start " + l.Display() + " yet",
+			Hint: "Link the pack to a launcher with `packdex launcher link`", Entries: nil, Err: nil,
+		}
+	}
+	return c, nil
 }
 
 // FileTags is FileLoaders of the loader with that name; a name that is not a

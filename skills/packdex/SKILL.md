@@ -53,7 +53,7 @@ Build and maintain NeoForge, Fabric and Quilt modpacks for Modrinth and CurseFor
 - [`packdex memory`](references/packdex_memory.md) - Estimate how much memory the pack needs
 - [`packdex pair`](references/packdex_pair.md) - Find the counterpart file on the other platform
 - [`packdex pin`](references/packdex_pin.md) - Hold an entry at one version
-- [`packdex play`](references/packdex_play.md) - Install into the linked launcher instance and start it
+- [`packdex play`](references/packdex_play.md) - Install this pack and start the game
 - [`packdex repo`](references/packdex_repo.md) - Create a workspace for several packs
 - [`packdex rm`](references/packdex_rm.md) - Remove entries and the dependencies nothing else needs
 - [`packdex run`](references/packdex_run.md) - Run the pack locally

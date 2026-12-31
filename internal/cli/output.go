@@ -12,7 +12,12 @@ func (r *runner) progress() app.Progress {
 	if !r.env.Interactive || r.json {
 		return nil
 	}
-	return func(message string) { _, _ = fmt.Fprintln(r.env.Stderr, message) }
+	return func(e app.Event) {
+		// Number-only updates are for a progress bar, which this output has not.
+		if e.Message != "" {
+			_, _ = fmt.Fprintln(r.env.Stderr, e.Message)
+		}
+	}
 }
 
 // printer collects the first write error of a command's text output.

@@ -14,6 +14,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/rigerc/packdex/internal/game"
 	"github.com/rigerc/packdex/internal/install"
 	"github.com/rigerc/packdex/internal/loader"
 	"github.com/rigerc/packdex/internal/lock"
@@ -78,7 +79,7 @@ func (d *Deps) Install(ctx context.Context, q InstallRequest) (InstallResult, []
 	return d.install(ctx, q, installHold{lock: nil, forget: false})
 }
 
-// installHold is what `run server` changes about an install.
+// installHold is what `run server` and `play` change about an install.
 type installHold struct {
 	lock   *install.Lock // already held on the target of a local pack
 	forget bool          // do not remember --to in local.toml
@@ -124,6 +125,12 @@ func (d *Deps) install(ctx context.Context, q InstallRequest, hold installHold) 
 		return res, nil, err
 	}
 	res.Target = target.Dir
+	// A game would see its mods change under it. A dry run changes nothing.
+	if !q.DryRun {
+		if err := refuseRunningGame(target.Dir); err != nil {
+			return res, nil, err
+		}
+	}
 
 	var (
 		held   = hold.lock
@@ -131,7 +138,7 @@ func (d *Deps) install(ctx context.Context, q InstallRequest, hold installHold) 
 	)
 	switch {
 	case src.archive != "":
-		q.Progress.say("unpacking %s", filepath.Base(src.archive))
+		q.Progress.say(StageUnpack, "unpacking %s", filepath.Base(src.archive))
 		tmp, err := os.MkdirTemp("", "packdex-archive-*")
 		if err != nil {
 			return res, nil, ioError("cannot create a temporary folder", err)
@@ -145,7 +152,7 @@ func (d *Deps) install(ctx context.Context, q InstallRequest, hold installHold) 
 		}
 		origin = install.Origin{Type: install.OriginArchive, URL: "", Ref: "", Commit: "", Path: src.archive}
 	case src.url != "":
-		q.Progress.say("fetching the pack with Git")
+		q.Progress.say(StageGit, "fetching the pack with Git")
 		// A dry run must not touch the target, so it checks out elsewhere.
 		at := target.Dir
 		if q.DryRun {
@@ -174,7 +181,7 @@ func (d *Deps) install(ctx context.Context, q InstallRequest, hold installHold) 
 	}
 	var warnings []model.Warning
 	if src.local && !q.Frozen && lock.Compare(p.Lock, p.Manifest).Stale() {
-		q.Progress.say("resolving changed entries")
+		q.Progress.say(StageResolve, "resolving changed entries")
 		if warnings, err = d.Sync(ctx, p, nil, q.Force); err != nil {
 			return res, warnings, err
 		}
@@ -193,6 +200,18 @@ func (d *Deps) install(ctx context.Context, q InstallRequest, hold installHold) 
 		return res, warnings, err
 	}
 	want.Overwrite = q.Overwrite
+	if !q.DryRun {
+		if held == nil {
+			if held, err = install.Acquire(target.Dir); err != nil {
+				return res, warnings, err
+			}
+			defer func() { _ = held.Close() }()
+		}
+		// Again under the lock: play holds it until its game has started.
+		if err := refuseRunningGame(target.Dir); err != nil {
+			return res, warnings, err
+		}
+	}
 	fallback := newFallback(p.Lock)
 	done, err := install.Install(ctx, install.Options{
 		GameDir: target.Dir, Wanted: want, Origin: origin, PackDir: packDir,
@@ -229,6 +248,18 @@ func (d *Deps) install(ctx context.Context, q InstallRequest, hold installHold) 
 		}
 	}
 	return res, warnings, nil
+}
+
+// refuseRunningGame fails when packdex's own launcher runs the game in dir.
+func refuseRunningGame(dir string) error {
+	status, err := game.StatusOf(dir)
+	if err != nil || !status.Running {
+		return err
+	}
+	return &model.Error{
+		Code: model.CodeConflict, Message: "the game runs in " + dir, Hint: "Close the game, or wait for it to end",
+		Entries: nil, Err: nil,
+	}
 }
 
 // unpack writes the pack of an archive into dir.

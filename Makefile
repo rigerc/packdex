@@ -50,10 +50,10 @@ COVERED_PACKAGES := ./internal/app/... ./internal/cli/... ./internal/model/... \
 	./internal/secrets/... ./internal/site/... ./internal/workspace/... \
 	./internal/launcher ./internal/launcher/prism ./internal/launcher/pandora \
 	./internal/launcher/cmdlauncher ./internal/gameopts ./internal/server/... ./internal/memory ./internal/sysmem \
-	./internal/testenv
+	./internal/java ./internal/installer ./internal/crash ./internal/game ./internal/testenv
 GO_DIRS := cmd internal scripts skills tests
 
-.PHONY: check check-fast fix format format-check vet lint lint-go anti-slop-bin test test-coverage fuzz build run audit secrets secrets-staged secrets-selftest race-selftest skill skill-check hooks-install clean
+.PHONY: check check-fast check-desktop fix format format-check vet lint lint-go anti-slop-bin test test-coverage fuzz build run audit secrets secrets-staged secrets-selftest race-selftest skill skill-check hooks-install clean
 
 # Build once into a Go-user cache shared by this user's worktrees. The cache key
 # includes platform, toolchain, cgo mode and the pinned analyzer version.
@@ -70,7 +70,7 @@ anti-slop-bin:
 # The parts are independent. Tests run once: test-coverage is the race run.
 # Set CHECK_SECRETS=0 when a dedicated secrets job already covers the scan.
 check:
-	@$(MAKE) --no-print-directory -j$(JOBS) $(SYNC) format-check vet lint-go test-coverage build $(CHECK_SECRET_TARGET) skill-check race-selftest
+	@$(MAKE) --no-print-directory -j$(JOBS) $(SYNC) format-check vet lint-go test-coverage build $(CHECK_SECRET_TARGET) skill-check race-selftest check-desktop
 
 # Fast local feedback. NOT a substitute for `make check`: no lint, no race, no
 # coverage gate, no build, no secrets scan, no skill check.
@@ -78,10 +78,30 @@ check-fast: format-check
 	$(GO) vet ./...
 	$(GO) test ./...
 
+# The desktop app is its own Go module, which the root ./... does not reach.
+check-desktop: anti-slop-bin
+	@unformatted="$$(cd desktop && find . -type f -name '*.go' -exec gofmt -l {} +)"; \
+	if [ -n "$$unformatted" ]; then \
+	  printf 'Desktop files need gofmt:\n%s\n' "$$unformatted"; exit 1; \
+	fi
+	cd desktop && $(GO) vet ./...
+	cd desktop && $(GOLANGCI_LINT) run --config $(abspath .golangci.yml) --concurrency $(LINT_PROCS) ./...
+	cd desktop && $(GO) vet -vettool='$(ANTI_SLOP_BIN)' $(ANTI_SLOP_FLAGS) ./...
+	cd desktop && GORACE='$(RACE_ENV)' $(GO) test -race ./...
+	cd desktop && $(GO) tool mygo vet .
+	@set -eu; tmp="$$(mktemp -d)"; trap 'rm -rf "$$tmp"' EXIT; \
+	cd desktop; \
+	$(GO) build -trimpath -o "$$tmp/packdex" .; \
+	CGO_ENABLED=0 GOOS=linux GOARCH=amd64 $(GO) build -trimpath -o "$$tmp/packdex-linux-amd64" .; \
+	CGO_ENABLED=0 GOOS=darwin GOARCH=amd64 $(GO) build -trimpath -o "$$tmp/packdex-darwin-amd64" .; \
+	CGO_ENABLED=0 GOOS=darwin GOARCH=arm64 $(GO) build -trimpath -o "$$tmp/packdex-darwin-arm64" .; \
+	CGO_ENABLED=0 GOOS=windows GOARCH=amd64 $(GO) build -trimpath -o "$$tmp/packdex-windows-amd64.exe" .
+
 fix: format
 
 format:
 	@find $(GO_DIRS) -type f -name '*.go' -exec gofmt -w {} +
+	@cd desktop && find . -type f -name '*.go' -exec gofmt -w {} +
 
 format-check:
 	@unformatted="$$(find $(GO_DIRS) -type f -name '*.go' -exec gofmt -l {} +)"; \

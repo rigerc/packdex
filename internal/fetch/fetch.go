@@ -14,6 +14,7 @@ import (
 	"slices"
 	"strings"
 	"sync/atomic"
+	"time"
 
 	"golang.org/x/sync/errgroup"
 	"golang.org/x/sync/singleflight"
@@ -60,6 +61,7 @@ type Result struct {
 type Fetcher struct {
 	opts    Options
 	flights singleflight.Group
+	now     func() time.Time // times progress reports
 }
 
 // flight is what one shared fetch produced, and for which source.
@@ -73,12 +75,18 @@ func New(opts Options) *Fetcher {
 	if opts.Concurrency <= 0 {
 		opts.Concurrency = defaultConcurrency
 	}
-	return &Fetcher{opts: opts, flights: singleflight.Group{}}
+	return &Fetcher{opts: opts, flights: singleflight.Group{}, now: time.Now}
 }
 
 // Fetch returns one verified file. A size or hash mismatch is CodeIntegrity and
 // never enters the cache.
 func (f *Fetcher) Fetch(ctx context.Context, ref model.FileRef) (Result, error) {
+	return f.one(ctx, ref, nil)
+}
+
+// one is Fetch with read, which hears how much of the file was read if this
+// call is the one that reads it. It may be nil.
+func (f *Fetcher) one(ctx context.Context, ref model.FileRef, read func(int64)) (Result, error) {
 	ref, err := f.check(ref)
 	if err != nil {
 		return noResult(), err
@@ -92,7 +100,7 @@ func (f *Fetcher) Fetch(ctx context.Context, ref model.FileRef) (Result, error) 
 		// singleflight.Group.DoChan sets the signature.
 		done := f.flights.DoChan(key, func() (any, error) {
 			leader.Store(true)
-			res, err := f.fetch(ctx, ref)
+			res, err := f.fetch(ctx, ref, read)
 			return flight{source: ref.Source, result: res}, err
 		})
 		var shared singleflight.Result
@@ -127,7 +135,7 @@ func (f *Fetcher) Cached(ctx context.Context, ref model.FileRef) (Result, bool) 
 		return noResult(), false
 	}
 	if ref.Source == model.Local {
-		res, err := f.local(ctx, ref)
+		res, err := f.local(ctx, ref, nil)
 		return res, err == nil
 	}
 	return f.cached(ref)
@@ -136,7 +144,18 @@ func (f *Fetcher) Cached(ctx context.Context, ref model.FileRef) (Result, bool) 
 // FetchAll downloads every file, keyed like the input. It tries all files and
 // reports every failure in one error whose Entries are the failed keys.
 func (f *Fetcher) FetchAll(ctx context.Context, files map[string]model.FileRef) (map[string]Result, error) {
+	return f.FetchAllProgress(ctx, files, nil)
+}
+
+// FetchAllProgress is FetchAll that tells report how far it is: at the start,
+// when a file was fetched, and while files are read at most every 100 ms. The
+// calls come one at a time from another goroutine, do not hold up the
+// downloads, and have all returned when FetchAllProgress returns. report may be
+// nil.
+func (f *Fetcher) FetchAllProgress(ctx context.Context, files map[string]model.FileRef, report func(Progress)) (map[string]Result, error) {
 	keys := slices.Sorted(maps.Keys(files))
+	progress := f.newTracker(report, files)
+	defer progress.close()
 	f.prepare(ctx, keys, files)
 	results := make([]Result, len(keys))
 	errs := make([]error, len(keys))
@@ -145,7 +164,10 @@ func (f *Fetcher) FetchAll(ctx context.Context, files map[string]model.FileRef) 
 	group.SetLimit(f.opts.Concurrency)
 	for i, key := range keys {
 		group.Go(func() error {
-			results[i], errs[i] = f.Fetch(ctx, files[key])
+			results[i], errs[i] = f.one(ctx, files[key], progress.reader(i))
+			if errs[i] == nil {
+				progress.finished(i, results[i].Size)
+			}
 			return nil
 		})
 	}
@@ -206,25 +228,25 @@ func (f *Fetcher) prepare(ctx context.Context, keys []string, files map[string]m
 	}
 }
 
-func (f *Fetcher) fetch(ctx context.Context, ref model.FileRef) (Result, error) {
+func (f *Fetcher) fetch(ctx context.Context, ref model.FileRef, read func(int64)) (Result, error) {
 	if err := ctx.Err(); err != nil {
 		return noResult(), err
 	}
 	// A local file is read every time, so that a changed or missing one is
 	// noticed even when the old content is still cached.
 	if ref.Source == model.Local {
-		return f.local(ctx, ref)
+		return f.local(ctx, ref, read)
 	}
 	if res, ok := f.cached(ref); ok {
 		return res, nil
 	}
-	if res, ok, err := f.manual(ctx, ref); ok || err != nil {
+	if res, ok, err := f.manual(ctx, ref, read); ok || err != nil {
 		return res, err
 	}
-	return f.download(ctx, ref)
+	return f.download(ctx, ref, read)
 }
 
-func (f *Fetcher) download(ctx context.Context, ref model.FileRef) (Result, error) {
+func (f *Fetcher) download(ctx context.Context, ref model.FileRef, read func(int64)) (Result, error) {
 	opener, ok := f.opts.Openers[ref.Source]
 	if !ok {
 		return noResult(), &model.Error{
@@ -240,7 +262,7 @@ func (f *Fetcher) download(ctx context.Context, ref model.FileRef) (Result, erro
 		if err != nil {
 			return noResult(), openError(ctx, ref, err)
 		}
-		res, again, err := f.ingest(ctx, ref, body)
+		res, again, err := f.ingest(ctx, ref, body, read)
 		_ = body.Close() // the content is already verified or rejected
 		if err == nil || !again || attempt >= bodyAttempts || ctx.Err() != nil {
 			return res, err
@@ -275,7 +297,7 @@ func withoutURL(err error) error {
 	return err
 }
 
-func (f *Fetcher) local(ctx context.Context, ref model.FileRef) (Result, error) {
+func (f *Fetcher) local(ctx context.Context, ref model.FileRef, read func(int64)) (Result, error) {
 	if f.opts.PackDir == "" {
 		return noResult(), &model.Error{
 			Code:    model.CodePackNotFound,
@@ -304,7 +326,7 @@ func (f *Fetcher) local(ctx context.Context, ref model.FileRef) (Result, error) 
 		}
 	}
 	defer func() { _ = file.Close() }() // read-only
-	res, _, err := f.ingest(ctx, ref, file)
+	res, _, err := f.ingest(ctx, ref, file, read)
 	return res, err
 }
 

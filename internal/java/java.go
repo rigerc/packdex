@@ -1,4 +1,6 @@
-package server
+// Package java chooses the Java that Minecraft needs: it asks Mojang's data for
+// the major version, and looks for such a Java on this computer. It never prints.
+package java
 
 import (
 	"context"
@@ -28,10 +30,30 @@ const (
 	javaWarnPath  model.Code = "java_path"
 )
 
-// RequiredJava returns the major Java version Mojang names for a Minecraft version.
-func RequiredJava(ctx context.Context, src Source, minecraft string) (int, error) {
+// Source reads Mojang's data over HTTPS. Bodies are not trusted.
+type Source interface {
+	// Get reads a small file of at most limit bytes.
+	Get(ctx context.Context, url string, limit int64) ([]byte, error)
+}
+
+// Java is a Java program that was started once to learn its version.
+type Java struct {
+	Path    string `json:"path"`
+	Major   int    `json:"major"`
+	Version string `json:"version"`
+}
+
+// Query says which Java is wanted and where to look.
+type Query struct {
+	Major int
+	Paths []string // java_paths of config.toml, tried first
+}
+
+// VersionData returns Mojang's version JSON of a Minecraft version, checked
+// against the SHA-1 that Mojang's version list names for it.
+func VersionData(ctx context.Context, src Source, minecraft string) ([]byte, error) {
 	if err := model.CheckMinecraft(minecraft); err != nil {
-		return 0, err
+		return nil, err
 	}
 	var manifest struct {
 		Versions []struct {
@@ -42,10 +64,10 @@ func RequiredJava(ctx context.Context, src Source, minecraft string) (int, error
 	}
 	body, err := src.Get(ctx, javaManifestURL, javaMetaLimit)
 	if err != nil {
-		return 0, networkError(err, "cannot read Mojang's version list")
+		return nil, networkError(err, "cannot read Mojang's version list")
 	}
 	if err := json.Unmarshal(body, &manifest); err != nil {
-		return 0, platformError(err, "Mojang's version list is not valid")
+		return nil, platformError(err, "Mojang's version list is not valid")
 	}
 	for _, v := range manifest.Versions {
 		if v.ID != minecraft {
@@ -53,37 +75,46 @@ func RequiredJava(ctx context.Context, src Source, minecraft string) (int, error
 		}
 		u, err := url.Parse(v.URL)
 		if err != nil || u.Scheme != "https" || u.Host != javaMetaHost || u.User != nil {
-			return 0, platformError(nil, "Mojang's version list points outside "+javaMetaHost+" for "+minecraft)
+			return nil, platformError(nil, "Mojang's version list points outside "+javaMetaHost+" for "+minecraft)
 		}
 		body, err := src.Get(ctx, v.URL, javaMetaLimit)
 		if err != nil {
-			return 0, networkError(err, "cannot read Mojang's data for Minecraft "+minecraft)
+			return nil, networkError(err, "cannot read Mojang's data for Minecraft "+minecraft)
 		}
 		sum := sha1.Sum(body) //nolint:gosec // see the import
 		if !strings.EqualFold(hex.EncodeToString(sum[:]), v.SHA1) {
-			return 0, &model.Error{
+			return nil, &model.Error{
 				Code: model.CodeIntegrity, Message: "Mojang's data for Minecraft " + minecraft + " does not match its SHA-1",
 				Hint: "Try again later", Entries: nil, Err: nil,
 			}
 		}
-		var version struct {
-			JavaVersion struct {
-				MajorVersion int `json:"majorVersion"`
-			} `json:"javaVersion"`
-		}
-		if err := json.Unmarshal(body, &version); err != nil {
-			return 0, platformError(err, "Mojang's data for Minecraft "+minecraft+" is not valid")
-		}
-		major := version.JavaVersion.MajorVersion
-		if major < 8 || major > 999 {
-			return 0, platformError(nil, "Mojang names no Java version for Minecraft "+minecraft)
-		}
-		return major, nil
+		return body, nil
 	}
-	return 0, &model.Error{
+	return nil, &model.Error{
 		Code: model.CodeNoVersion, Message: "Mojang lists no Minecraft version " + minecraft,
 		Hint: "Check the Minecraft version of the pack", Entries: nil, Err: nil,
 	}
+}
+
+// RequiredJava returns the major Java version Mojang names for a Minecraft version.
+func RequiredJava(ctx context.Context, src Source, minecraft string) (int, error) {
+	body, err := VersionData(ctx, src, minecraft)
+	if err != nil {
+		return 0, err
+	}
+	var version struct {
+		JavaVersion struct {
+			MajorVersion int `json:"majorVersion"`
+		} `json:"javaVersion"`
+	}
+	if err := json.Unmarshal(body, &version); err != nil {
+		return 0, platformError(err, "Mojang's data for Minecraft "+minecraft+" is not valid")
+	}
+	major := version.JavaVersion.MajorVersion
+	if major < 8 || major > 999 {
+		return 0, platformError(nil, "Mojang names no Java version for Minecraft "+minecraft)
+	}
+	return major, nil
 }
 
 // networkError keeps the code of an error from a Source.
@@ -109,11 +140,11 @@ type javaLookup struct {
 }
 
 // FindJava returns the best Java for q, with a warning when only a newer one exists.
-func FindJava(ctx context.Context, q JavaQuery) (Java, []model.Warning, error) {
+func FindJava(ctx context.Context, q Query) (Java, []model.Warning, error) {
 	return findJava(ctx, q, javaLookup{configured: probeConfiguredJava, discover: discoverJava})
 }
 
-func findJava(ctx context.Context, q JavaQuery, look javaLookup) (Java, []model.Warning, error) {
+func findJava(ctx context.Context, q Query, look javaLookup) (Java, []model.Warning, error) {
 	none := Java{Path: "", Major: 0, Version: ""}
 	if q.Major <= 0 {
 		return none, nil, &model.Error{Code: model.CodeInternal, Message: "no Java version was asked for", Hint: "", Entries: nil, Err: nil}

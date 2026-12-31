@@ -10,7 +10,8 @@ import (
 	"github.com/rigerc/packdex/internal/model"
 )
 
-// serverSource is the server.Source of Mojang and NeoForge. It sends no
+// serverSource is the java.Source of Mojang's data and the installer.Source of the
+// loaders. It sends no
 // credential and follows the https rules of downloads.
 type serverSource struct{ client *httpx.Client }
 

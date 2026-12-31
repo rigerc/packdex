@@ -160,6 +160,10 @@ const (
 	LauncherCmdLauncher LauncherName = "cmd-launcher"
 )
 
+// LauncherPackdex is packdex's own launcher. It is not in LauncherNames: it has
+// no settings of its own and cannot be linked.
+const LauncherPackdex LauncherName = "packdex"
+
 // LauncherNames lists the known launchers in plan order.
 func LauncherNames() []LauncherName {
 	return []LauncherName{LauncherPrism, LauncherPandora, LauncherCmdLauncher}

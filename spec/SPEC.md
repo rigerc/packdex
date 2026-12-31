@@ -356,6 +356,8 @@ Optional entries follow `default`. Per-player selection is not in format 1.
 
 `packdex play` installs the client side into a launcher's instance and asks that launcher to start it.
 The launcher keeps the account, Java and the game process; packdex never handles a Minecraft sign-in.
+A pack without a link, or `play --launcher packdex`, goes to packdex's own launcher below, which starts
+the game without a launcher and as an offline player.
 
 | Launcher | Data folder on Linux | Game folder in an instance | Version settings | Start |
 |---|---|---|---|---|
@@ -367,7 +369,9 @@ Instances are in `instances/` below the data folder. Prism's setting `InstanceDi
 
 `play` does this in order, and stops at the first failure without starting the game:
 
-1. Find the linked launcher and instance (section 7). None: exit 2 and name `packdex launcher link`.
+1. Find the launcher and instance (section 7): `--launcher`, else the pack's link. A name that is not the
+   link is exit 2. With none, the pack goes to packdex's own launcher (below) when it can start it, and
+   otherwise to the prompt for an instance (8.1), or exit 2 naming `packdex launcher link`.
 2. Refuse if the instance is running. If the launcher cannot say, warn and continue.
 3. Compare the Minecraft version, the loader and its version with the versions the pack needs. If they differ, update an
    instance that packdex created, with the launcher closed; for any other instance, stop and say what
@@ -449,6 +453,62 @@ Rules:
 - **Pandora** releases may lack `list`, `--world` and `--server`. Check `--help` before using them. If an
   option the user asked for is missing, stop and say so.
 
+#### packdex's own launcher
+
+With `--launcher packdex`, or without a link, packdex starts the game itself, as an offline player. So far
+it can start **NeoForge** packs on **Linux on x86-64**; another loader, system or architecture is a usage
+error that names `packdex launcher link`, and with prompts allowed `play` asks for an instance to link
+instead. `packdex` has no `launchers.<name>` settings and cannot be linked. The flags `--player`,
+`--accept-eula`, `--prepare` and `--detach` belong to it and are usage errors with another launcher.
+
+The pack is installed into the client target of 4.3 (`run/client`, or the folder in `local.toml`), and the
+game itself lives in the shared game folder of all packs: `$XDG_DATA_HOME/packdex/game` when that is
+absolute, else `~/.local/share/packdex/game`, `~/Library/Application Support/packdex/game` on macOS and
+`%LocalAppData%\packdex\game` on Windows. It is not the cache: emptying the cache must not end offline
+play. The target holds the record `.packdex/game.json` of the running or last game, with how it ended when
+packdex still ran then, and the output `.packdex/game.log` of the game. When that log passes 64 MB while
+packdex runs, its middle is left out: the first 8 MB and the last 1 MB stay.
+
+`play` does this in order, and stops at the first failure before anything is downloaded or changed:
+
+1. Refuse a loader or system it cannot start, `--world` and `--server` together, a player without a name
+   (`player_name` of 7.2, or `--player`), with `--frozen` a stale lock, and a game that already runs in
+   the target (`conflict`).
+2. Ask for Minecraft's EULA as `run server` does (4.5), with the link and "no" as the default. The answer
+   is remembered in the shared game folder, never in the pack: a pack cannot accept it.
+3. Install as in 4.3, and refuse the missing mods of 5.4 as the other launcher does. The target stays
+   locked until the game has started, so that no install changes its mods in between.
+4. Prepare the shared game folder: Mojang's data, the client, its libraries and sounds, and the loader's
+   installer, as `run server` installs the loader. A version that is there needs no request, so a pack
+   that was played or prepared once starts again without a network. `--prepare` stops after step 6.
+   One pack prepares at a time; another one waits and says so. The installer runs in a folder of its
+   own, and its files are moved in when it is done: preparing a version, also when it is cancelled,
+   MUST NOT change what another prepared version or a running game uses.
+5. Java as in 4.5, but only the exact version that Mojang's data asks for; a newer one is not used. When
+   that version is not on this computer, packdex downloads Eclipse Adoptium's Temurin JRE of that
+   major for this system into `java/` in the shared game folder, checks its published SHA-256 and
+   unpacks it there, and reuses it without a network afterwards. The same major is kept once for all
+   packs. The download needs a connection: without one the error is `network`, names the Java
+   version and `java_paths` as the alternative. `java_missing` remains when neither the computer
+   nor Adoptium has that major.
+6. Java gets the effective client settings of 2.4; without a memory, the estimate of 2.5, at least
+   `min_memory`. No player is needed for the steps so far.
+7. Start, and wait until the game ends, unless `--detach` returns once it has started. The game gets the
+   environment of packdex, which has the display to open its window on, without packdex's credentials.
+
+The progress says for each stage what is being fetched, with the numbers of the downloads, and only when
+something really is. A line says where the log is when the game starts.
+
+`play` ends with 0 when the game ended cleanly. A game that ends badly by itself — an exit code other than
+0, or a new crash report — is `game_failed`, exit 8, with its reasons, the crash report, the log and its
+last lines, as `run server` reports a server that failed. The reasons name the suspected mods that the
+report identifies, as `Suspected mod: <modid> (<jar>)`. Ending `play` with Ctrl+C stops the game with a
+grace of 10 s and reports it as stopped, not as an error. While the game runs, `play` and `install` refuse
+the target (`conflict`).
+
+An offline player still needs to own Minecraft: there is no sign-in, so servers that check accounts,
+Realms and skins do not work, and the name is that player there.
+
 ### 4.5 `run server`
 
 `packdex run server` builds and starts a local test server in `run/server`:
@@ -482,7 +542,9 @@ in the progress line and in `java_settings` of the result.
 The server is ready when it logs `Done (<seconds>s)! For help, type "help"`, with the prefix of its loader. Nothing
 else counts: NeoForge exits with code 0 even when a mod fails to load. A server that ends before it is ready, in either
 mode, exits 8 with the reasons from the crash report, its path and the last log lines. Fabric writes no report when
-mods do not fit; the reasons are then taken from the console.
+mods do not fit; the reasons are then taken from the console. Reasons also name the suspected mods that the report
+identifies, as `Suspected mod: <modid> (<jar>)`, from the loader's loading issues, `Suspected Mods` entries, stack
+frames and Mixin errors.
 
 `--check` is for CI. It uses its own folder, `run/check`, which it empties first except for
 `libraries/` and what the loader's installer puts beside it, and a free port on 127.0.0.1. Once the server is ready it sends `stop` and exits 0. No result
@@ -844,6 +906,7 @@ defaults. `packdex config path` prints where it is.
 | `cache_dir` | see above | Shared download cache, an absolute path |
 | `concurrency` | `8` | Parallel downloads, 1 to 32 |
 | `java_paths` | empty | Extra Java programs to consider for `run server`, tried first |
+| `player_name` | empty | The name of the offline player that packdex's own launcher starts the game as (4.4): 3 to 16 characters of A-Z, a-z, 0-9 and `_` |
 | `launchers.<name>.command` | found on `PATH` | List: program and leading arguments, such as `["flatpak", "run", "org.prismlauncher.PrismLauncher"]` |
 | `launchers.<name>.dir` | see 4.4 | The launcher's data folder |
 
@@ -948,7 +1011,7 @@ Codes are stable; messages are not. Progress and logs go to stderr.
 | 5 | Network or platform failure |
 | 6 | Integrity: hash or size mismatch, unsafe path |
 | 7 | Blocked by policy: bundling, `--strict`, `update --check` found updates, EULA not accepted |
-| 8 | `run server`: the server crashed or was not ready in time |
+| 8 | `run server`: the server crashed or was not ready in time. `play` with packdex's own launcher: the game ended badly |
 
 ### 8.1 Prompts
 
@@ -967,8 +1030,9 @@ same run added when the rest is cancelled.
 
 `pin` and `why` ask for an entry, `config get` and `set` for the
 setting (and `set` for its value; an empty answer keeps the current one), `search` and `import` for their
-argument, and `info` searches and asks for the project. `play` without a linked instance asks which one to link,
-or creates one. `capture` without a path asks which of the listed files to copy; none only lists them. `init`
+argument, and `info` searches and asks for the project. `play` asks which instance to link, or creates one,
+when packdex's own launcher cannot start the pack (4.4); otherwise it asks for the player's name, which is
+saved with `config set`, and for the EULA (4.4). `capture` without a path asks which of the listed files to copy; none only lists them. `init`
 preselects the newest Minecraft version that the loader has a release for, or that `--loader-version` is for.
 
 ### 8.2 Finding the pack
