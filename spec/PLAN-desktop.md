@@ -1,6 +1,6 @@
 # Desktop app: plan
 
-Status: agreed on 2026-12-31, steps 1–4 are built. packdex becomes a launcher itself, plays offline without
+Status: agreed on 2026-12-31, steps 1–6 are built. packdex becomes a launcher itself, plays offline without
 sign-in, and Linux and NeoForge come first. Researched against packdex `bd307bc`, mcl `c277694` and
 MyGo 1.0.0-beta.20. Once built, [SPEC.md](SPEC.md) wins where it differs.
 
