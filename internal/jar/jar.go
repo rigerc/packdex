@@ -21,9 +21,16 @@ const spoolLimit = 4 << 20
 // HashAll reads r once and returns sha1, sha512, the CurseForge fingerprint and
 // the size.
 func HashAll(r io.Reader) (model.Hashes, int64, error) {
+	return hashAllLimit(r, spoolLimit)
+}
+
+// hashAllLimit is HashAll with an explicit spill threshold. Production callers
+// use HashAll; tests lower the threshold to exercise the disk-spool path without
+// hashing a multi-megabyte fixture.
+func hashAllLimit(r io.Reader, limit int) (model.Hashes, int64, error) {
 	// The fingerprint is seeded with the filtered length, so the filtered bytes
 	// have to be kept until the end of r.
-	s := &spool{limit: spoolLimit, mem: bytes.Buffer{}, file: nil}
+	s := &spool{limit: limit, mem: bytes.Buffer{}, file: nil}
 	defer s.remove()
 
 	d := newDigests()

@@ -24,10 +24,15 @@ Read [AGENTS.md](AGENTS.md) for the rules and the layout, and
 just build          # bin/packdex, and updates the agent skill
 just test           # fast tests
 make check          # format, vet, lint, race tests, coverage, build, secrets, agent skill
+make check-fast     # format, vet, tests only — fast feedback, NOT a substitute for make check
 make skill          # update the agent skill
 make fuzz           # every fuzz target, briefly
 go test -tags live ./tests/live   # read-only calls to the real services
 ```
+
+`make check` knobs (defaults in the Makefile): `JOBS`, `TEST_PROCS`, `LINT_PROCS`,
+`FUZZTIME`, `RACE_OPTIONS` (passed as `GORACE` to race runs; `make race-selftest`
+confirms it does not silence the race detector).
 
 Tests must not use the network, except the live tests.
 
@@ -36,7 +41,8 @@ Tests must not use the network, except the live tests.
 Run `just hooks-install` once per clone. The pre-commit hook then refuses a
 commit that holds a credential, and checks format, lint and the agent skill.
 `make check` and CI scan the history of the branch; the rules are in
-`.gitleaks.toml`.
+`.gitleaks.toml`. CI's quality job sets `CHECK_SECRETS=0` because a dedicated
+secrets job already runs the full-history scan and selftest.
 
 If a key does get committed, replace it at the service first. Taking it out of
 the history does not make it secret again.

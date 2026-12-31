@@ -36,7 +36,8 @@ jobs:
           version: v2.15.0
           install-only: true
       - name: Verify all application checks
-        run: make check
+        # Secrets are scanned by the dedicated secrets job (full history + selftest).
+        run: make check CHECK_SECRETS=0
       - name: Fuzz briefly
         run: make fuzz FUZZTIME=20s
 

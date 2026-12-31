@@ -5,18 +5,32 @@ LINTER_BIN := ./custom-gcl
 COVERAGE_FILE := coverage.out
 COVERAGE_MIN ?= 80
 TEST_LOG := dist/test.log
+# RACE_OPTIONS is passed as GORACE to race-instrumented test runs. The race
+# runtime sleeps atexit_sleep_ms (default 1000ms) at every process exit: every
+# test binary pays it, and every test that re-execs itself as a fake subprocess
+# pays it per spawn (45% of `go test -race ./...` wall time before this). Races
+# are still reported and still fail the run; `make race-selftest` proves it.
+RACE_OPTIONS ?= atexit_sleep_ms=0
 VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
 LDFLAGS := -X main.version=$(VERSION)
-# Parallel jobs of `make check`, and the parallelism inside the two heavy ones,
-# kept low enough not to overload a developer machine.
+# Parallelism. JOBS is the outer `make check` fan-out (default 3). TEST_PROCS is
+# `go test -p` inside the race+coverage run (default 4). LINT_PROCS is
+# `golangci-lint --concurrency` (default 4). Override per run, e.g.
+#   make check JOBS=3 TEST_PROCS=6 LINT_PROCS=3
 JOBS ?= 3
 TEST_PROCS ?= 4
 LINT_PROCS ?= 4
 # Group the output of parallel jobs where make supports it (not macOS make 3.81).
 SYNC := $(if $(filter output-sync,$(.FEATURES)),--output-sync=target)
+# Fuzz duration per target (used by `make fuzz` and CI).
 FUZZTIME ?= 10s
 # Finds committed credentials; .gitleaks.toml has the rules.
 GITLEAKS := $(GO) run github.com/zricethezav/gitleaks/v8@v8.30.1
+# `make check` scans the branch history for secrets by default. CI sets this to 0
+# for the quality job because a dedicated secrets job already runs the selftest
+# and the full-history scan (fetch-depth: 0) — same guarantee, no duplicate work.
+CHECK_SECRETS ?= 1
+CHECK_SECRET_TARGET := $(if $(filter 1,$(CHECK_SECRETS)),secrets,)
 # Each of these packages needs COVERAGE_MIN on its own.
 COVERED_PACKAGES := ./internal/app/... ./internal/cli/... ./internal/model/... \
 	./internal/platform/... ./internal/catalog/... ./internal/manifest/... ./internal/lock/... \
@@ -27,11 +41,18 @@ COVERED_PACKAGES := ./internal/app/... ./internal/cli/... ./internal/model/... \
 	./internal/launcher/cmdlauncher ./internal/gameopts ./internal/server/... ./internal/memory ./internal/sysmem
 GO_DIRS := cmd internal scripts skills tests
 
-.PHONY: check fix format format-check vet lint lint-custom test test-coverage fuzz build run audit secrets secrets-staged secrets-selftest skill skill-check hooks-install clean
+.PHONY: check check-fast fix format format-check vet lint lint-custom test test-coverage fuzz build run audit secrets secrets-staged secrets-selftest race-selftest skill skill-check hooks-install clean
 
 # The parts are independent. Tests run once: test-coverage is the race run.
+# Set CHECK_SECRETS=0 when a dedicated secrets job already covers the scan.
 check:
-	@$(MAKE) --no-print-directory -j$(JOBS) $(SYNC) format-check vet lint-custom test-coverage build secrets skill-check
+	@$(MAKE) --no-print-directory -j$(JOBS) $(SYNC) format-check vet lint-custom test-coverage build $(CHECK_SECRET_TARGET) skill-check race-selftest
+
+# Fast local feedback. NOT a substitute for `make check`: no lint, no race, no
+# coverage gate, no build, no secrets scan, no skill check.
+check-fast: format-check
+	$(GO) vet ./...
+	$(GO) test ./...
 
 fix: format
 
@@ -62,12 +83,14 @@ lint-custom: $(LINTER_BIN)
 lint: vet lint-custom
 
 test:
-	$(GO) test -race ./...
+	GORACE='$(RACE_OPTIONS)' $(GO) test -race -count=1 ./...
 
+# -count=1: GORACE is not part of Go's test cache key, so a cached result could
+# come from a run with different race options. The race gate must actually run.
 test-coverage:
 	@mkdir -p dist
-	@echo '$(GO) test -race -covermode=atomic ./...'
-	@$(GO) test -race -p $(TEST_PROCS) -covermode=atomic -coverprofile=$(COVERAGE_FILE) ./... >$(TEST_LOG) 2>&1; \
+	@echo '$(GO) test -race -count=1 -covermode=atomic ./...'
+	@GORACE='$(RACE_OPTIONS)' $(GO) test -race -count=1 -p $(TEST_PROCS) -covermode=atomic -coverprofile=$(COVERAGE_FILE) ./... >$(TEST_LOG) 2>&1; \
 	  status=$$?; cat $(TEST_LOG); exit $$status
 	@gated="$$($(GO) list $(COVERED_PACKAGES))" && \
 	  awk -v min=$(COVERAGE_MIN) -v gated="$$gated" -f scripts/covergate.awk $(TEST_LOG)
@@ -98,6 +121,11 @@ secrets-staged:
 
 secrets-selftest:
 	sh scripts/secrets-selftest.sh $(GITLEAKS)
+
+# Proves that RACE_OPTIONS does not silence the race detector. Opt-in: it
+# compiles a small race-instrumented binary (a few seconds cold, ~1s warm).
+race-selftest:
+	sh scripts/race-selftest.sh '$(RACE_OPTIONS)'
 
 # The agent skill in skills/packdex is generated from the --help text. `build`
 # does not update it: `check` would then hide an outdated one. `skill` builds

@@ -73,6 +73,10 @@ docs-clean:
 check:
 	make check
 
+# Fast local feedback (no lint, no race, no coverage gate, no secrets, no skill)
+check-fast:
+	make check-fast
+
 fuzz fuzztime="10s":
 	make fuzz FUZZTIME={{fuzztime}}
 
