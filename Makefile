@@ -6,11 +6,11 @@ COVERAGE_FILE := coverage.out
 COVERAGE_MIN ?= 80
 TEST_LOG := dist/test.log
 # RACE_OPTIONS is passed as GORACE to race-instrumented test runs. The race
-# runtime sleeps atexit_sleep_ms (default 1000ms) at every process exit: every
-# test binary pays it, and every test that re-execs itself as a fake subprocess
-# pays it per spawn (45% of `go test -race ./...` wall time before this). Races
-# are still reported and still fail the run; `make race-selftest` proves it.
-RACE_OPTIONS ?= atexit_sleep_ms=0
+# runtime's default atexit_sleep_ms is 1000ms; 100ms retains a short window for
+# background goroutines while avoiding most per-process exit overhead. The
+# controlled fake-Java subprocesses use 0ms (see loaderTestEnv) because their
+# lifecycle is deterministic. race-selftest checks that race reports still fail.
+RACE_OPTIONS ?= atexit_sleep_ms=100
 VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
 LDFLAGS := -X main.version=$(VERSION)
 # Parallelism. JOBS is the outer `make check` fan-out (default 3). TEST_PROCS is
@@ -122,8 +122,8 @@ secrets-staged:
 secrets-selftest:
 	sh scripts/secrets-selftest.sh $(GITLEAKS)
 
-# Proves that RACE_OPTIONS does not silence the race detector. Opt-in: it
-# compiles a small race-instrumented binary (a few seconds cold, ~1s warm).
+# Verifies ordinary concurrent race detection remains enabled under RACE_OPTIONS.
+# It does not prove that races first occurring during the exit grace period are caught.
 race-selftest:
 	sh scripts/race-selftest.sh '$(RACE_OPTIONS)'
 
