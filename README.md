@@ -1,6 +1,6 @@
 # packdex
 
-packdex is a command line tool that builds and maintains **NeoForge** modpacks
+packdex is a command line tool that builds and maintains **NeoForge**, **Fabric** and **Quilt** modpacks
 and exports them for Modrinth and CurseForge. A pack is a folder of plain files
 that you keep in Git.
 
@@ -25,7 +25,7 @@ make build                     # writes dist/packdex
 Put `dist/packdex` on your `PATH`. Then start a pack:
 
 ```sh
-packdex init my-pack --minecraft 1.21.1   # the newest NeoForge is picked
+packdex init my-pack --minecraft 1.21.1   # or --loader fabric, --loader quilt
 cd my-pack
 packdex add jade               # by slug, ID or URL
 packdex add --missing          # find mods that jars in the pack need and it lacks
@@ -38,6 +38,14 @@ To work on a pack in another folder, name it with `-C` (`--dir`):
 
 ```sh
 packdex -C ~/packs/skyblock update --check
+```
+
+For several independent packs, start a **workspace** instead of one pack. It
+keeps one Git repository with a pack per folder under `packs/`, with CI that
+validates them all:
+
+```sh
+packdex repo my-workspace     # then: packdex init my-workspace/packs/<name> --minecraft <version>
 ```
 
 Or start from a pack you already have:
@@ -65,11 +73,11 @@ packdex play                            # install the client side and start it
 
 ## Limits
 
-- NeoForge only. Minecraft 1.20.1 or later. No Forge, Fabric or Quilt.
-- packdex does not download Minecraft or NeoForge for the client. `packdex play`
+- NeoForge, Fabric or Quilt, one per pack. Minecraft 1.20.1 or later. No Forge.
+- packdex does not download Minecraft or the loader for the client. `packdex play`
   installs a pack into a launcher instance (Prism, Pandora or cmd-launcher) and
   asks the launcher to fetch the game and start it. `run server` installs the
-  server's NeoForge for local testing.
+  server's loader for local testing.
 - Pairing a mod's Modrinth and CurseForge files by size is probable, not
   proven. packdex says which entries are unproven. How often size pairing is
   right has not been measured yet (see `scripts/paircheck`).
@@ -104,7 +112,7 @@ or set `CURSEFORGE_API_KEY`. Never put a key in a file of the pack.
 packdex can use [ModDex](https://moddex.gg) to find projects and to link a mod's
 Modrinth and CurseForge pages. Ratings it shows are reviews from ModDex. packdex
 is an independent project and is not made or endorsed by ModDex, Modrinth,
-CurseForge or NeoForged. If ModDex is unavailable, packdex asks the platforms
+CurseForge, NeoForged, FabricMC or QuiltMC. If ModDex is unavailable, packdex asks the platforms
 directly.
 
 ## Development

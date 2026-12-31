@@ -11,40 +11,57 @@ import (
 // Unmet is one dependency of a jar that the pack does not meet, or whose
 // ranges cannot be read.
 type Unmet struct {
-	ID         string   // minecraft, neoforge or forge
+	ID         string   // minecraft, or a mod ID that stands for the loader
+	Name       string   // what ID means for a person
 	Have       string   // the pack's version of it
 	Ranges     []string // readable ranges that the pack is outside of
 	Unreadable []string // ranges that say nothing checkable
 }
 
 // Checks reports whether a mod ID is one that CheckRequirements knows: the game
-// or the loader.
-func Checks(id string) bool {
-	return id == "minecraft" || id == model.LoaderNeoForge || id == "forge"
+// or the loader. It is false for the IDs of other loaders.
+func Checks(name, id string) bool {
+	l, ok := ByName(name)
+	return ok && versionedName(l, id) != ""
+}
+
+// versionedName is the name to show for the game or the loader, or "" for
+// another mod ID.
+func versionedName(l ModRules, id string) string {
+	if id == "minecraft" {
+		return "Minecraft"
+	}
+	return l.VersionedMods()[id]
 }
 
 // CheckRequirements compares the version ranges a jar declares, keyed by mod
 // ID, with the pack's versions. Every range must hold. Requirements on other
-// mods are skipped. Only IDs with a problem are returned, sorted.
-func CheckRequirements(minecraft, version string, requirements map[string][]model.Requirement) []Unmet {
+// mods are skipped. Only IDs with a problem are returned, sorted. Nothing can be
+// told for an unknown loader.
+func CheckRequirements(minecraft string, pack model.Loader, requirements map[string][]model.Requirement) []Unmet {
+	l, ok := ByName(pack.Name)
+	if !ok {
+		return nil
+	}
 	var out []Unmet
 	for _, id := range slices.Sorted(maps.Keys(requirements)) {
-		if !Checks(id) {
+		name := versionedName(l, id)
+		if name == "" {
 			continue
 		}
-		u := Unmet{ID: id, Have: version, Ranges: nil, Unreadable: nil}
+		u := Unmet{ID: id, Name: name, Have: pack.Version, Ranges: nil, Unreadable: nil}
 		if id == "minecraft" {
 			u.Have = minecraft
 		}
-		alias := compatible(minecraft, id)
+		alias := l.Alias(minecraft, id)
 		for _, r := range requirements[id] {
 			rng := r.Range
 			if rng == "" {
 				continue
 			}
-			ok, readable := Satisfies(u.Have, rng)
+			ok, readable := l.Satisfies(u.Have, rng)
 			if !ok && readable && alias != "" {
-				ok, _ = Satisfies(alias, rng)
+				ok, _ = l.Satisfies(alias, rng)
 			}
 			switch {
 			case !readable:
@@ -58,24 +75,6 @@ func CheckRequirements(minecraft, version string, requirements map[string][]mode
 		}
 	}
 	return out
-}
-
-// compatible names the older version that NeoForge also accepts ranges for,
-// or "". It mirrors VersionSupportMatrix in NeoForge's FancyModLoader: 1.21.1
-// runs mods made for 1.21, and 1.21.8 those made for 1.21.7.
-func compatible(minecraft, id string) string {
-	switch minecraft + " " + id {
-	case "1.21.1 minecraft":
-		return "1.21"
-	case "1.21.1 " + model.LoaderNeoForge:
-		return "21.0.166"
-	case "1.21.8 minecraft":
-		return "1.21.7"
-	case "1.21.8 " + model.LoaderNeoForge:
-		return "21.7.26-beta"
-	default:
-		return ""
-	}
 }
 
 // Satisfies reports whether version is inside a Maven version range, the

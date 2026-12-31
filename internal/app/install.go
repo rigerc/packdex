@@ -7,7 +7,9 @@ import (
 	"io/fs"
 	"maps"
 	"os"
+	"path"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"sync"
@@ -191,7 +193,7 @@ func (d *Deps) install(ctx context.Context, q InstallRequest, hold installHold) 
 	if err != nil {
 		return res, warnings, err
 	}
-	warnings = append(warnings, loaderWarning(target.Dir, want.Minecraft, want.Loader.Version)...)
+	warnings = append(warnings, loaderWarning(target.Dir, want.Minecraft, want.Loader)...)
 	// A pack the user works in was just re-resolved, which checks the
 	// requirements; only a pack installed exactly as locked needs this.
 	if !src.local {
@@ -315,7 +317,7 @@ func requirementWarnings(l *lock.Lock) []model.Warning {
 		if e.Type != model.TypeMod || len(e.Requirements) == 0 {
 			continue
 		}
-		for _, u := range loader.CheckRequirements(l.Minecraft, l.Loader.Version, e.Requirements) {
+		for _, u := range loader.CheckRequirements(l.Minecraft, l.Loader, e.Requirements) {
 			if len(u.Ranges) == 0 {
 				continue // unreadable ranges were reported when the pack was resolved
 			}
@@ -329,15 +331,21 @@ func requirementWarnings(l *lock.Lock) []model.Warning {
 	return out
 }
 
-// loaderWarning compares the NeoForge a server or launcher folder has with the
+// loaderWarning compares the loader version that a server or launcher folder has with the
 // one the pack needs. Folders that do not show it give no warning.
-func loaderWarning(gameDir, minecraft, version string) []model.Warning {
-	// 1.20.1 has its own artifact, versioned <minecraft>-<version>.
-	artifact, prefix := "neoforge", ""
-	if minecraft == "1.20.1" {
-		artifact, prefix = "forge", minecraft+"-"
+func loaderWarning(gameDir, minecraft string, wanted model.Loader) []model.Warning {
+	installer, err := loader.Server(wanted.Name)
+	if err != nil {
+		return nil
 	}
-	entries, err := fs.ReadDir(os.DirFS(gameDir), "libraries/net/neoforged/"+artifact)
+	spec, ok := installer.ServerInstall(minecraft, wanted.Version, runtime.GOOS)
+	if !ok {
+		return nil
+	}
+	// The folder may be named <minecraft>-<version>.
+	versions, folder := path.Split(spec.VersionDir)
+	prefix := strings.TrimSuffix(folder, wanted.Version)
+	entries, err := fs.ReadDir(os.DirFS(gameDir), path.Clean(versions))
 	if err != nil {
 		return nil
 	}
@@ -347,13 +355,13 @@ func loaderWarning(gameDir, minecraft, version string) []model.Warning {
 			found = append(found, name)
 		}
 	}
-	if len(found) == 0 || slices.Contains(found, version) {
+	if len(found) == 0 || slices.Contains(found, wanted.Version) {
 		return nil
 	}
 	return []model.Warning{{
 		Code: WarnLoaderMismatch,
-		Message: fmt.Sprintf("the game folder has NeoForge %s, but the pack needs %s; install that version",
-			strings.Join(found, ", "), version),
+		Message: fmt.Sprintf("the game folder has %s %s, but the pack needs %s; install that version",
+			loader.Display(wanted.Name), strings.Join(found, ", "), wanted.Version),
 		Entries: nil,
 	}}
 }

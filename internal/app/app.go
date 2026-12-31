@@ -33,6 +33,9 @@ type Endpoints struct {
 	CurseForge string
 	GitHub     string
 	NeoForge   string
+	Fabric     string
+	Quilt      string
+	Mojang     string
 	// Transport replaces the HTTP transport of every client; nil is the default.
 	Transport http.RoundTripper
 }
@@ -51,7 +54,7 @@ type Deps struct {
 	CurseForge *curseforge.Client
 	GitHub     *github.Client
 	Catalog    *catalog.Auto
-	// Loader reads NeoForge version lists from the maven; nil uses the
+	// Loader reads the version lists of the loaders; nil uses the
 	// built-in table only.
 	Loader *loader.Client
 	Now    func() time.Time
@@ -61,6 +64,9 @@ type Deps struct {
 
 	files    *httpx.Client
 	cacheDir string
+	// endpoints keeps the test base URLs; only the ones the app reads later
+	// are kept here.
+	endpoints Endpoints
 	// launchers overrides the launcher registry in tests; nil uses the real
 	// adapters.
 	launchers *launcher.Registry
@@ -69,6 +75,10 @@ type Deps struct {
 // modrinthPerMinute stays below the 300 requests a minute that Modrinth allows an
 // address, to leave some for the browser and other tools of the same user.
 const modrinthPerMinute = 280
+
+// curseforgePerMinute is a guess on the safe side: CurseForge does not say how
+// many requests it allows, and blocks a key for some time when there are too many.
+const curseforgePerMinute = 120
 
 // NewDeps wires the real clients.
 func NewDeps(version string, cfg userconfig.Config, configPath string, ep Endpoints) (*Deps, error) {
@@ -94,7 +104,9 @@ func NewDeps(version string, cfg userconfig.Config, configPath string, ep Endpoi
 	limited.PerMinute, limited.ResetHeader = modrinthPerMinute, "X-Ratelimit-Reset"
 	mrClient := httpx.New(limited)
 	mr := modrinth.New(mrClient, ep.Modrinth, cfg.Credentials.ModrinthToken)
-	cf := curseforge.New(client("curseforge", 0), ep.CurseForge, cfg.Credentials.CurseForgeAPIKey)
+	slow := options("curseforge", 0)
+	slow.PerMinute = curseforgePerMinute
+	cf := curseforge.New(httpx.New(slow), ep.CurseForge, cfg.Credentials.CurseForgeAPIKey)
 	platforms := map[model.Source]platform.Platform{model.Modrinth: mr}
 	if cfg.Credentials.CurseForgeAPIKey != "" {
 		platforms[model.CurseForge] = cf
@@ -109,9 +121,9 @@ func NewDeps(version string, cfg userconfig.Config, configPath string, ep Endpoi
 	return &Deps{
 		Version: version, Config: cfg, ConfigPath: configPath, Secrets: secrets.None{}, Platforms: platforms, CurseForge: cf,
 		GitHub: github.New(client("github", 0), ep.GitHub, cfg.Credentials.GitHubToken), Catalog: auto,
-		Loader: loader.New(client("", 0), ep.NeoForge), Now: time.Now,
+		Loader: loader.New(client("", 0), loader.Endpoints{NeoForge: ep.NeoForge, Fabric: ep.Fabric, Quilt: ep.Quilt}), Now: time.Now,
 		public: modrinth.New(mrClient, ep.Modrinth, ""),
-		files:  client("", 0), cacheDir: cache,
+		files:  client("", 0), cacheDir: cache, endpoints: ep,
 	}, nil
 }
 
@@ -146,6 +158,13 @@ type fallbackOpener struct {
 	primary  fetch.Opener
 	others   map[model.Source]fetch.Opener
 	fallback *fallback
+}
+
+// Prepare implements fetch.Preparer for a primary that does.
+func (o fallbackOpener) Prepare(ctx context.Context, files []model.FileRef) {
+	if p, ok := o.primary.(fetch.Preparer); ok {
+		p.Prepare(ctx, files)
+	}
 }
 
 func (o fallbackOpener) Open(ctx context.Context, f model.FileRef) (io.ReadCloser, error) {

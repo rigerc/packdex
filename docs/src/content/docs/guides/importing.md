@@ -3,7 +3,7 @@ title: Importing a pack
 description: Make a packdex pack from an existing one
 ---
 
-packdex imports NeoForge packs for Minecraft 1.20.1 or later from:
+packdex imports NeoForge, Fabric and Quilt packs for Minecraft 1.20.1 or later from:
 
 - a Modrinth `.mrpack`
 - a CurseForge modpack zip (needs your own [CurseForge key](/packdex/configuration/))

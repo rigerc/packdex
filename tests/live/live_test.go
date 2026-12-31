@@ -13,6 +13,7 @@ import (
 	"github.com/rigerc/packdex/internal/catalog"
 	"github.com/rigerc/packdex/internal/catalog/moddex"
 	"github.com/rigerc/packdex/internal/httpx"
+	"github.com/rigerc/packdex/internal/loader"
 	"github.com/rigerc/packdex/internal/model"
 	"github.com/rigerc/packdex/internal/platform"
 	"github.com/rigerc/packdex/internal/platform/curseforge"
@@ -100,6 +101,31 @@ func TestGitHub(t *testing.T) {
 	for _, r := range releases {
 		if r.File.URL == "" || r.File.Filename == "" {
 			t.Errorf("release file lacks fields: %+v", r.File)
+		}
+	}
+}
+
+// TestLoaderLists reads the version lists that init uses, and compares the pinned
+// installers with the newest.
+func TestLoaderLists(t *testing.T) {
+	c := loader.New(client(), loader.Endpoints{NeoForge: "", Fabric: "", Quilt: ""})
+	for _, l := range loader.All() {
+		version, err := c.Latest(timeout(t), l.Name(), "1.21.1")
+		if err != nil || !l.ValidVersion(version) {
+			t.Errorf("%s: %q, %v", l.Name(), version, err)
+		}
+	}
+	for url, pinned := range map[string]string{
+		"https://meta.fabricmc.net/v2/versions/installer": loader.FabricInstaller,
+		"https://meta.quiltmc.org/v3/versions/installer":  loader.QuiltInstaller,
+	} {
+		found, err := httpx.DoJSON[[]struct {
+			Version string `json:"version"`
+		}](timeout(t), client(), httpx.Request{Method: "GET", URL: url})
+		if err != nil || len(found) == 0 {
+			t.Errorf("%s: %v", url, err)
+		} else if found[0].Version != pinned {
+			t.Errorf("%s: %s is out, packdex pins %s", url, found[0].Version, pinned)
 		}
 	}
 }

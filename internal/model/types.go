@@ -143,8 +143,12 @@ type Loader struct {
 	Version string `json:"version" toml:"version"`
 }
 
-// LoaderNeoForge is the only loader in format 1.
-const LoaderNeoForge = "neoforge"
+// The loaders of format 1.
+const (
+	LoaderNeoForge = "neoforge"
+	LoaderFabric   = "fabric"
+	LoaderQuilt    = "quilt"
+)
 
 // LauncherName names a supported Minecraft launcher (SPEC section 4.4).
 type LauncherName string

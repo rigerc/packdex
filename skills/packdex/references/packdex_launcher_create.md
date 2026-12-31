@@ -2,12 +2,12 @@
 
 Create a launcher instance for this pack
 
-Create an instance with the pack's Minecraft and NeoForge versions, without
+Create an instance with the pack's Minecraft and loader versions, without
 overwriting anything, and link it to this pack for packdex play. The client
 settings of packdex java are written into it.
 
 ```
-packdex launcher create <launcher> <instance> [flags]
+packdex launcher create [launcher] [instance] [flags]
 ```
 
 ### Options
@@ -19,9 +19,10 @@ packdex launcher create <launcher> <instance> [flags]
 ### Options inherited from parent commands
 
 ```
-      --catalog string      where to look projects up: auto, moddex or direct
-  -C, --dir string          run as if started in this folder; a packdex.toml stands for its folder
-      --json[=true|false]   print one JSON object on stdout
-  -y, --yes[=true|false]    accept every prompt
+      --catalog string          where to look projects up: auto, moddex or direct
+  -C, --dir string              run as if started in this folder; a packdex.toml stands for its folder
+      --json[=true|false]       print one JSON object on stdout
+      --no-input[=true|false]   never prompt; fail when input is missing
+  -y, --yes[=true|false]        skip optional prompts (never accepts the EULA)
 ```
 

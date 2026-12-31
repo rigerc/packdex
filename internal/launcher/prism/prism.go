@@ -9,8 +9,10 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 
@@ -142,31 +144,52 @@ type packComponent struct {
 // and settings in it, so the unknown fields stay as they were.
 type packDocument map[string]any
 
-func readVersions(instDir string) (minecraft, loader string, err error) {
+// components maps loader names to the uid of Prism's component. They are what
+// makes an instance a modded one.
+func components() map[string]string {
+	return map[string]string{
+		model.LoaderNeoForge: "net.neoforged",
+		model.LoaderFabric:   "net.fabricmc.fabric-loader",
+		model.LoaderQuilt:    "org.quiltmc.quilt-loader",
+	}
+}
+
+// loaderUID is the component of a loader that Prism can install.
+func loaderUID(name string) (string, error) {
+	uid, ok := components()[name]
+	if !ok {
+		return "", fail(model.CodeUsage, "Use another launcher", nil, "packdex cannot set up the loader %q in Prism Launcher", name)
+	}
+	return uid, nil
+}
+
+func readVersions(instDir string) (minecraft string, found model.Loader, err error) {
 	path := filepath.Join(instDir, packName)
 	data, rerr := os.ReadFile(path) //nolint:gosec // an instance file inside the launcher's data folder
 	if errors.Is(rerr, fs.ErrNotExist) {
-		return "", "", nil
+		return "", found, nil
 	}
 	if rerr != nil {
-		return "", "", ioFail(rerr, "cannot read %s", path)
+		return "", found, ioFail(rerr, "cannot read %s", path)
 	}
 	var doc struct {
 		Components []packComponent `json:"components"`
 	}
 	if jerr := json.Unmarshal(data, &doc); jerr != nil {
-		return "", "", fail(model.CodeStateInvalid, "Fix the instance in Prism Launcher",
+		return "", found, fail(model.CodeStateInvalid, "Fix the instance in Prism Launcher",
 			jerr, "%s is not valid JSON", path)
 	}
 	for _, c := range doc.Components {
-		switch c.UID {
-		case "net.minecraft":
+		if c.UID == "net.minecraft" {
 			minecraft = c.Version
-		case "net.neoforged":
-			loader = c.Version
+		}
+		for name, uid := range components() {
+			if c.UID == uid {
+				found = model.Loader{Name: name, Version: c.Version}
+			}
 		}
 	}
-	return minecraft, loader, nil
+	return minecraft, found, nil
 }
 
 // Instances implements launcher.Launcher.
@@ -203,7 +226,7 @@ func (p *Prism) Instances(ctx context.Context) ([]launcher.Instance, error) {
 			return nil, err
 		}
 		out = append(out, launcher.Instance{
-			Name: entry.Name(), Path: instanceGameDir(instDir), Minecraft: minecraft, LoaderVersion: loader,
+			Name: entry.Name(), Path: instanceGameDir(instDir), Minecraft: minecraft, Loader: loader.Name, LoaderVersion: loader.Version,
 		})
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Name < out[j].Name })
@@ -225,12 +248,12 @@ func writeJSONFile(path string, v packDocument) error {
 
 // newPackDocument builds the mmc-pack.json of a new instance: the two known
 // components and nothing else.
-func newPackDocument(minecraft, loader string) packDocument {
+func newPackDocument(minecraft, uid, version string) packDocument {
 	return map[string]any{
 		"formatVersion": 1,
 		"components": []any{
 			map[string]any{"uid": "net.minecraft", "version": minecraft, "important": true},
-			map[string]any{"uid": "net.neoforged", "version": loader, "important": true},
+			map[string]any{"uid": uid, "version": version, "important": true},
 		},
 	}
 }
@@ -246,8 +269,12 @@ func (p *Prism) Create(ctx context.Context, s launcher.Spec) (launcher.Instance,
 		return none, err
 	}
 	if s.Minecraft == "" || s.LoaderVersion == "" {
-		return none, fail(model.CodeUsage, "The pack needs a Minecraft and NeoForge version", nil,
+		return none, fail(model.CodeUsage, "The pack needs a Minecraft and loader version", nil,
 			"cannot create an instance without versions")
+	}
+	uid, err := loaderUID(s.Loader)
+	if err != nil {
+		return none, err
 	}
 	data, err := p.dataDir()
 	if err != nil {
@@ -284,7 +311,7 @@ func (p *Prism) Create(ctx context.Context, s launcher.Spec) (launcher.Instance,
 			_ = os.RemoveAll(target)
 		}
 	}()
-	if err := writeJSONFile(filepath.Join(target, packName), newPackDocument(s.Minecraft, s.LoaderVersion)); err != nil {
+	if err := writeJSONFile(filepath.Join(target, packName), newPackDocument(s.Minecraft, uid, s.LoaderVersion)); err != nil {
 		return none, err
 	}
 	cfg := "InstanceType=OneSix\nname=" + s.Name + "\n"
@@ -296,7 +323,7 @@ func (p *Prism) Create(ctx context.Context, s launcher.Spec) (launcher.Instance,
 		return none, ioFail(err, "cannot create %s", gameDir)
 	}
 	cleanup = false
-	return launcher.Instance{Name: s.Name, Path: gameDir, Minecraft: s.Minecraft, LoaderVersion: s.LoaderVersion}, nil
+	return launcher.Instance{Name: s.Name, Path: gameDir, Minecraft: s.Minecraft, Loader: s.Loader, LoaderVersion: s.LoaderVersion}, nil
 }
 
 func writeAtomic(path string, data []byte) error {
@@ -373,8 +400,12 @@ func (p *Prism) SetVersions(ctx context.Context, i launcher.Instance, s launcher
 		return err
 	}
 	if s.Minecraft == "" || s.LoaderVersion == "" {
-		return fail(model.CodeUsage, "The pack needs a Minecraft and NeoForge version", nil,
-			"cannot set versions without a Minecraft and NeoForge version")
+		return fail(model.CodeUsage, "The pack needs a Minecraft and loader version", nil,
+			"cannot set versions without a Minecraft and loader version")
+	}
+	loaderID, err := loaderUID(s.Loader)
+	if err != nil {
+		return err
 	}
 	instDir, err := p.instanceDir(i.Name)
 	if err != nil {
@@ -406,9 +437,16 @@ func (p *Prism) SetVersions(ctx context.Context, i launcher.Instance, s launcher
 	if doc == nil {
 		return fail(model.CodeStateInvalid, "Fix the instance in Prism Launcher", nil, "%s is not a JSON object", path)
 	}
-	components, _ := doc["components"].([]any)
+	list, _ := doc["components"].([]any)
+	// Prism allows one loader. It adds the mappings that Fabric and Quilt need
+	// again, for the right Minecraft version.
+	list = slices.DeleteFunc(list, func(entry any) bool {
+		comp, _ := entry.(map[string]any)
+		uid, _ := comp["uid"].(string)
+		return uid == "net.fabricmc.intermediary" || uid != loaderID && slices.Contains(slices.Collect(maps.Values(components())), uid)
+	})
 	foundMC, foundLoader := false, false
-	for _, entry := range components {
+	for _, entry := range list {
 		comp, ok := entry.(map[string]any)
 		if !ok {
 			continue
@@ -418,18 +456,18 @@ func (p *Prism) SetVersions(ctx context.Context, i launcher.Instance, s launcher
 		case "net.minecraft":
 			comp["version"] = s.Minecraft
 			foundMC = true
-		case "net.neoforged":
+		case loaderID:
 			comp["version"] = s.LoaderVersion
 			foundLoader = true
 		}
 	}
 	if !foundMC {
-		components = append(components, map[string]any{"uid": "net.minecraft", "version": s.Minecraft, "important": true})
+		list = append(list, map[string]any{"uid": "net.minecraft", "version": s.Minecraft, "important": true})
 	}
 	if !foundLoader {
-		components = append(components, map[string]any{"uid": "net.neoforged", "version": s.LoaderVersion, "important": true})
+		list = append(list, map[string]any{"uid": loaderID, "version": s.LoaderVersion, "important": true})
 	}
-	doc["components"] = components
+	doc["components"] = list
 	if _, ok := doc["formatVersion"]; !ok {
 		doc["formatVersion"] = 1
 	}

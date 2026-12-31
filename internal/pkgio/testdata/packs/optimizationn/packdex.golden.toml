@@ -1,0 +1,29 @@
+format = 1
+name = "Optimization"
+version = "Sodium-1.21.1-8.44"
+summary = "🪽 Maximum performance, eliminates stuttering, and speeds up anything while not breaking vanilla. Sodium, Vulkan, Embeddium and Celeritas."
+minecraft = "1.21.1"
+
+[loader]
+name = "fabric"
+version = "0.20.1"
+
+[mods]
+asyncparticles = {}
+c2me-fabric = {}
+cloth-config = {}
+dynamic-fps = {}
+entityculling = {}
+fabric-api = {}
+fastquit = {}
+ferrite-core = {}
+flw-vanillin = {}
+immediatelyfast = {}
+ixeris = {}
+lithium = {}
+modernfix = {}
+moreculling = {}
+noxesium = {}
+obe = {}
+quick-pack = {}
+sodium = {}

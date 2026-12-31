@@ -2,7 +2,7 @@
 
 Install and start a local test server
 
-Install the server side of this pack with NeoForge and start it, in run/server
+Install the server side of this pack with its loader and start it, in run/server
 or the server folder last given to install --to. With --check it starts a new
 server in run/check, waits until it is ready, stops it and exits.
 
@@ -24,9 +24,10 @@ packdex run server [flags]
 ### Options inherited from parent commands
 
 ```
-      --catalog string      where to look projects up: auto, moddex or direct
-  -C, --dir string          run as if started in this folder; a packdex.toml stands for its folder
-      --json[=true|false]   print one JSON object on stdout
-  -y, --yes[=true|false]    accept every prompt
+      --catalog string          where to look projects up: auto, moddex or direct
+  -C, --dir string              run as if started in this folder; a packdex.toml stands for its folder
+      --json[=true|false]       print one JSON object on stdout
+      --no-input[=true|false]   never prompt; fail when input is missing
+  -y, --yes[=true|false]        skip optional prompts (never accepts the EULA)
 ```
 

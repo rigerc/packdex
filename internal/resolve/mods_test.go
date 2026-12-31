@@ -21,8 +21,31 @@ func jarred(key, version string, side model.Side, nested map[string]string, requ
 	if nested == nil {
 		nested = map[string]string{}
 	}
-	ReadInto(&e, jar.Metadata{Name: "", Mods: map[string]string{key: version}, Nested: nested, Requires: requires})
+	ReadInto(&e, model.LoaderNeoForge, jar.Metadata{Name: "", Mods: map[string]string{key: version}, Nested: nested, Requires: requires})
 	return e
+}
+
+// TestCheckModsAnyCopy: NeoForge starts the newest copy of a mod, while Fabric and
+// Quilt look for one that suits everybody.
+func TestCheckModsAnyCopy(t *testing.T) {
+	for name, want := range map[string]int{model.LoaderNeoForge: 1, model.LoaderFabric: 0, model.LoaderQuilt: 0} {
+		rng := "^11.0"
+		if name == model.LoaderNeoForge {
+			rng = "[11,12)"
+		}
+		l := &lock.Lock{Loader: model.Loader{Name: name}, Entries: map[string]lock.Entry{
+			"a":     jarred("a", "1", model.SideBoth, nil, map[string][]model.Requirement{"cloth": needs(rng, model.SideBoth)}),
+			"cloth": jarred("cloth", "11.1", model.SideBoth, nil, nil),
+			"nests": jarred("nests", "1", model.SideBoth, map[string]string{"cloth": "13.0"}, nil),
+		}}
+		if got := CheckMods(l, nil, false); len(got) != want {
+			t.Errorf("%s: %v", name, got)
+		}
+		delete(l.Entries, "cloth")
+		if got := CheckMods(l, nil, false); len(got) != 1 || got[0].Have != "13.0" {
+			t.Errorf("%s without a fitting copy: %v", name, got)
+		}
+	}
 }
 
 func TestCheckMods(t *testing.T) {
@@ -78,7 +101,7 @@ func TestCheckMods(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			var got []string
-			for _, p := range CheckMods(&lock.Lock{Entries: tt.entries}, testManifest(tt.settings), tt.unlisted) {
+			for _, p := range CheckMods(&lock.Lock{Loader: model.Loader{Name: model.LoaderNeoForge}, Entries: tt.entries}, testManifest(tt.settings), tt.unlisted) {
 				got = append(got, p.String())
 			}
 			if !slices.Equal(got, tt.want) {
@@ -86,14 +109,14 @@ func TestCheckMods(t *testing.T) {
 			}
 		})
 	}
-	l := &lock.Lock{Entries: map[string]lock.Entry{"p": pack, "u": unread(both), "a": wants("", both)}}
+	l := &lock.Lock{Loader: model.Loader{Name: model.LoaderNeoForge}, Entries: map[string]lock.Entry{"p": pack, "u": unread(both), "a": wants("", both)}}
 	if got := Unread(l); !slices.Equal(got, []string{"u"}) {
 		t.Fatalf("unread = %v", got)
 	}
 }
 
 func TestCheckModsServerModsOnClient(t *testing.T) {
-	l := &lock.Lock{Entries: map[string]lock.Entry{
+	l := &lock.Lock{Loader: model.Loader{Name: model.LoaderNeoForge}, Entries: map[string]lock.Entry{
 		"a":   jarred("a", "1", model.SideBoth, nil, map[string][]model.Requirement{"lib": needs("", model.SideBoth)}),
 		"lib": jarred("lib", "1", model.SideServer, nil, nil),
 	}}

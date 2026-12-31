@@ -19,6 +19,7 @@ import (
 	"strings"
 
 	"github.com/rigerc/packdex/internal/httpx"
+	"github.com/rigerc/packdex/internal/loader"
 	"github.com/rigerc/packdex/internal/model"
 	"github.com/rigerc/packdex/internal/platform"
 )
@@ -40,9 +41,13 @@ type Client struct {
 	http *httpx.Client
 	base string
 	key  string
+	memo *memo
 }
 
-var _ platform.Platform = (*Client)(nil)
+var (
+	_ platform.Platform = (*Client)(nil)
+	_ platform.Warmer   = (*Client)(nil)
+)
 
 // New builds a Client. An empty baseURL means DefaultBaseURL. Without an apiKey
 // every call fails with CodeKeyMissing before anything is sent.
@@ -50,7 +55,7 @@ func New(c *httpx.Client, baseURL, apiKey string) *Client {
 	if baseURL == "" {
 		baseURL = DefaultBaseURL
 	}
-	return &Client{http: c, base: strings.TrimRight(baseURL, "/"), key: apiKey}
+	return &Client{http: c, base: strings.TrimRight(baseURL, "/"), key: apiKey, memo: newMemo()}
 }
 
 // Name implements platform.Platform.
@@ -67,6 +72,9 @@ func (c *Client) Project(ctx context.Context, ref string) (platform.Project, err
 		if err != nil {
 			return platform.Project{}, err
 		}
+		return m.project(), nil
+	}
+	if m, ok := c.memo.slug(ref); ok {
 		return m.project(), nil
 	}
 
@@ -92,6 +100,7 @@ func (c *Client) Project(ctx context.Context, ref string) (platform.Project, err
 	case 0:
 		return platform.Project{}, notFound("project " + ref)
 	case 1:
+		c.memo.addSlug(ref, hits[0])
 		return hits[0].project(), nil
 	}
 	return platform.Project{}, &model.Error{
@@ -148,8 +157,20 @@ func (c *Client) Search(ctx context.Context, q platform.Query) ([]platform.Proje
 	if q.Minecraft != "" {
 		query.Set("gameVersion", q.Minecraft)
 	}
-	if loader, ok := loaderType(q.Loader); ok && q.Type == model.TypeMod {
-		query.Set("modLoaderType", strconv.Itoa(loader))
+	if q.Loader != "" && q.Type == model.TypeMod {
+		var kinds []string
+		for _, name := range loader.FileTags(strings.ToLower(q.Loader), q.Minecraft) {
+			if kind, ok := loaderType(name); ok {
+				kinds = append(kinds, strconv.Itoa(kind))
+			}
+		}
+		switch len(kinds) {
+		case 0:
+		case 1:
+			query.Set("modLoaderType", kinds[0])
+		default:
+			query.Set("modLoaderTypes", "["+strings.Join(kinds, ",")+"]")
+		}
 	}
 	found, err := call[[]mod](ctx, c, "/v1/mods/search?"+query.Encode(), nil, "search results")
 	if err != nil {
@@ -195,7 +216,7 @@ func (c *Client) Releases(ctx context.Context, projectID string, f platform.Filt
 		if loader != "" {
 			kind, known := loaderType(loader)
 			if !known {
-				return nil, &model.Error{Code: model.CodeUsage, Message: "unknown mod loader " + loader, Hint: "use neoforge or forge", Entries: nil, Err: nil}
+				return nil, &model.Error{Code: model.CodeUsage, Message: "unknown mod loader " + loader, Hint: "Use neoforge, forge, fabric or quilt", Entries: nil, Err: nil}
 			}
 			query.Set("modLoaderType", strconv.Itoa(kind))
 		}
@@ -246,13 +267,20 @@ func (c *Client) Files(ctx context.Context, fileIDs []string) (map[string]platfo
 	if err := c.ready(); err != nil {
 		return nil, err
 	}
-	var files []file
-	for chunk := range slices.Chunk(numericIDs(fileIDs), bulkSize) {
+	ids := numericIDs(fileIDs)
+	known := func(id int64) bool { _, ok := c.memo.file(id); return ok }
+	for chunk := range slices.Chunk(missing(ids, known), bulkSize) {
 		found, err := call[[]file](ctx, c, "/v1/mods/files", idBody("fileIds", chunk), "files")
 		if err != nil {
 			return nil, err
 		}
-		files = append(files, found.Data...)
+		c.memo.addFiles(found.Data...)
+	}
+	var files []file
+	for _, id := range ids {
+		if f, ok := c.memo.file(id); ok {
+			files = append(files, f)
+		}
 	}
 	releases, err := c.releasesOf(ctx, files)
 	if err != nil {
@@ -284,17 +312,23 @@ func (c *Client) ByHash(ctx context.Context, hashes []model.Hashes) (map[model.H
 	slices.Sort(prints)
 	prints = slices.Compact(prints)
 
-	byPrint := map[int64][]file{}
-	var files []file
-	for chunk := range slices.Chunk(prints, bulkSize) {
+	known := func(fingerprint int64) bool { _, ok := c.memo.matches(fingerprint); return ok }
+	for chunk := range slices.Chunk(missing(prints, known), bulkSize) {
 		found, err := call[matches](ctx, c, "/v1/fingerprints/"+strconv.Itoa(gameMinecraft), idBody("fingerprints", chunk), "fingerprints")
 		if err != nil {
 			return nil, err
 		}
-		for _, m := range found.Data.ExactMatches {
-			byPrint[m.File.FileFingerprint] = append(byPrint[m.File.FileFingerprint], m.File)
-			files = append(files, m.File)
+		matched := make([]file, len(found.Data.ExactMatches))
+		for i, m := range found.Data.ExactMatches {
+			matched[i] = m.File
 		}
+		c.memo.addPrints(chunk, matched)
+	}
+	byPrint := map[int64][]file{}
+	var files []file
+	for _, fingerprint := range prints {
+		byPrint[fingerprint], _ = c.memo.matches(fingerprint)
+		files = append(files, byPrint[fingerprint]...)
 	}
 	releases, err := c.releasesOf(ctx, files)
 	if err != nil {
@@ -318,16 +352,32 @@ func (c *Client) ByHash(ctx context.Context, hashes []model.Hashes) (map[model.H
 	return out, nil
 }
 
-// Open implements platform.Platform. The download URL is requested now and
-// never kept, and the API key is not sent to the download host.
+// Open implements platform.Platform. The download URL is asked for in this run
+// and never stored, and the API key is not sent to the download host.
 func (c *Client) Open(ctx context.Context, f model.FileRef) (io.ReadCloser, error) {
 	if err := c.ready(); err != nil {
 		return nil, err
 	}
+	id, _ := parseID(f.FileID)
+	_, remembered := c.memo.file(id)
 	project, file, err := c.projectFile(ctx, f.ProjectID, f.FileID)
 	if err != nil {
 		return nil, err
 	}
+	body, err := c.download(ctx, project, file)
+	var status *httpx.StatusError
+	if !remembered || !errors.As(err, &status) {
+		return body, err
+	}
+	// The URL may have changed since the file was looked up.
+	fresh, freshErr := c.fetchFile(ctx, file.ModID, file.ID)
+	if freshErr != nil || fresh.DownloadURL == file.DownloadURL {
+		return nil, err
+	}
+	return c.download(ctx, project, fresh)
+}
+
+func (c *Client) download(ctx context.Context, project mod, file file) (io.ReadCloser, error) {
 	if disallowed(project.AllowModDistribution) || file.DownloadURL == "" {
 		page := project.Links.WebsiteURL
 		if page == "" {
@@ -370,8 +420,12 @@ func (c *Client) ready() error {
 }
 
 // call sends a GET, or a POST when body is set, and decodes the envelope. what
-// names the thing asked for in errors.
+// names the thing asked for in errors. Once CurseForge refuses a request for
+// asking too often, no more are sent: they could only prolong that.
 func call[T any](ctx context.Context, c *Client, path string, body []byte, what string) (envelope[T], error) {
+	if err := c.memo.refusal(); err != nil {
+		return envelope[T]{}, err
+	}
 	req := httpx.Request{
 		Method:     http.MethodGet,
 		URL:        c.base + path,
@@ -386,7 +440,11 @@ func call[T any](ctx context.Context, c *Client, path string, body []byte, what 
 	}
 	out, err := httpx.DoJSON[envelope[T]](ctx, c.http, req)
 	if err != nil {
-		return out, apiError(err, what)
+		failed := apiError(err, what)
+		if tooMany(err) {
+			c.memo.refuse(failed)
+		}
+		return out, failed
 	}
 	return out, nil
 }
@@ -396,14 +454,15 @@ func apiError(err error, what string) error {
 	if !errors.As(err, &status) {
 		return err
 	}
+	if tooMany(err) {
+		return &model.Error{Code: model.CodeRateLimited, Message: "CurseForge refuses more requests for now", Hint: "wait a while and run the command again; finished downloads are kept", Entries: nil, Err: err}
+	}
 	e := &model.Error{Code: model.CodePlatform, Message: "CurseForge failed while reading " + what, Hint: "try again later", Entries: nil, Err: err}
 	switch status.Status {
 	case http.StatusNotFound:
 		e.Code, e.Message, e.Hint = model.CodeNotFound, "CurseForge has no "+what, "check the project and file IDs"
 	case http.StatusUnauthorized, http.StatusForbidden:
 		e.Code, e.Message, e.Hint = model.CodeUnauthorized, "CurseForge rejected the API key", "check CURSEFORGE_API_KEY or the stored key"
-	case http.StatusTooManyRequests:
-		e.Code, e.Message, e.Hint = model.CodeRateLimited, "CurseForge rate limit reached", "wait a moment and try again"
 	}
 	return e
 }
@@ -413,26 +472,35 @@ func notFound(what string) error {
 }
 
 func (c *Client) mod(ctx context.Context, id int64) (mod, error) {
-	what := "project " + strconv.FormatInt(id, 10)
-	found, err := call[mod](ctx, c, "/v1/mods/"+strconv.FormatInt(id, 10), nil, what)
-	if err != nil {
-		return mod{}, err
+	m, ok := c.memo.mod(id)
+	if !ok {
+		what := "project " + strconv.FormatInt(id, 10)
+		found, err := call[mod](ctx, c, "/v1/mods/"+strconv.FormatInt(id, 10), nil, what)
+		if err != nil {
+			return mod{}, err
+		}
+		m = found.Data
+		c.memo.addMods(m)
 	}
-	if !found.Data.supported() {
+	if !m.supported() {
 		return mod{}, notFound("Minecraft mod, resource pack or shader with ID " + strconv.FormatInt(id, 10))
 	}
-	return found.Data, nil
+	return m, nil
 }
 
 func (c *Client) mods(ctx context.Context, ids []int64) (map[int64]mod, error) {
-	out := make(map[int64]mod, len(ids))
-	for chunk := range slices.Chunk(ids, bulkSize) {
+	known := func(id int64) bool { _, ok := c.memo.mod(id); return ok }
+	for chunk := range slices.Chunk(missing(ids, known), bulkSize) {
 		found, err := call[[]mod](ctx, c, "/v1/mods", idBody("modIds", chunk), "projects")
 		if err != nil {
 			return nil, err
 		}
-		for _, m := range found.Data {
-			out[m.ID] = m
+		c.memo.addMods(found.Data...)
+	}
+	out := make(map[int64]mod, len(ids))
+	for _, id := range ids {
+		if m, ok := c.memo.mod(id); ok {
+			out[id] = m
 		}
 	}
 	return out, nil
@@ -472,15 +540,25 @@ func (c *Client) projectFile(ctx context.Context, projectID, fileID string) (mod
 	if err != nil {
 		return mod{}, file{}, err
 	}
-	what := fmt.Sprintf("file %d of project %d", fid, id)
-	found, err := call[file](ctx, c, fmt.Sprintf("/v1/mods/%d/files/%d", id, fid), nil, what)
+	// For a file of another project, CurseForge says what is wrong.
+	if known, ok := c.memo.file(fid); ok && known.ModID == id {
+		return project, known, nil
+	}
+	found, err := c.fetchFile(ctx, id, fid)
+	return project, found, err
+}
+
+func (c *Client) fetchFile(ctx context.Context, modID, id int64) (file, error) {
+	what := fmt.Sprintf("file %d of project %d", id, modID)
+	found, err := call[file](ctx, c, fmt.Sprintf("/v1/mods/%d/files/%d", modID, id), nil, what)
 	if err != nil {
-		return mod{}, file{}, err
+		return file{}, err
 	}
-	if found.Data.ID != fid || found.Data.ModID != id {
-		return mod{}, file{}, notFound(what)
+	if found.Data.ID != id || found.Data.ModID != modID {
+		return file{}, notFound(what)
 	}
-	return project, found.Data, nil
+	c.memo.addFiles(found.Data)
+	return found.Data, nil
 }
 
 // allFiles reads every page. A short list would silently pick an old file, so
@@ -502,6 +580,7 @@ func (c *Client) allFiles(ctx context.Context, modID int64, query url.Values) ([
 			return nil, incomplete()
 		}
 		all = append(all, page.Data...)
+		c.memo.addFiles(page.Data...)
 		if len(all) >= page.Pagination.TotalCount {
 			return all, nil
 		}

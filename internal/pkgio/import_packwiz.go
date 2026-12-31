@@ -116,12 +116,11 @@ func (b *builder) packwiz(ctx context.Context) error {
 	if err := b.readToml("pack.toml", &pack); err != nil {
 		return err
 	}
-	for name := range pack.Versions {
-		if name != "minecraft" && !loader.Valid(name) {
-			return invalid("the pack needs %s; only %s is supported", strconv.Quote(name), loader.Supported())
-		}
+	packLoader, err := findLoader(pack.Versions, loader.Loader.Name)
+	if err != nil {
+		return err
 	}
-	if err := b.setVersions(pack.Name, pack.Version, pack.Versions["minecraft"], pack.Versions[model.LoaderNeoForge]); err != nil {
+	if err := b.setVersions(pack.Name, pack.Version, pack.Versions["minecraft"], packLoader); err != nil {
 		return err
 	}
 	b.out.Manifest.Summary = truncate(pack.Description, 256)
@@ -293,13 +292,18 @@ func (b *builder) metafile(file, dest string) (*pwEntry, error) {
 // packwizMods resolves the metafiles and adds them as entries.
 func (b *builder) packwizMods(ctx context.Context, entries []*pwEntry) error {
 	downloads := map[string]model.FileRef{}
-	var releases []string
+	all := platform.NeedsOf{}
 	for _, e := range entries {
+		// As in resolveMeta, Modrinth goes first.
 		if mr := e.mod.Update.Modrinth; mr != nil && e.typ != "" {
-			releases = append(releases, mr.Version)
+			needs := all.On(model.Modrinth)
+			needs.Releases = append(needs.Releases, mr.Version)
+		} else if cf := e.mod.Update.CurseForge; cf != nil && e.onCurseForge() {
+			needs := all.On(model.CurseForge)
+			needs.Releases = append(needs.Releases, strconv.FormatInt(cf.FileID, 10))
 		}
 	}
-	platform.Warm(ctx, b.opts.Modrinth, platform.Needs{Projects: nil, Releases: releases, Hashes: nil, Newest: nil})
+	all.Warm(ctx, map[model.Source]platform.Platform{model.Modrinth: b.opts.Modrinth, model.CurseForge: b.opts.CurseForge})
 	if err := b.findTwins(ctx, entries); err != nil {
 		return err
 	}

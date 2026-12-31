@@ -90,7 +90,7 @@ jei = { pin = "19.76.1.484" }
 | `name`, `version` | string | yes | | Version is free text; used in export names |
 | `minecraft` | string | yes | | Exact release, 1.20.1 or later **[code]** |
 | `accept_minecraft` | list | no | empty | Other Minecraft versions whose files will do (5.1), most preferred first. Needs `format = 2` or newer. Any release number, but not `minecraft` or one twice **[code]** |
-| `loader.name`, `loader.version` | string | yes | | Name is `neoforge` in format 1 **[code]** |
+| `loader.name`, `loader.version` | string | yes | | Name is `neoforge`, `fabric` or `quilt` **[code]** |
 | `summary`, `authors`, `license` | | no | | Pack metadata |
 | `server_mods_on_client` | boolean | no | `false` | Entries detected as `server` count as `both`, since a singleplayer world runs the server inside the client. An entry's own `side` wins. Does not make the lock stale **[code]** |
 | `targets` | list | no | both platforms | What `export` and warnings consider |
@@ -98,13 +98,19 @@ jei = { pin = "19.76.1.484" }
 | `java.client`, `java.server` | table | no | empty | Recommended memory and JVM flags (2.4). Needs `format = 3`. Does not make the lock stale |
 | `mods`, `resourcepacks`, `shaders` | table | no | empty | Key to entry |
 
-For Minecraft 1.20.1, `loader.version` omits the prefix: `47.1.106`, not `1.20.1-47.1.106`. The
-version must belong to the Minecraft version's NeoForge line: `47.1.x` for 1.20.1, `<minor>.<patch>.x`
+For NeoForge on Minecraft 1.20.1, `loader.version` omits the prefix: `47.1.106`, not `1.20.1-47.1.106`. A
+NeoForge version must belong to the Minecraft version's NeoForge line: `47.1.x` for 1.20.1, `<minor>.<patch>.x`
 for 1.20.2 to 1.21.11 (`21.1.269` for 1.21.1), and the full Minecraft version plus a build from 26.1
 on (`26.1.2.x` for 26.1.2, `26.1.0.x` for 26.1). A lock that breaks this rule can still be read, so
 that correcting `packdex.toml` makes it stale and re-resolves it instead of losing its entries. A `-beta` or
-`+...` suffix is allowed. `init` picks the newest release of the line from the NeoForge maven, or
-from a table built into packdex when the maven cannot be reached.
+`+...` suffix is allowed. Fabric and Quilt versions, such as `0.20.1`, run on every Minecraft version, so only their
+form is checked.
+
+`init` takes `--loader` (default `neoforge`) and picks the loader's newest release for the Minecraft version, or one
+built into packdex when the list cannot be reached. The lists are the NeoForge maven's, `meta.fabricmc.net` (the
+version it marks `stable`) and `meta.quiltmc.org` (the highest one that is no beta). A Minecraft version that is not in
+the list is an error. With prompts allowed, `init` offers the loaders, the Minecraft releases Mojang publishes and the
+loader's releases to pick from; without the lists, the Minecraft version is asked as text.
 
 Unknown fields are errors, so a typo cannot be ignored.
 
@@ -212,8 +218,8 @@ and two branches adding different mods usually merge cleanly.
 | `minecraft` | no | The version of `accept_minecraft` that the file was taken for. Absent = the pack's version |
 | `moddex_id`, `license` | no | Absent = unknown |
 | `mods` | no | The jar's own mod IDs with their versions, from its loader metadata. `""` is an unknown version |
-| `nested_mods` | no | The same for the jars inside it, the newest copy of each, and for the mod of a Fabric-only jar. **Absent = the jar was not read in full**; `{}` = nothing nested |
-| `requirements` | no | What the jar's loader metadata requires, by mod ID: a list of `range` (absent = any version) and `side` (`client` or `server`; absent = both). `minecraft`, `neoforge` and `forge` are checked as in 5.1, other mods as in 5.4. Absent = nothing checkable is known |
+| `nested_mods` | no | The same for the jars inside it, the newest copy of each, and for the IDs that a Fabric or Quilt mod `provides`. In a NeoForge pack also for the mod of a Fabric-only jar. **Absent = the jar was not read in full**; `{}` = nothing nested |
+| `requirements` | no | What the jar's loader metadata requires, by mod ID: a list of `range` (absent = any version) and `side` (`client` or `server`; absent = both). Ranges are written as the pack's loader does (5.1). `minecraft` and the loader's own IDs are checked as in 5.1, other mods as in 5.4. Absent = nothing checkable is known |
 
 Dependents are derived from `dependencies`; they are not stored.
 
@@ -227,7 +233,7 @@ Dependents are derived from `dependencies`; they are not stored.
 | `url` | `url`, `filename`, `size`, `sha512` | |
 | `local` | `path`, `filename`, `size`, `sha512` | |
 
-CurseForge records have no URL: it is requested at download time. A CurseForge record made without a
+CurseForge records have no URL: it is requested in the run that downloads the file. A CurseForge record made without a
 key has no hash. If `source` is `curseforge`, `sha512` MUST be present, computed from the first
 verified download. **[code]**
 
@@ -306,7 +312,7 @@ The launcher keeps the account, Java and the game process; packdex never handles
 
 | Launcher | Data folder on Linux | Game folder in an instance | Version settings | Start |
 |---|---|---|---|---|
-| `prism` | `~/.local/share/PrismLauncher` | `minecraft`, or `.minecraft` if only that exists | `mmc-pack.json`: `net.minecraft`, `net.neoforged` | `prismlauncher --launch <id>`, with `--world` or `--server` |
+| `prism` | `~/.local/share/PrismLauncher` | `minecraft`, or `.minecraft` if only that exists | `mmc-pack.json`: `net.minecraft`, and `net.neoforged`, `net.fabricmc.fabric-loader` or `org.quiltmc.quilt-loader` | `prismlauncher --launch <id>`, with `--world` or `--server` |
 | `pandora` | `~/.local/share/PandoraLauncher` | `.minecraft` | `info_v1.json`: `minecraft_version`, `loader`, `preferred_loader_version` | `pandora_launcher --run-instance <name>`, with `--world` or `--server` |
 | `cmd-launcher` | `~/.minecraft` | The instance folder itself | `instance.toml`: `game_version`, `mod_loader`, `mod_loader_version` | `cmd-launcher start <name>`, with `--world` or `--server` |
 
@@ -316,13 +322,13 @@ Instances are in `instances/` below the data folder. Prism's setting `InstanceDi
 
 1. Find the linked launcher and instance (section 7). None: exit 2 and name `packdex launcher link`.
 2. Refuse if the instance is running. If the launcher cannot say, warn and continue.
-3. Compare Minecraft and NeoForge versions with the versions the pack needs. If they differ, update an
+3. Compare the Minecraft version, the loader and its version with the versions the pack needs. If they differ, update an
    instance that packdex created, with the launcher closed; for any other instance, stop and say what
    to change. With `--frozen`, a stale lock is refused before changing the instance.
    Then apply the client's Java settings, as described below.
 4. Install as in 4.3, with the game folder as the target.
 5. Check the lock as the install left it. A `mod_missing` or `mod_version` problem on the client side
-   (section 5.4) stops `play` with exit 4, `conflict`: the game would only show NeoForge's error screen.
+   (section 5.4) stops `play` with exit 4, `conflict`: the game would only show the loader's error screen.
    `--ignore-missing-mods` turns the problems into warnings and goes on.
 6. Start. `prism` and `pandora` return once the launcher has accepted the request; `cmd-launcher` stays
    in the foreground until the game ends.
@@ -372,6 +378,9 @@ Rules:
 
 - packdex MUST NOT read, copy or write a launcher's account files, and MUST NOT use its offline-name
   options (`--offline`, `--username`).
+- **Pandora** does not support Quilt and reads an unknown loader as none, so a Quilt pack is refused.
+- **Prism** allows one loader. Changing it removes the component of the old one, and `net.fabricmc.intermediary`,
+  which Prism adds again.
 - `launcher create` MUST NOT reuse or overwrite an existing instance folder.
 - Arguments are passed as a list, never through a shell.
 - **Prism** has no command to ask whether an instance is running. A Java process using its game folder
@@ -395,19 +404,24 @@ Rules:
    1.20.1, 21 for 1.21.1). Try `java_paths`, `JAVA_HOME`, `PATH`, then the system's usual folders, and
    check each one's real version. Prefer the exact version, accept a newer one with a warning, and
    otherwise fail naming the version needed. Do not assume the `java` on `PATH` is right.
-3. Install NeoForge if this version is not there yet: download the installer from
-   `maven.neoforged.net`, verify it against the published `.sha512`, run it with `--install-server`.
+3. Install the loader if this version is not there yet: download its installer, verify it against the published
+   `.sha512` and run it. NeoForge has one for each version, on `maven.neoforged.net`. Those of Fabric
+   (`maven.fabricmc.net`) and Quilt (`maven.quiltmc.org`) install any version, so packdex pins one of each.
 4. Check the EULA. If `eula.txt` does not accept it, show the link and ask, with "no" as the default.
-   `--accept-eula` answers it. `--yes` MUST NOT. Without a terminal or the flag, exit 7.
-5. Start Java directly with NeoForge's argument files (`unix_args.txt` or `win_args.txt`) and `--nogui`.
+   `--accept-eula` answers it. `--yes` MUST NOT. The ask needs a terminal that `--json`, `--no-input`
+   or `CI` does not hold back; without it or the flag, exit 7.
+5. Start Java directly with NeoForge's argument files (`unix_args.txt` or `win_args.txt`), or with
+   `-Djava.awt.headless=true -jar` and the launch jar of Fabric or Quilt, and `--nogui`. Without the property those two
+   open a window when a mod fails, and wait.
    The console is passed through. Ctrl+C sends `stop`, then ends the process after 30 s.
 
-The server is ready when it logs `Done (<seconds>s)! For help, type "help"`. Nothing else counts:
-NeoForge exits with code 0 even when a mod fails to load. A server that ends before it is ready, in either
-mode, exits 8 with the reasons from the crash report, its path and the last log lines.
+The server is ready when it logs `Done (<seconds>s)! For help, type "help"`, with the prefix of its loader. Nothing
+else counts: NeoForge exits with code 0 even when a mod fails to load. A server that ends before it is ready, in either
+mode, exits 8 with the reasons from the crash report, its path and the last log lines. Fabric writes no report when
+mods do not fit; the reasons are then taken from the console.
 
-`--check` is for CI. It uses its own folder, `run/check`, which it empties first except for NeoForge's
-`libraries/`, and a free port on 127.0.0.1. Once the server is ready it sends `stop` and exits 0. No result
+`--check` is for CI. It uses its own folder, `run/check`, which it empties first except for
+`libraries/` and what the loader's installer puts beside it, and a free port on 127.0.0.1. Once the server is ready it sends `stop` and exits 0. No result
 within `--timeout` (default 5 minutes) also exits 8. It proves that the server side loads, not that the
 client does. It MUST NOT empty a folder that packdex did not install into.
 
@@ -422,7 +436,8 @@ cannot set it.
 ### 5.1 Choosing a version
 
 1. Take the project's files for the exact Minecraft version and loader. For Minecraft 1.20.1 only,
-   files tagged `forge` are also accepted, after any tagged `neoforge`.
+   files tagged `forge` are also accepted, after any tagged `neoforge`. A Quilt pack also accepts files tagged
+   `fabric`, after any tagged `quilt`. Searches take the same tags.
    Resource packs and shaders are filtered by Minecraft version only.
 2. Drop types less stable than `channel`.
 3. If `pin` is set, keep only the match; it ignores `channel`. Zero or several matches is an error.
@@ -439,15 +454,27 @@ version. The entry stores the other version, pairing uses it, and a new such fil
 
 The loader metadata of every downloaded mod jar names the versions its required dependencies
 accept. The `minecraft` ranges are checked against the pack's Minecraft version and the
-`neoforge` and `forge` ranges against its loader version, and the ranges are stored in the lock
+ranges for the loader (`neoforge` and `forge`; `fabricloader`; `quilt_loader`) against its loader version, and the ranges are stored in the lock
 so that they are re-checked whenever the pack versions change. A jar whose requirement does not
 hold is an error (`loader_unsatisfied`) unless `--force` (on `add`, `install` and `update`); metadata or a range that cannot be read, or that
 carries an unexpanded `${...}` placeholder, is skipped, with a warning when it cannot be read. `mods.toml` is read only when the jar
-has no `neoforge.mods.toml`. A version without brackets is a recommendation that anything satisfies, as in
+has no `neoforge.mods.toml`. A jar is read as the pack's loader reads it: see "Fabric and Quilt" below.
+For NeoForge: A version without brackets is a recommendation that anything satisfies, as in
 Maven. Like NeoForge itself, 1.21.1 also accepts ranges that hold for 1.21 (NeoForge 21.0.166), and
 1.21.8 those that hold for 1.21.7 (21.7.26-beta). Ranges compare versions by
 their numeric components, so a Forge-prefixed bound such as `1.20.1-47.1.110` is compared by its
-Forge version; entries accepted with `--force` are not re-flagged until the pack versions change.
+Forge version. Entries accepted with `--force` are not re-flagged until the pack versions change.
+
+**Fabric and Quilt.** Fabric reads `fabric.mod.json`; Quilt reads `quilt.mod.json`, else `fabric.mod.json`.
+
+- Versions are ordered and ranges read as Fabric Loader does: semantic versions with any number of components, and
+  `*`, `=`, `>=`, `<=`, `>`, `<`, `~`, `^` and `1.2.x`. Terms separated by spaces must all hold. Alternatives, a list in the
+  jar, are joined with ` || ` in the lock. A version without an operator is that exact version, but in a
+  `quilt.mod.json` it means `^`, and is stored so.
+- `environment` limits a mod's requirements to that side.
+- `breaks` is not checked, nor are Quilt dependencies that are `optional`, have `unless` or name several mods.
+- Quilt stands in for a Fabric Loader version that only its own jar tells, so `fabricloader` ranges are not checked
+  in a Quilt pack.
 
 A file given to `add` is looked up by its content: on Modrinth by hash, then on CurseForge by fingerprint, size and
 `sha1` if there is a key. A match becomes an entry of that platform, locked to the given file without a `pin`. If the file is less
@@ -480,6 +507,10 @@ After `rm`, entries without a `request` that nothing needs are removed.
 The other platform's ID is looked up only when no entry has the dependency under its own platform's ID, or
 when the parent has `ignore_dependencies`.
 
+In a Quilt pack an entry for QSL meets a dependency on any version of Fabric API, and one for Quilt Kotlin Libraries
+that on Fabric Language Kotlin, since they contain the other and cannot be loaded beside it. packdex never swaps one for the
+other.
+
 ### 5.3 Pairing by size
 
 Used when hashes are unavailable. Candidates are the counterpart project's files for the same
@@ -504,7 +535,8 @@ The loader goes by what the jars declare, not the platforms, so the locked `requ
 compared with the `mods` and `nested_mods` of the pack, for the client and the server apart:
 
 - Only mods that start on and are installed on that side count, both as needing and as having a mod.
-- The newest copy of a mod counts, whichever jar has it. Versions are ordered as Maven does.
+- NeoForge starts the newest copy of a mod, whichever jar has it, so that one counts. Fabric and Quilt look for copies
+  that fit together, so any copy that fits will do. Versions are ordered as in 5.1, for NeoForge as Maven does.
 - Only required dependencies are checked. A mod in the entry's `ignore_dependencies`, by mod ID or by the key
   of an entry that has it, is not. An unknown version or unreadable range is accepted.
 - Nothing is reported for a side while one of its jars was not read in full, or while `files/*/mods` has jars,
@@ -521,7 +553,7 @@ the jar, and keeps the project only when the mod is no longer missing and no req
 
 - One such project, or the one the user picks when several are left, is added with `channel` and `--force` as
   given, and the check runs again, since the project can need more. At most 10 projects are added in one run.
-- Several without a way to ask (`--yes`, `--json`, no terminal), none, or `--dry-run`: nothing is added. The
+- Several without a way to ask (`--yes`, `--json`, `--no-input`, `CI`, no terminal), none, or `--dry-run`: nothing is added. The
   result lists each mod that is still missing, the entries that need it and the projects that were verified.
 - Refs, `--pin`, `--tag`, `--asset`, `--source`, `--type`, `--side` and `--optional` are usage errors with it.
 
@@ -540,7 +572,7 @@ Default name: `dist/<slug of name>-<version>-<target>.<ext>`.
 | Index field | From |
 |---|---|
 | `name`, `versionId`, `summary` | manifest |
-| `dependencies` | `minecraft`, and `neoforge` = `loader.version` |
+| `dependencies` | `minecraft`, and `neoforge`, `fabric-loader` or `quilt-loader` = `loader.version` |
 | `files[].path` | folder + filename |
 | `files[].hashes` | `sha1` and `sha512`; computed from the download if missing |
 | `files[].downloads` | Modrinth, GitHub or GitLab URL, RFC 3986 encoded |
@@ -555,7 +587,7 @@ Bundled entries go in the matching overrides folder.
 
 | Manifest field | From |
 |---|---|
-| `minecraft.version`, `modLoaders[0]` | `minecraft`; `neoforge-<loader.version>`, `primary: true` |
+| `minecraft.version`, `modLoaders[0]` | `minecraft`; `<loader.name>-<loader.version>`, `primary: true` |
 | `files[]` | `projectID`, `fileID`; `required` is false only for optional entries that start off |
 | `overrides` | `"overrides"`: `common` + `client` + bundled |
 
@@ -589,7 +621,7 @@ bundled with a warning.
 ### 6.4 Server pack
 
 A zip of `mods/` for the server side, `files/common` + `files/server`, and `bundled.md`. It does not
-contain NeoForge. Every jar in it is redistributed, so 6.3 applies to all of them.
+contain the loader. Every jar in it is redistributed, so 6.3 applies to all of them.
 
 ### 6.5 Import
 
@@ -601,7 +633,7 @@ contain NeoForge. Every jar in it is redistributed, so 6.3 applies to all of the
 
 Import keeps exact versions in the lock without writing `pin`, except for packwiz `pin = true`.
 Entries needed only by others still get a `request`, since imported packs do not say which mods were
-chosen on purpose. Another loader, or a Minecraft version below 1.20.1, is an error. Archives are
+chosen on purpose. Another loader, several loaders, or a Minecraft version below 1.20.1, is an error. Archives are
 limited to 100,000 files, 4 GB unpacked and a 200:1 ratio per file. The ratio is not
 checked for files up to 1 MiB.
 
@@ -625,7 +657,7 @@ in the pack, or to `--output`. It needs a current lock and does not change the p
 
 For several packs, `index.html` is a front page, and each pack gets the same files in a folder named with the
 slug of its name. A later pack with a slug that is taken adds its version; if that is taken too, it is an error.
-`--output` is then required, and asked for in a terminal. A run replaces the site that packdex wrote there before, including
+`--output` is then required, and asked for in a terminal when prompts are allowed. A run replaces the site that packdex wrote there before, including
 pages of packs that are not named any more. Pages that do not belong to a front page stay.
 
 The front page lists each project once. Projects of two packs are the same if they share a project ID on Modrinth
@@ -722,7 +754,9 @@ A credential comes from its environment variable, else from the system keyring: 
 Windows Credential Manager or a Linux Secret Service, under the service `packdex` and the setting's name
 without `credentials.`. An empty variable is ignored. `config set` saves one in the keyring and `""` deletes
 it. Leave out the value to type it at a hidden prompt or pipe it in, which keeps it out of the shell
-history. `config get` and `config list` show a credential only as `set`, and where it comes from.
+history. On a terminal the value is asked at the prompt only when prompts are allowed; otherwise the
+command exits 2 without reading and names the variable and the pipe. `config get` and `config list` show a
+credential only as `set`, and where it comes from.
 
 - packdex MUST NOT write a credential to a file. Without a keyring `config set` fails (`keyring`) and names
   the environment variable.
@@ -753,6 +787,19 @@ Modrinth allows 300 API requests a minute for each address, with or without a to
 
 ModDex allows fewer requests. When it refuses one for asking too often, packdex does not ask it again until the
 time it gave has passed, uses the platforms directly and warns (`catalog_unavailable`).
+
+### 7.5 Requests to CurseForge
+
+CurseForge does not say how many requests it allows. It blocks a key that sends too many, with status 429 or with
+status 403 and a page that says "Request blocked". packdex:
+
+- asks for projects, files and fingerprints in bulk, and for nothing twice in one run. A list of files is still one
+  request or more for each project and loader;
+- keeps download URLs in memory only, and asks for a file again when its URL fails;
+- does not ask for the files for other Minecraft versions to explain that there is none for the wanted one;
+- sends at most 120 API requests a minute and then waits. Downloads do not count;
+- sends no more API requests in a run after a block. The error is `rate_limited`, not `unauthorized`, so that an
+  install can use the paired Modrinth files. Any other 403 means that the key was rejected.
 
 ## 8. Command output
 
@@ -790,6 +837,27 @@ Codes are stable; messages are not. Progress and logs go to stderr.
 | 7 | Blocked by policy: bundling, `--strict`, `update --check` found updates, EULA not accepted |
 | 8 | `run server`: the server crashed or was not ready in time |
 
+### 8.1 Prompts
+
+A prompt only fills in what a flag, argument, environment variable or stdin can also supply. Prompts go to
+stderr, so stdout keeps the result alone. They are shown only when stdin and stderr are both terminals and
+nothing holds them back: `--json`, `--no-input`, a non-empty `PACKDEX_NO_INPUT`, or a non-empty `CI` that is
+not `0` or `false`. `--yes` skips the other prompts, but never the one for the EULA. With prompts off, a
+command fails fast and names what is missing; piped input is still read where a command reads a value from
+stdin. A cancelled prompt, for example with Ctrl+C, ends the command with `cancelled` and exit 1.
+
+When prompts are allowed, a command also accepts a missing argument that a picker fills in: `export` asks for
+the target, `rm` asks for the entries and a confirmation, `launcher link` and `create` ask for the launcher and
+the instance (`create` asks for a new name), and `add` without references asks what to look for and which of
+the hits to add, as `mr:` or `cf:` references. `repo` asks for the CI pin and the Pages workflow (§10). `add --missing` keeps the projects that earlier rounds of the
+same run added when the rest is cancelled.
+
+`pin` and `why` ask for an entry, `config get` and `set` for the
+setting (and `set` for its value; an empty answer keeps the current one), `search` and `import` for their
+argument, and `info` searches and asks for the project. `play` without a linked instance asks which one to link,
+or creates one. `capture` without a path asks which of the listed files to copy; none only lists them. `init`
+preselects the newest Minecraft version that the loader has a release for, or that `--loader-version` is for.
+
 ## 9. Versioning
 
 Manifest `format`, `lock_version` and `state_version` change separately.
@@ -805,3 +873,42 @@ Manifest `format`, `lock_version` and `state_version` change separately.
 - `local.toml` stays at `format = 1`: it is not shared, so only the packdex on that computer has to know its
   tables. An older packdex refuses a file with a table it does not know.
 - An older manifest: read it; `packdex migrate` rewrites it (**planned**, needed once there is a format that cannot be used as it is).
+
+## 10. Workspace template
+
+`packdex repo [dir]` writes a **workspace**: a Git repository that holds several independent packs under
+`packs/`, each a normal pack folder with its own `packdex.toml` and `packdex.lock`. The template is built
+into packdex. The workspace holds no pack, no sample mod list and no default Minecraft version; a pack is
+created with `packdex init packs/<name>`.
+
+| Written | In Git | Purpose |
+|---|---|---|
+| `README.md`, `docs/` | Yes | How the workspace works |
+| `packs/.gitkeep` | Yes | The pack folder |
+| `scripts/` (Bash, mode 0755) | Yes | Pack discovery, validation, site build, client install |
+| `.gitignore`, `.gitattributes` | Yes | Keep generated output and secrets out; `.sh` line endings |
+| `.github/actions/setup-packdex/`, `.github/workflows/` | Yes | CI, unless `--no-ci`; the Pages workflow only with `--pages` |
+
+- The command is refused (exit 2) when the target folder is a pack or below one, and when `--pages` is
+  combined with `--no-ci`.
+- **Never overwrites.** A file that exists is kept and reported as skipped. Only `.gitignore` and
+  `.gitattributes` gain the missing template lines, as `init` does for `.gitignore`, and the setup action
+  gets another ref when there is a new pin; the rest of that file stays as it is. Running
+  the command again reports everything as kept and changes nothing else. A symlink on any written path is
+  refused (exit 6) instead of being followed.
+- `git init` runs unless the folder or one above it already has `.git`, or `--no-git` was given. Without
+  Git installed the files are still written, with a warning.
+- **The CI pin.** The workflows build packdex from source at a ref: `go install
+  github.com/rigerc/packdex/cmd/packdex@<ref>`. The ref comes from `--pin`, else from the workspace
+  when it already has one, else from the version of the running packdex: a tag gains its `v`, a git describe ref loses its distance count, a pseudo-version and a
+  commit are used as they are. A dev or dirty build gives none; the command then warns, and the setup
+  action fails in CI with a message instead of installing an unpinned packdex. A pin may hold only
+  letters, digits, `.`, `_`, `-` and `+`, because it becomes part of a shell command.
+- **Prompts** (§8.1). When allowed, the command asks for the pin when none was found, and whether to add the
+  Pages workflow when it is not there. Without prompts, and with empty answers, there is no pin and no Pages
+  workflow. Nothing is asked with `--no-ci`, or for a folder that is refused.
+- `--dry-run` plans and reports what would be created, updated and skipped, and writes nothing.
+- `--json` reports `dir`, `created`, `updated`, `skipped`, `pin`, `git_initialized` and `dry_run`.
+- The generated workflows validate every pack with `packdex install --frozen` and `packdex export
+  modrinth --check`, so a stale lock fails CI instead of being refreshed. The Pages workflow
+  (`--pages`) publishes only for public repositories.

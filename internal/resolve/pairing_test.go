@@ -3,6 +3,7 @@ package resolve
 import (
 	"context"
 	"errors"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -170,5 +171,49 @@ func TestPairerCancelled(t *testing.T) {
 	e := newEntry(model.TypeMod, "A", "1", w.mr.releases["mr-a"][0].File)
 	if _, err := p.Pair(ctx, Subject{Entry: e, Minecraft: mc, Loader: "neoforge", Published: day(1), CounterpartID: ""}); !errors.Is(err, context.Canceled) {
 		t.Fatalf("err = %v", err)
+	}
+}
+
+// warmed records what it is asked to fetch in bulk.
+type warmed struct {
+	platform.Platform
+	needs platform.Needs
+}
+
+func (w *warmed) Warm(_ context.Context, n platform.Needs) { w.needs = n }
+
+func (w *warmed) Newest(string, platform.Filter, model.Channel) (platform.Release, bool) {
+	return platform.Release{}, false
+}
+
+func TestWarmPairing(t *testing.T) {
+	entry := func(source model.Source, project string, h model.Hashes, pairing model.Pairing) lock.Entry {
+		var file model.FileRef
+		file.Source, file.ProjectID, file.Hashes = source, project, h
+		e := newEntry(model.TypeMod, project, "1", file)
+		e.Pairing = pairing
+		return e
+	}
+	none := model.Hashes{SHA1: "", SHA512: "", Fingerprint: 0}
+	sized := entry(mr, "m2", none, model.PairSize)
+	var guess model.FileRef
+	guess.ProjectID = "20"
+	sized.Files[cf] = guess
+	modrinth, curse := &warmed{Platform: nil, needs: platform.Needs{}}, &warmed{Platform: nil, needs: platform.Needs{}}
+	WarmPairing(context.Background(), map[model.Source]platform.Platform{mr: modrinth, cf: curse}, []lock.Entry{
+		entry(mr, "m1", model.Hashes{SHA1: "s1", SHA512: "", Fingerprint: 7}, model.PairPending),
+		sized,
+		entry(mr, "m3", model.Hashes{SHA1: "s3", SHA512: "", Fingerprint: 9}, model.PairSHA1),
+		entry(cf, "30", model.Hashes{SHA1: "s4", SHA512: "", Fingerprint: 8}, model.PairPending),
+		entry(model.GitHub, "", none, model.PairNone),
+	})
+	want := map[*warmed]platform.Needs{
+		modrinth: {Projects: []string{"m1", "m2"}, Releases: nil, Hashes: []model.Hashes{{SHA1: "s4", SHA512: "", Fingerprint: 0}}, Newest: nil},
+		curse:    {Projects: []string{"20", "30"}, Releases: nil, Hashes: []model.Hashes{{SHA1: "", SHA512: "", Fingerprint: 7}}, Newest: nil},
+	}
+	for got, needs := range want {
+		if !reflect.DeepEqual(got.needs, needs) {
+			t.Errorf("asked for %+v, want %+v", got.needs, needs)
+		}
 	}
 }
