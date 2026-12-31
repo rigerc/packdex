@@ -172,6 +172,50 @@ func (neoforgeLoader) FileLoaders(minecraft string) []string {
 	return []string{model.LoaderNeoForge}
 }
 
+const (
+	neoforgeRepo  = "https://maven.neoforged.net/releases"
+	neoforgeGroup = "net/neoforged"
+)
+
+// neoforgeArtifact names the artifact and its version of a NeoForge build.
+func neoforgeArtifact(minecraft, version string) (artifact, artifactVersion string) {
+	if minecraft == crossover {
+		return "forge", minecraft + "-" + version
+	}
+	return model.LoaderNeoForge, version
+}
+
+// ClientInstall describes the client side of NeoForge. The installer names the
+// profile after its own artifact; 1.20.1's is Forge's.
+func (l neoforgeLoader) ClientInstall(minecraft, version string) (ClientSpec, bool) {
+	if !l.ValidVersion(version) {
+		return ClientSpec{}, false
+	}
+	artifact, artifactVersion := neoforgeArtifact(minecraft, version)
+	profile := artifact + "-" + version
+	if minecraft == crossover {
+		profile = minecraft + "-" + profile
+	}
+	return ClientSpec{
+		Repo:          neoforgeRepo,
+		Group:         neoforgeGroup,
+		Artifact:      artifact,
+		Version:       artifactVersion,
+		InstallerName: artifact + "-" + artifactVersion + "-installer.jar",
+		ProfileID:     profile,
+	}, true
+}
+
+// ClientArgs are the installer's arguments to install the client into dir. The
+// installer of 1.20.1 spells the option as Forge's did.
+func (neoforgeLoader) ClientArgs(minecraft, _, dir string) []string {
+	option := "--install-client"
+	if minecraft == crossover {
+		option = "--installClient"
+	}
+	return []string{option, dir}
+}
+
 // ServerInstall describes a NeoForge server installation. Minecraft 1.20.1
 // predates the neoforge artifact: its installer is the forge artifact with the
 // version prefixed by the Minecraft version.
@@ -179,18 +223,15 @@ func (l neoforgeLoader) ServerInstall(minecraft, version, goos string) (ServerSp
 	if !l.ValidVersion(version) {
 		return ServerSpec{}, false
 	}
-	artifact, artifactVersion := model.LoaderNeoForge, version
-	if minecraft == crossover {
-		artifact, artifactVersion = "forge", minecraft+"-"+version
-	}
+	artifact, artifactVersion := neoforgeArtifact(minecraft, version)
 	args := "unix_args.txt"
 	if goos == "windows" {
 		args = "win_args.txt"
 	}
 	dir := path.Join("libraries", "net", "neoforged", artifact, artifactVersion)
 	return ServerSpec{
-		Repo:          "https://maven.neoforged.net/releases",
-		Group:         "net/neoforged",
+		Repo:          neoforgeRepo,
+		Group:         neoforgeGroup,
 		Artifact:      artifact,
 		Version:       artifactVersion,
 		InstallerName: artifact + "-" + artifactVersion + "-installer.jar",
