@@ -11,13 +11,15 @@ packdex has no published packages or releases yet. Build it from source with Go
 ```sh
 git clone https://github.com/rigerc/packdex
 cd packdex
-make build        # writes dist/packdex, with the version from Git
+make install      # builds and installs both apps to ~/.local/bin
 ```
 
-Copy `dist/packdex` to a folder on your `PATH`. With
-[Just](https://just.systems/), `just build` writes `bin/packdex` and
-`just install` copies it to `~/.local/bin`. To install it for all users, run
-`sudo just PREFIX=/usr/local install`.
+`make install` installs the CLI as `packdex` and the desktop app as
+`packdex-desktop`. `PREFIX` defaults to `~/.local`; set it to install elsewhere,
+for example `sudo make PREFIX=/usr/local install`. With
+[Just](https://just.systems/), `just install` does the same (and `PREFIX` can
+also be overridden, e.g. `sudo just PREFIX=/usr/local install`). Both install
+commands build missing or out-of-date binaries before copying them.
 
 On Windows, without Make:
 

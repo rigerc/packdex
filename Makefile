@@ -1,6 +1,12 @@
 # Quality checks from go-agentic-template, adapted to the larger CLI codebase.
 GO ?= go
 BIN := dist/packdex
+DESKTOP_BIN := dist/packdex-desktop
+PREFIX ?= $(HOME)/.local
+DESTDIR ?=
+INSTALL_DIR := $(DESTDIR)$(PREFIX)/bin
+ROOT_BUILD_INPUTS := $(shell find cmd internal assets -type f) Makefile go.mod go.sum
+DESKTOP_BUILD_INPUTS := $(shell find desktop -type f) $(ROOT_BUILD_INPUTS)
 GOLANGCI_LINT ?= golangci-lint
 ANTI_SLOP_VERSION ?= v1.4.1
 PACKDEX_CACHE_DIR ?= $(shell $(GO) env GOPATH)/cache/packdex
@@ -53,7 +59,7 @@ COVERED_PACKAGES := ./internal/app/... ./internal/cli/... ./internal/model/... \
 	./internal/java ./internal/installer ./internal/crash ./internal/game ./internal/testenv
 GO_DIRS := cmd internal scripts skills tests
 
-.PHONY: check check-fast check-desktop fix format format-check vet lint lint-go anti-slop-bin test test-coverage fuzz build run audit secrets secrets-staged secrets-selftest race-selftest skill skill-check hooks-install clean
+.PHONY: check check-fast check-desktop fix format format-check vet lint lint-go anti-slop-bin test test-coverage fuzz build desktop-build install uninstall run audit secrets secrets-staged secrets-selftest race-selftest skill skill-check hooks-install clean
 
 # Build once into a Go-user cache shared by this user's worktrees. The cache key
 # includes platform, toolchain, cgo mode and the pinned analyzer version.
@@ -137,9 +143,26 @@ test-coverage:
 fuzz:
 	sh scripts/fuzz.sh $(FUZZTIME)
 
-build:
+dist:
 	@mkdir -p dist
-	$(GO) build -trimpath -ldflags '$(LDFLAGS)' -o $(BIN) ./cmd/packdex
+
+$(BIN): $(ROOT_BUILD_INPUTS) | dist
+	$(GO) build -trimpath -ldflags '$(LDFLAGS)' -o $@ ./cmd/packdex
+
+$(DESKTOP_BIN): $(DESKTOP_BUILD_INPUTS) | dist
+	cd desktop && $(GO) build -trimpath -o ../$(DESKTOP_BIN) .
+
+build: $(BIN)
+
+desktop-build: $(DESKTOP_BIN)
+
+install: build desktop-build
+	install -d '$(INSTALL_DIR)'
+	install -m 0755 '$(BIN)' '$(INSTALL_DIR)/packdex'
+	install -m 0755 '$(DESKTOP_BIN)' '$(INSTALL_DIR)/packdex-desktop'
+
+uninstall:
+	rm -f '$(INSTALL_DIR)/packdex' '$(INSTALL_DIR)/packdex-desktop'
 
 run:
 	$(GO) run -ldflags '$(LDFLAGS)' ./cmd/packdex
