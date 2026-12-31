@@ -59,3 +59,7 @@ packdex run server --accept-eula  # answer the EULA for this run
 EULA (never through `--yes`), and waits for the server's `Done` line. Crashes
 and timeouts exit 8 with the crash report's reasons. Set `java_paths` in
 `config.toml` if Java is not in the usual places.
+
+Give the server more memory with `packdex java set --server --memory 8G`, or add
+`--local` to change it only on this computer. See
+[Memory and JVM flags](/packdex/commands/run/#memory-and-jvm-flags).

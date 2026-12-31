@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -177,12 +178,36 @@ type process struct {
 	finished bool
 }
 
+// jvmArgs are the options for the settings. With only a starting heap, Java
+// raises its default maximum to it when needed, so none is made up here.
+func jvmArgs(s model.JavaSettings) []string {
+	var args []string
+	if s.MinMemory != 0 {
+		args = append(args, "-Xms"+strconv.Itoa(s.MinMemory)+"M")
+	}
+	if s.Memory != 0 {
+		args = append(args, "-Xmx"+strconv.Itoa(s.Memory)+"M")
+	}
+	return append(args, s.Flags...)
+}
+
+// JVMRefused reports whether the last lines of a server say that Java itself did
+// not start, as with two garbage collectors or a heap that does not fit.
+func JVMRefused(tail []string) bool {
+	return slices.ContainsFunc(tail, func(line string) bool {
+		return strings.HasPrefix(line, "Error occurred during initialization of VM") ||
+			strings.HasPrefix(line, "Error: Could not create the Java Virtual Machine") ||
+			strings.HasPrefix(line, "# There is insufficient memory for the Java Runtime Environment")
+	})
+}
+
 func start(q RunQuery) (*process, error) {
 	installed, err := loader.Server(q.Loader)
 	if err != nil {
 		return nil, err
 	}
-	var args []string
+	// Java uses the last value of an option given twice.
+	args := jvmArgs(q.Settings)
 	if _, err := os.Stat(filepath.Join(q.Dir, userArgs)); !errors.Is(err, fs.ErrNotExist) {
 		args = append(args, "@"+userArgs)
 	}

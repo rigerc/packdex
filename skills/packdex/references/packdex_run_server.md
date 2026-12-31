@@ -6,6 +6,9 @@ Install the server side of this pack with its loader and start it, in run/server
 or the server folder last given to install --to. With --check it starts a new
 server in run/check, waits until it is ready, stops it and exits.
 
+Java gets the memory and JVM flags of packdex java for the server. The server
+folder's user_jvm_args.txt comes after them, so its values win.
+
 ```
 packdex run server [flags]
 ```

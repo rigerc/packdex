@@ -17,7 +17,9 @@ are in [`packdex.toml`](/packdex/reference/manifest/#memory-and-jvm-flags), so
 everyone who uses the pack gets them.
 
 [`packdex play`](/packdex/commands/play/#memory-and-jvm-flags) applies the
-client's settings. `packdex run server` does not apply the server's yet.
+client's settings, and
+[`packdex run server`](/packdex/commands/run/#memory-and-jvm-flags) the
+server's.
 
 `set` changes what you name and leaves the rest. JVM flags replace the whole
 list. An empty value removes one setting, and `unset` removes all of one side.
