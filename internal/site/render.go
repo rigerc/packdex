@@ -54,7 +54,8 @@ type lineView struct {
 	ID    string `json:"id"`
 	Label string `json:"label"`
 	CSS   string `json:"css"`
-	// Facts of a pack: its version, Minecraft's, and the loader.
+	// Facts of a pack: its version, Minecraft's, the loader, and then a value for
+	// each of frontView.Settings.
 	Facts []string `json:"facts,omitempty"`
 }
 
@@ -247,7 +248,11 @@ func contents(p Page, themes []Theme) string {
 }
 
 func facts(p Page) string {
-	return fmt.Sprintf("Version %s, Minecraft %s, %s", p.Version, p.Minecraft, loaderOf(p))
+	text := fmt.Sprintf("Version %s, Minecraft %s, %s", p.Version, p.Minecraft, loaderOf(p))
+	if p.Memory != 0 {
+		text += ", " + memorySize(p.Memory) + " of memory recommended"
+	}
+	return text
 }
 
 func loaderOf(p Page) string {

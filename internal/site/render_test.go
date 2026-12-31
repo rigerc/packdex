@@ -16,7 +16,7 @@ import (
 func pageWith(projects ...Project) Page {
 	return Page{
 		Slug: "demo", Name: "Demo", Version: "1.0", Summary: "", Minecraft: "1.21.1", Loader: model.Loader{Name: "neoforge", Version: "21.1.269"},
-		Projects: projects, Configs: nil, Others: nil, Unnamed: 0,
+		Memory: 0, Settings: nil, Projects: projects, Configs: nil, Others: nil, Unnamed: 0,
 	}
 }
 

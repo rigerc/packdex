@@ -82,6 +82,8 @@ type Page struct {
 	Summary   string
 	Minecraft string
 	Loader    model.Loader
+	Memory    int       // recommended for players, in MB; 0 is unset
+	Settings  []Setting // only those that the pack has
 	Projects  []Project // in the order of their names
 	Configs   []ConfigGroup
 	Others    []FolderGroup // scripts and whatever else is no config file
@@ -93,7 +95,8 @@ type Page struct {
 func NewPage(in Input) Page {
 	page := Page{
 		Slug: "", Name: in.Manifest.Name, Version: in.Manifest.Version, Summary: strings.TrimSpace(in.Manifest.Summary),
-		Minecraft: in.Manifest.Minecraft, Loader: in.Manifest.Loader, Projects: nil, Configs: nil, Others: nil, Unnamed: 0,
+		Minecraft: in.Manifest.Minecraft, Loader: in.Manifest.Loader,
+		Memory: in.Manifest.Java.Client.Memory, Settings: packSettings(in.Manifest), Projects: nil, Configs: nil, Others: nil, Unnamed: 0,
 	}
 	for _, key := range slices.Sorted(maps.Keys(in.Lock.Entries)) {
 		page.Projects = append(page.Projects, newProject(in, key))

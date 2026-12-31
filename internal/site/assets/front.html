@@ -1,4 +1,4 @@
-{{define "pack"}}<section class="theme pack {{.Class}}"><h2><a class="pill" href="{{.Address}}">{{.Label}}</a></h2><p class="pack-facts"><span class="holds">{{.Contents}}</span>{{with .About}}<span>{{.}}</span>{{end}}<span>{{.Facts}}</span></p>
+{{define "pack"}}<section class="theme pack {{.Class}}"><h2><a class="pill" href="{{.Address}}">{{.Label}}</a></h2><div class="pack-facts"><span class="holds">{{.Contents}}</span>{{with .About}}<span>{{.}}</span>{{end}}<span>{{.Facts}}</span>{{with .Settings}}{{template "settings" .}}{{end}}</div>
 <ul class="stops">{{range .Stops}}{{template "stop" .}}{{end}}
 {{- if .Rest}}<li class="rest"><a class="stop" href="{{.Address}}"><span class="disc">+{{.Rest}}</span><span class="stop-name">more<span class="vh"> in {{.Name}}</span></span></a></li>{{end}}</ul></section>
 {{end -}}
@@ -57,6 +57,8 @@
 <tr><th scope="row">Version</th><td></td><td></td></tr>
 <tr><th scope="row">Minecraft</th><td></td><td></td></tr>
 <tr><th scope="row">Loader</th><td></td><td></td></tr>
+{{- range .Settings}}
+<tr><th scope="row">{{.}}</th><td></td><td></td></tr>{{end}}
 </tbody>
 </table>
 <p class="verdict" id="verdict"></p>

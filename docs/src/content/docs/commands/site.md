@@ -23,6 +23,20 @@ The name, version and `summary` come from `packdex.toml`. Descriptions, icons an
 categories come from Modrinth, and for projects that are only on CurseForge from
 ModDex. Icons load from those sites when someone opens the page.
 
+## Pack settings
+
+The page also shows what else `packdex.toml` says about the pack. The recommended
+memory for players stands at the top, and **Pack settings** opens the rest:
+
+- `authors` and `license`
+- memory and JVM flags for players and for servers, from `[java.client]` and
+  `[java.server]`
+- the other Minecraft versions in `accept_minecraft`
+- whether players also get the server mods, from `server_mods_on_client`
+
+Settings that you leave out are not shown. The page never uses the settings of
+your own computer in `.packdex/local.toml`.
+
 ## Config files
 
 The tab **Config files** shows which mods your pack configures. Each file in
@@ -46,7 +60,7 @@ packs, so name a folder for it with `--output`. In a terminal, packdex asks for 
 
 The front page lists every project once with the packs that have it. Choose a
 pack and then "Compare with" to see what only one of them has, which versions
-differ, and what is the same. The address keeps the choice, so you can share it.
+differ, and what is the same. A table on top compares the settings of both. The address keeps the choice, so you can share it.
 To compare two versions of one pack, name a folder with each version.
 
 Projects are matched by their page on Modrinth or CurseForge, by the file, or by
