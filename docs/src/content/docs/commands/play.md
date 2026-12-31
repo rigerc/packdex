@@ -18,6 +18,9 @@ version (`mod_version`), since the game would only stop at its "missing or
 unsupported mods" screen. `packdex add --missing` looks for those mods. If the
 launcher cannot tell whether the instance is running, `play` warns and continues.
 
+When no instance is linked and prompts are allowed, packdex asks which one to
+link, or creates one. Without prompts that is an error.
+
 | Flag | Meaning |
 |---|---|
 | `--world` | Start in this world |

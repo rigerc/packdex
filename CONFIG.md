@@ -73,6 +73,11 @@ on Linux. packdex never writes one to a file. Where there is no keyring, as on
 most servers and in CI, use the environment variable. It also wins over the
 keyring.
 
+On a terminal, the hidden prompt of `config set` is only shown when prompts are
+allowed: never with `--json`, `--yes`, `--no-input`, a non-empty
+`PACKDEX_NO_INPUT`, or a non-empty `CI` that is not `0` or `false`. Otherwise
+the command exits 2 without reading and names the variable and the pipe.
+
 Older versions kept credentials in a `[credentials]` table of `config.toml`.
 packdex no longer uses them and warns until they are gone: `config set` saves the
 credential in the keyring and removes it from the file. If the file was ever

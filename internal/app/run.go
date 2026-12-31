@@ -50,6 +50,7 @@ type RunServerRequest struct {
 type RunServerResult struct {
 	Folder        string      `json:"folder"`
 	Minecraft     string      `json:"minecraft"`
+	Loader        string      `json:"loader"`
 	LoaderVersion string      `json:"loader_version"`
 	Java          server.Java `json:"java"`
 	// JavaSettings are the server settings of the pack and local.toml. The
@@ -63,12 +64,12 @@ type RunServerResult struct {
 	Started bool `json:"-"`
 }
 
-// RunServer installs the server side of the pack around WorkDir and NeoForge,
+// RunServer installs the server side of the pack around WorkDir and its loader,
 // and runs it (SPEC section 4.5). The folder's install lock is held until the
 // server has ended.
 func (d *Deps) RunServer(ctx context.Context, q RunServerRequest) (RunServerResult, []model.Warning, error) {
 	res := RunServerResult{
-		Folder: "", Minecraft: "", LoaderVersion: "", Java: server.Java{Path: "", Major: 0, Version: ""},
+		Folder: "", Minecraft: "", Loader: "", LoaderVersion: "", Java: server.Java{Path: "", Major: 0, Version: ""},
 		JavaSettings: JavaView{},
 		Ready:        false, StartupSeconds: 0, CrashReport: "", Reasons: []string{}, Started: false,
 	}
@@ -81,7 +82,7 @@ func (d *Deps) RunServer(ctx context.Context, q RunServerRequest) (RunServerResu
 	if err != nil {
 		return res, nil, err
 	}
-	res.Minecraft, res.LoaderVersion = p.Manifest.Minecraft, p.Manifest.Loader.Version
+	res.Minecraft, res.Loader, res.LoaderVersion = p.Manifest.Minecraft, p.Manifest.Loader.Name, p.Manifest.Loader.Version
 	local, err := install.ReadLocal(packDir)
 	if err != nil {
 		return res, nil, err
@@ -120,7 +121,7 @@ func (d *Deps) RunServer(ctx context.Context, q RunServerRequest) (RunServerResu
 	}
 	defer func() { _ = held.Close() }()
 	if q.Check {
-		if err := emptyCheckFolder(res.Folder); err != nil {
+		if err := emptyCheckFolder(res.Folder, serverFiles(p.Manifest)); err != nil {
 			return res, warnings, err
 		}
 	}
@@ -128,12 +129,12 @@ func (d *Deps) RunServer(ctx context.Context, q RunServerRequest) (RunServerResu
 	if q.Check {
 		to = res.Folder
 	}
-	_, installed, err := d.install(ctx, InstallRequest{
+	_, found, err := d.install(ctx, InstallRequest{
 		WorkDir: packDir, Source: "", To: to, Ref: "", Side: model.SideServer, Frozen: q.Frozen, Overwrite: false, Force: false,
 		DryRun: false, Progress: q.Progress,
 	}, installHold{lock: held, forget: q.Check})
-	// NeoForge is installed below, so an older one in the folder is expected.
-	warnings = append(warnings, slices.DeleteFunc(installed, func(w model.Warning) bool { return w.Code == WarnLoaderMismatch })...)
+	// The loader is installed below, so an older one in the folder is expected.
+	warnings = append(warnings, slices.DeleteFunc(found, func(w model.Warning) bool { return w.Code == WarnLoaderMismatch })...)
 	if err != nil {
 		return res, warnings, err
 	}
@@ -152,12 +153,8 @@ func (d *Deps) RunServer(ctx context.Context, q RunServerRequest) (RunServerResu
 		}
 	}
 
-	display := p.Manifest.Loader.Name
-	if l, ok := loader.ByName(p.Manifest.Loader.Name); ok {
-		display = l.Display()
-	}
-	q.Progress.say("preparing %s %s", display, res.LoaderVersion)
-	loader, err := server.InstallLoader(ctx, server.LoaderQuery{
+	q.Progress.say("preparing %s %s", loader.Display(p.Manifest.Loader.Name), res.LoaderVersion)
+	installed, err := server.InstallLoader(ctx, server.LoaderQuery{
 		Dir: res.Folder, Minecraft: res.Minecraft, Loader: p.Manifest.Loader.Name, Version: res.LoaderVersion,
 		Java: java, CacheDir: d.cacheDir, Source: source, Env: env, Log: q.Console,
 	})
@@ -170,7 +167,7 @@ func (d *Deps) RunServer(ctx context.Context, q RunServerRequest) (RunServerResu
 	}
 	q.Progress.say("starting the server%s", withSettings(res.JavaSettings))
 	run, err := server.Run(ctx, server.RunQuery{
-		Dir: res.Folder, Java: java, Settings: settings, ArgsFile: loader.ArgsFile, Args: args, Env: env, Stdin: q.Stdin,
+		Dir: res.Folder, Java: java, Settings: settings, Loader: p.Manifest.Loader.Name, LaunchFile: installed.LaunchFile, Args: args, Env: env, Stdin: q.Stdin,
 		Console: q.Console, Check: q.Check, Timeout: q.Timeout, Grace: 0, Now: d.Now,
 	})
 	// An interrupted check is reported like any server that did not get ready.

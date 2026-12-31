@@ -32,6 +32,12 @@ type Opener interface {
 	Open(ctx context.Context, f model.FileRef) (io.ReadCloser, error)
 }
 
+// Preparer is an Opener that can look up many files in a few requests before
+// they are opened one by one. It reports no failure: Open does.
+type Preparer interface {
+	Prepare(ctx context.Context, files []model.FileRef)
+}
+
 // Options configures a Fetcher.
 type Options struct {
 	CacheDir    string
@@ -131,6 +137,7 @@ func (f *Fetcher) Cached(ctx context.Context, ref model.FileRef) (Result, bool) 
 // reports every failure in one error whose Entries are the failed keys.
 func (f *Fetcher) FetchAll(ctx context.Context, files map[string]model.FileRef) (map[string]Result, error) {
 	keys := slices.Sorted(maps.Keys(files))
+	f.prepare(ctx, keys, files)
 	results := make([]Result, len(keys))
 	errs := make([]error, len(keys))
 	// Not errgroup.WithContext: one failure must not stop the others.
@@ -177,6 +184,25 @@ func (f *Fetcher) FetchAll(ctx context.Context, files map[string]model.FileRef) 
 		Hint:    strings.Join(hints, "\n"),
 		Entries: failed,
 		Err:     nil,
+	}
+}
+
+// prepare tells each opener which files it will be asked for.
+func (f *Fetcher) prepare(ctx context.Context, keys []string, files map[string]model.FileRef) {
+	wanted := map[model.Source][]model.FileRef{}
+	for _, key := range keys {
+		ref := files[key]
+		if _, ok := f.opts.Openers[ref.Source].(Preparer); !ok {
+			continue
+		}
+		if _, ok := f.Cached(ctx, ref); !ok {
+			wanted[ref.Source] = append(wanted[ref.Source], ref)
+		}
+	}
+	for source, refs := range wanted {
+		if p, ok := f.opts.Openers[source].(Preparer); ok {
+			p.Prepare(ctx, refs)
+		}
 	}
 }
 

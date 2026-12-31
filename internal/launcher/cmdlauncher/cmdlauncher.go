@@ -69,7 +69,7 @@ func (l *Launcher) Instances(_ context.Context) ([]launcher.Instance, error) {
 		}
 		out = append(out, launcher.Instance{
 			Name: entry.Name(), Path: instDir,
-			Minecraft: cfg.GameVersion, LoaderVersion: cfg.ModLoaderVersion,
+			Minecraft: cfg.GameVersion, Loader: cfg.ModLoader, LoaderVersion: cfg.ModLoaderVersion,
 		})
 	}
 	slices.SortStableFunc(out, func(a, b launcher.Instance) int {
@@ -106,7 +106,7 @@ func (l *Launcher) Create(ctx context.Context, s launcher.Spec) (launcher.Instan
 	if l.rt.Options.Dir != "" {
 		args = append(args, "--dir", dir)
 	}
-	args = append(args, "instance", "create", s.Name, "-l", model.LoaderNeoForge, "-v", s.Minecraft)
+	args = append(args, "instance", "create", s.Name, "-l", s.Loader, "-v", s.Minecraft)
 	if s.LoaderVersion != "" {
 		args = append(args, "--loader-version", s.LoaderVersion)
 	}
@@ -128,13 +128,13 @@ func (l *Launcher) Create(ctx context.Context, s launcher.Spec) (launcher.Instan
 	if err != nil {
 		if errors.Is(err, fs.ErrNotExist) {
 			return launcher.Instance{
-				Name: s.Name, Path: instDir, Minecraft: s.Minecraft, LoaderVersion: s.LoaderVersion,
+				Name: s.Name, Path: instDir, Minecraft: s.Minecraft, Loader: s.Loader, LoaderVersion: s.LoaderVersion,
 			}, nil
 		}
 		return launcher.Instance{}, stateError("cmd-launcher created an unreadable instance.toml", err)
 	}
 	return launcher.Instance{
-		Name: s.Name, Path: instDir, Minecraft: cfg.GameVersion, LoaderVersion: cfg.ModLoaderVersion,
+		Name: s.Name, Path: instDir, Minecraft: cfg.GameVersion, Loader: cfg.ModLoader, LoaderVersion: cfg.ModLoaderVersion,
 	}, nil
 }
 
@@ -153,7 +153,7 @@ func (l *Launcher) SetVersions(_ context.Context, i launcher.Instance, s launche
 		}
 		return ioError("cannot read the cmd-launcher instance configuration", err)
 	}
-	out, err := updateTOML(data, s.Minecraft, s.LoaderVersion)
+	out, err := updateTOML(data, s.Minecraft, s.Loader, s.LoaderVersion)
 	if err != nil {
 		return stateError("cmd-launcher instance.toml is not valid TOML", err)
 	}
@@ -229,7 +229,7 @@ func readConfig(path string) (instanceConfig, error) {
 	return cfg, nil
 }
 
-func updateTOML(data []byte, minecraft, loaderVersion string) ([]byte, error) {
+func updateTOML(data []byte, minecraft, loaderName, loaderVersion string) ([]byte, error) {
 	var check instanceConfig
 	if err := toml.Unmarshal(data, &check); err != nil {
 		return nil, err
@@ -252,7 +252,7 @@ func updateTOML(data []byte, minecraft, loaderVersion string) ([]byte, error) {
 	rest := lines[firstTable:]
 	seen := map[string]bool{}
 	targets := map[string]string{
-		"game_version": minecraft, "mod_loader": model.LoaderNeoForge, "mod_loader_version": loaderVersion,
+		"game_version": minecraft, "mod_loader": loaderName, "mod_loader_version": loaderVersion,
 	}
 	for index, line := range root {
 		trimmed := strings.TrimSpace(line)

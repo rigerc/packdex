@@ -40,7 +40,7 @@ type JavaQuery struct {
 type LoaderQuery struct {
 	Dir       string // the server folder
 	Minecraft string
-	Loader    string // the pack's loader, as in the manifest: "neoforge"
+	Loader    string // the pack's loader, as in the manifest: such as "neoforge"
 	Version   string // as in the manifest: 47.1.106, not 1.20.1-47.1.106
 	Java      Java
 	CacheDir  string // keeps verified installers
@@ -51,8 +51,8 @@ type LoaderQuery struct {
 
 // Loader is an installed loader.
 type Loader struct {
-	ArgsFile  string // unix_args.txt or win_args.txt, relative to Dir with forward slashes
-	Installed bool   // false when it was already there
+	LaunchFile string // the file to start the server from, relative to Dir with forward slashes
+	Installed  bool   // false when it was already there
 }
 
 // RunQuery describes one start of the server.
@@ -61,11 +61,14 @@ type RunQuery struct {
 	Java Java
 	// Settings go before user_jvm_args.txt, so that file wins.
 	Settings model.JavaSettings
-	ArgsFile string
-	Args     []string // after --nogui
-	Env      []string // from ChildEnv
-	Stdin    io.Reader
-	Console  io.Writer // everything the server prints
+	// Loader is the pack's loader. It decides how the server is started and
+	// what it prints when it is ready.
+	Loader     string
+	LaunchFile string
+	Args       []string // after --nogui
+	Env        []string // from ChildEnv
+	Stdin      io.Reader
+	Console    io.Writer // everything the server prints
 	// Check stops the server once it is ready. Without it the server runs until it
 	// ends, or until ctx is done.
 	Check   bool

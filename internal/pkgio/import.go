@@ -10,15 +10,18 @@ import (
 	"fmt"
 	"hash"
 	"io"
+	"maps"
 	"net/url"
 	"os"
 	"path"
 	"path/filepath"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/rigerc/packdex/internal/jar"
+	"github.com/rigerc/packdex/internal/loader"
 	"github.com/rigerc/packdex/internal/lock"
 	"github.com/rigerc/packdex/internal/manifest"
 	"github.com/rigerc/packdex/internal/model"
@@ -109,14 +112,14 @@ func newBuilder(o ImportOptions, src *source, stage string) *builder {
 			Minecraft:          "",
 			AcceptMinecraft:    nil,
 			ServerModsOnClient: false,
-			Loader:             model.Loader{Name: model.LoaderNeoForge, Version: ""},
+			Loader:             model.Loader{Name: "", Version: ""},
 			Targets:            []model.Source{model.Modrinth, model.CurseForge},
 			Prefer:             []model.Source{model.Modrinth, model.CurseForge},
 			Mods:               map[string]manifest.Entry{},
 			ResourcePacks:      map[string]manifest.Entry{},
 			Shaders:            map[string]manifest.Entry{},
 		},
-		Lock:     &lock.Lock{Minecraft: "", Loader: model.Loader{Name: model.LoaderNeoForge, Version: ""}, Entries: map[string]lock.Entry{}},
+		Lock:     &lock.Lock{Minecraft: "", Loader: model.Loader{Name: "", Version: ""}, Entries: map[string]lock.Entry{}},
 		Files:    nil,
 		Warnings: nil,
 		Unlocked: nil,
@@ -154,19 +157,44 @@ func (b *builder) warn(message string, entries ...string) {
 	b.out.Warnings = append(b.out.Warnings, model.Warning{Code: WarnImport, Message: message, Entries: entries})
 }
 
+// findLoader finds the loader that a pack names among its versions, by the key
+// that the format uses for it. Any other loader is an error, and so are two; one without a
+// version has an empty Version.
+func findLoader(versions map[string]string, key func(loader.Loader) string) (model.Loader, error) {
+	found := model.Loader{Name: "", Version: ""}
+	for _, name := range slices.Sorted(maps.Keys(versions)) {
+		if name == "minecraft" {
+			continue
+		}
+		i := slices.IndexFunc(loader.All(), func(l loader.Loader) bool { return key(l) == name })
+		if i < 0 {
+			return found, invalid("the pack needs %s; only %s are supported", strconv.Quote(name), loader.Supported())
+		}
+		if found.Name != "" {
+			return found, severalLoaders()
+		}
+		found = model.Loader{Name: loader.All()[i].Name(), Version: versions[name]}
+	}
+	return found, nil
+}
+
+func severalLoaders() error {
+	return invalid("the pack names several loaders; packdex packs have one")
+}
+
 // setVersions records Minecraft and the loader, and fills the pack identity.
-func (b *builder) setVersions(name, version, minecraft, loader string) error {
+func (b *builder) setVersions(name, version, minecraft string, packLoader model.Loader) error {
 	if err := model.CheckMinecraft(minecraft); err != nil {
 		e := invalid("the pack is for Minecraft %q; 1.20.1 or later is needed", minecraft)
 		e.Err = err
 		return e
 	}
-	loader = strings.TrimPrefix(loader, "1.20.1-")
-	if loader == "" {
-		return invalid("the pack does not name a NeoForge version")
+	packLoader.Version = strings.TrimPrefix(packLoader.Version, "1.20.1-")
+	if packLoader.Version == "" {
+		return invalid("the pack does not name a %s version", loader.Supported())
 	}
-	if err := model.CheckLoaderVersion(minecraft, loader); err != nil {
-		e := invalid("the pack names NeoForge %q, which is not a version for Minecraft %q", loader, minecraft)
+	if err := loader.CheckLine(packLoader.Name, minecraft, packLoader.Version); err != nil {
+		e := invalid("the pack names %s %q, which is not a version for Minecraft %q", loader.Display(packLoader.Name), packLoader.Version, minecraft)
 		e.Err = err
 		return e
 	}
@@ -180,7 +208,7 @@ func (b *builder) setVersions(name, version, minecraft, loader string) error {
 		m.Version = "0.1.0"
 	}
 	m.Minecraft, l.Minecraft = minecraft, minecraft
-	m.Loader.Version, l.Loader.Version = loader, loader
+	m.Loader, l.Loader = packLoader, packLoader
 	return nil
 }
 

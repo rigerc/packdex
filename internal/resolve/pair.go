@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/rigerc/packdex/internal/catalog"
+	"github.com/rigerc/packdex/internal/loader"
 	"github.com/rigerc/packdex/internal/model"
 )
 
@@ -14,7 +15,7 @@ const sameReleaseWindow = 7 * 24 * time.Hour
 // PairBySize matches file to the counterpart project's files for the same
 // Minecraft version and loader (SPEC section 5.3). It never guesses: the result
 // is size with a candidate, or pending or none without one.
-func PairBySize(file model.FileRef, version string, published time.Time, cs catalog.Candidates, minecraft, loader string) (model.Pairing, *catalog.Candidate) {
+func PairBySize(file model.FileRef, version string, published time.Time, cs catalog.Candidates, minecraft, loaderName string) (model.Pairing, *catalog.Candidate) {
 	// An incomplete list may hide a second file of the same size.
 	if !cs.Complete || file.Size <= 0 {
 		return model.PairPending, nil
@@ -25,7 +26,7 @@ func PairBySize(file model.FileRef, version string, published time.Time, cs cata
 			same = append(same, c)
 		}
 	}
-	drop := append(acceptedLoaders(loader, minecraft), strings.ToLower(minecraft), "mc"+strings.ToLower(minecraft))
+	drop := append(slices.Clone(loader.FileTags(loaderName, minecraft)), strings.ToLower(minecraft), "mc"+strings.ToLower(minecraft))
 	want := versionTokens(version, drop)
 	switch len(same) {
 	case 0:

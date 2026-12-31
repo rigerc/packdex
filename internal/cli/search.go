@@ -14,9 +14,9 @@ func (r *runner) searchCommand() *cobra.Command {
 	var typ string
 	var limit int
 	cmd := &cobra.Command{
-		Use:   "search <query>",
+		Use:   "search [query]",
 		Short: "Search for projects that fit the pack",
-		Args:  cobra.MinimumNArgs(1),
+		Args:  r.minArgsOrAsk(1),
 	}
 	cmd.RunE = func(cmd *cobra.Command, args []string) error {
 		return r.do(cmd, func(ctx context.Context, d *app.Deps) (Output, error) {
@@ -24,6 +24,13 @@ func (r *runner) searchCommand() *cobra.Command {
 			case model.TypeMod, model.TypeResourcePack, model.TypeShader:
 			default:
 				return Output{Data: nil, Text: nil, Warnings: nil}, &model.Error{Code: model.CodeUsage, Message: "--type must be mod, resourcepack or shader", Hint: "", Entries: nil, Err: nil}
+			}
+			if len(args) == 0 {
+				picked, err := r.askText(ctx, askQuery)
+				if err != nil {
+					return Output{Data: nil, Text: nil, Warnings: nil}, err
+				}
+				args = []string{picked}
 			}
 			res, err := d.Search(ctx, r.env.Dir, app.SearchOptions{Query: strings.Join(args, " "), Type: model.Type(typ), Limit: limit})
 			return result(res, nil, err, searchText)

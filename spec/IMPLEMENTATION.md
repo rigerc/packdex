@@ -65,7 +65,7 @@ internal/httpx/             User-Agent, retry, Retry-After, rate limit, ETag cac
 internal/platform/          Platform interface; modrinth/, curseforge/, github/
 internal/catalog/           Catalog interface and auto (fallback); moddex/, direct/
 internal/resolve/           choose version, dependencies, pairing; no network code
-internal/loader/            loader registry and facts: names, version shape, file tags, version lines, server install; the maven version-list client
+internal/loader/            loader registry and facts: names, version shape, file tags, version lines and order, ranges, server install; the version-list client
 internal/jar/               mod IDs, sha1, sha512, fingerprint
 internal/fetch/             parallel verified downloads, shared cache
 internal/install/           plan, apply, transaction, state, local.toml, Git source
@@ -305,6 +305,7 @@ downloaded.
 | 5.3 | `audit` | M | 2.3 | done | Delisted, archived, incompatible, unpaired and disclosures reported |
 | 5.4 | Completions, docs, published schemas, GoReleaser | M | all, 0.2 | partly | A new user can import and export from the docs alone |
 | 5.5 | Read the ModDex and CurseForge terms, ask ModDex about the name | S | | no | Answers written down |
+| 5.6 | `packdex repo`, the workspace template | M | 5.4 | done | SPEC §10; `repo` writes the template, refuses to overwrite, and CI validates packs with a pinned packdex |
 
 - 5.1: tags, branches and commits are tested against local repositories. A private remote is untested.
 - 5.2: the cases pass on Linux. They have not run on Windows.
@@ -359,3 +360,4 @@ in CI with longer runs nightly.
 5. Loader version checking and init picking the latest NeoForge: [PLAN-loader-version.md](PLAN-loader-version.md).
 6. Checking dependencies between mods: [PLAN-dependencies.md](PLAN-dependencies.md) (done).
 7. Web pages for packs, `packdex site`: [PLAN-site.md](PLAN-site.md) (done).
+8. Fabric and Quilt packs: [PLAN-fabric-quilt.md](PLAN-fabric-quilt.md) (done).

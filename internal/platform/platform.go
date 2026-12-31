@@ -114,6 +114,26 @@ func Warm(ctx context.Context, p Platform, n Needs) {
 	}
 }
 
+// NeedsOf is what is about to be asked of each platform.
+type NeedsOf map[model.Source]*Needs
+
+// On returns the needs of one platform, to add to.
+func (n NeedsOf) On(source model.Source) *Needs {
+	if n[source] == nil {
+		n[source] = &Needs{Projects: nil, Releases: nil, Hashes: nil, Newest: nil}
+	}
+	return n[source]
+}
+
+// Warm lets each platform fetch its needs in bulk if it can.
+func (n NeedsOf) Warm(ctx context.Context, platforms map[model.Source]Platform) {
+	for _, source := range []model.Source{model.Modrinth, model.CurseForge} {
+		if needs := n[source]; needs != nil {
+			Warm(ctx, platforms[source], *needs)
+		}
+	}
+}
+
 // Newest returns the newest release that Warm found, if p can and did.
 func Newest(p Platform, projectID string, f Filter, channel model.Channel) (Release, bool) {
 	if w, ok := p.(Warmer); ok {

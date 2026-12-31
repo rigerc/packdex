@@ -36,7 +36,7 @@ advice: checking licenses is your job.
 
 A CurseForge zip leaves out server-only entries, unless the manifest has
 `server_mods_on_client = true`. A server zip holds `mods/`,
-`files/common`, `files/server` and `bundled.md`. It does not contain NeoForge.
+`files/common`, `files/server` and `bundled.md`. It does not contain the loader.
 Every jar in it is redistributed, so the table applies to all of them.
 
 ## Before you publish

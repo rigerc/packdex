@@ -35,7 +35,7 @@ func (r *runner) runServer() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "server",
 		Short: "Install and start a local test server",
-		Long: "Install the server side of this pack with NeoForge and start it, in run/server\n" +
+		Long: "Install the server side of this pack with its loader and start it, in run/server\n" +
 			"or the server folder last given to install --to. With --check it starts a new\n" +
 			"server in run/check, waits until it is ready, stops it and exits.\n\n" +
 			"Java gets the memory and JVM flags of packdex java for the server. The server\n" +
@@ -61,7 +61,7 @@ func (r *runner) runServer() *cobra.Command {
 				q.Stdin = r.env.Stdin
 			}
 			// --yes does not reach this: only the user can accept the EULA.
-			if r.env.Interactive && !r.json {
+			if r.canPrompt() {
 				q.Confirm = r.confirmEULA
 			}
 			res, warnings, err := d.RunServer(ctx, q)

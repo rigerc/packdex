@@ -381,7 +381,7 @@ func TestRunServerEULA(t *testing.T) {
 
 func TestRunServerAsksForEULA(t *testing.T) {
 	p := runPack(t, "", nil).fake("ready-exit")
-	p.env.Interactive = true
+	p.env.Interactive, p.env.StdinTerminal = true, true
 	for answer, want := range map[string]int{"\n": 7, "n\n": 7, "": 7, "y\n": 0} {
 		p.env.Stdin = strings.NewReader(answer)
 		args := []string{"run", "server", "--yes"}

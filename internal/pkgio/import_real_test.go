@@ -1,7 +1,6 @@
 package pkgio
 
 import (
-	"context"
 	"encoding/json"
 	"maps"
 	"net/http"
@@ -142,6 +141,10 @@ func TestImportRealPacks(t *testing.T) {
 			},
 			key: "supplementaries-squared", requires: []string{"moonlight", "supplementaries"},
 		},
+		{
+			pack: "optimizationn", sources: map[model.Source]int{model.Modrinth: 18}, files: 7, fetched: nil,
+			key: "moreculling", requires: []string{"cloth-config"},
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.pack, func(t *testing.T) {
@@ -189,13 +192,5 @@ func TestImportRealPacks(t *testing.T) {
 				}
 			}
 		})
-	}
-}
-
-func TestImportRealFabricPack(t *testing.T) {
-	source := makeZip(t, file("modrinth.index.json", string(realFile(t, "optimizationn", "modrinth.index.json"))))
-	_, err := Import(context.Background(), source, newFixtures(t).options(t))
-	if model.CodeOf(err) != model.CodeImportInvalid || !strings.Contains(err.Error(), "fabric-loader") {
-		t.Errorf("got %v", err)
 	}
 }

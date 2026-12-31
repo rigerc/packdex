@@ -11,12 +11,24 @@ import (
 func (r *runner) pinCommand() *cobra.Command {
 	var remove bool
 	cmd := &cobra.Command{
-		Use:   "pin <key> [version]",
+		Use:   "pin [key] [version]",
 		Short: "Hold an entry at one version",
-		Args:  cobra.RangeArgs(1, 2),
+		Args: func(cmd *cobra.Command, args []string) error {
+			if len(args) == 0 {
+				return r.minArgsOrAsk(1)(cmd, args)
+			}
+			return cobra.RangeArgs(1, 2)(cmd, args)
+		},
 	}
 	cmd.RunE = func(cmd *cobra.Command, args []string) error {
 		return r.do(cmd, func(ctx context.Context, d *app.Deps) (Output, error) {
+			if len(args) == 0 {
+				picked, err := r.pickPin(ctx, d, remove)
+				if err != nil {
+					return Output{Data: nil, Text: nil, Warnings: nil}, err
+				}
+				args = []string{picked}
+			}
 			version := ""
 			if len(args) > 1 {
 				version = args[1]

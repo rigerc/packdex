@@ -1,31 +1,35 @@
 package loader
 
-import "testing"
+import (
+	"testing"
+
+	"github.com/rigerc/packdex/internal/model"
+)
 
 func TestByName(t *testing.T) {
-	if got := len(All()); got != 1 {
-		t.Fatalf("All has %d loaders, want 1", got)
+	if got := len(All()); got != 3 {
+		t.Fatalf("All has %d loaders, want 3", got)
 	}
 	l, ok := ByName("neoforge")
 	if !ok || l.Name() != "neoforge" || l.Display() != "NeoForge" {
 		t.Fatalf("ByName(neoforge) = %v, %v", l, ok)
 	}
-	if _, ok := ByName("fabric"); ok {
-		t.Error("ByName(fabric) exists")
+	if _, ok := ByName("forge"); ok {
+		t.Error("ByName(forge) exists")
 	}
 	if _, ok := ByName("NeoForge"); ok {
 		t.Error("ByName is not case-sensitive")
 	}
-	if !Valid("neoforge") || Valid("fabric") || Valid("") {
+	if !Valid("neoforge") || Valid("forge") || Valid("") {
 		t.Error("Valid disagrees with ByName")
 	}
 }
 
 func TestNames(t *testing.T) {
-	if got, want := Names(), `"neoforge"`; got != want {
+	if got, want := Names(), `"neoforge", "fabric" or "quilt"`; got != want {
 		t.Errorf("Names() = %s, want %s", got, want)
 	}
-	if got, want := Supported(), "NeoForge"; got != want {
+	if got, want := Supported(), "NeoForge, Fabric or Quilt"; got != want {
 		t.Errorf("Supported() = %s, want %s", got, want)
 	}
 }
@@ -97,7 +101,9 @@ func TestNeoForgeServerInstall(t *testing.T) {
 				Artifact: "neoforge", Version: "21.1.269",
 				InstallerName: "neoforge-21.1.269-installer.jar",
 				VersionDir:    "libraries/net/neoforged/neoforge/21.1.269",
-				ArgsFile:      "unix_args.txt",
+				LaunchFile:    "libraries/net/neoforged/neoforge/21.1.269/unix_args.txt",
+				Marker:        "libraries/net/neoforged/neoforge/21.1.269/.packdex-installed",
+				Installed:     "21.1.269",
 			},
 		},
 		{
@@ -107,7 +113,9 @@ func TestNeoForgeServerInstall(t *testing.T) {
 				Artifact: "neoforge", Version: "21.1.269",
 				InstallerName: "neoforge-21.1.269-installer.jar",
 				VersionDir:    "libraries/net/neoforged/neoforge/21.1.269",
-				ArgsFile:      "win_args.txt",
+				LaunchFile:    "libraries/net/neoforged/neoforge/21.1.269/win_args.txt",
+				Marker:        "libraries/net/neoforged/neoforge/21.1.269/.packdex-installed",
+				Installed:     "21.1.269",
 			},
 		},
 		{
@@ -117,7 +125,9 @@ func TestNeoForgeServerInstall(t *testing.T) {
 				Artifact: "forge", Version: "1.20.1-47.1.106",
 				InstallerName: "forge-1.20.1-47.1.106-installer.jar",
 				VersionDir:    "libraries/net/neoforged/forge/1.20.1-47.1.106",
-				ArgsFile:      "unix_args.txt",
+				LaunchFile:    "libraries/net/neoforged/forge/1.20.1-47.1.106/unix_args.txt",
+				Marker:        "libraries/net/neoforged/forge/1.20.1-47.1.106/.packdex-installed",
+				Installed:     "1.20.1-47.1.106",
 			},
 		},
 	}
@@ -131,5 +141,24 @@ func TestNeoForgeServerInstall(t *testing.T) {
 		if _, ok := si.ServerInstall("1.21.1", version, "linux"); ok {
 			t.Errorf("ServerInstall accepts version %q", version)
 		}
+	}
+}
+
+func TestUnknownLoader(t *testing.T) {
+	if _, err := Get("rift"); model.CodeOf(err) != model.CodeManifestInvalid {
+		t.Errorf("Get: %v", err)
+	}
+	if _, err := Server("rift"); model.CodeOf(err) != model.CodeManifestInvalid {
+		t.Errorf("Server: %v", err)
+	}
+	if got := Display("rift"); got != "rift" {
+		t.Errorf("Display = %q", got)
+	}
+	if Checks("rift", "minecraft") || Checks(model.LoaderNeoForge, "fabricloader") || !Checks(model.LoaderNeoForge, "forge") {
+		t.Error("Checks takes the IDs of the pack's loader only")
+	}
+	needs := map[string][]model.Requirement{"minecraft": {{Range: "[1.20]", Side: model.SideBoth}}}
+	if got := CheckRequirements("1.21.1", model.Loader{Name: "rift", Version: "1"}, needs); got != nil {
+		t.Errorf("CheckRequirements = %+v", got)
 	}
 }

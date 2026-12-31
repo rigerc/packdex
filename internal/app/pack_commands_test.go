@@ -72,7 +72,7 @@ func TestInit(t *testing.T) {
 	var q InitRequest
 	q.Dir, q.Minecraft, q.LoaderVersion = dir, "1.21.1", "21.1.200"
 	res, err := w.d.Init(context.Background(), q)
-	if err != nil || res != (InitResult{Dir: dir, Name: "my-pack", Version: DefaultPackVersion, Minecraft: "1.21.1", LoaderVersion: "21.1.200"}) {
+	if err != nil || res != (InitResult{Dir: dir, Name: "my-pack", Version: DefaultPackVersion, Minecraft: "1.21.1", Loader: "neoforge", LoaderVersion: "21.1.200"}) {
 		t.Fatalf("init = %+v, %v", res, err)
 	}
 	p, err := OpenPack(dir)
@@ -152,7 +152,7 @@ func TestInitLoaderLookup(t *testing.T) {
 	}))
 	t.Cleanup(live.Close)
 	client := func(base string) *loader.Client {
-		return loader.New(httpx.New(httpx.Options{UserAgent: "test"}), base+"/net/neoforged/")
+		return loader.New(httpx.New(httpx.Options{UserAgent: "test"}), loader.Endpoints{NeoForge: base + "/net/neoforged/"})
 	}
 
 	w := newWorld(t, header)
@@ -820,7 +820,7 @@ func TestDiff(t *testing.T) {
 func TestInitCancelled(t *testing.T) {
 	t.Parallel()
 	w := newWorld(t, header)
-	w.d.Loader = loader.New(httpx.New(httpx.Options{UserAgent: "test"}), "http://127.0.0.1:1/")
+	w.d.Loader = loader.New(httpx.New(httpx.Options{UserAgent: "test"}), loader.Endpoints{NeoForge: "http://127.0.0.1:1/"})
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 	dir := filepath.Join(t.TempDir(), "p")

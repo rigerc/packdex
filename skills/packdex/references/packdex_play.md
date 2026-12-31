@@ -4,7 +4,8 @@ Install into the linked launcher instance and start it
 
 Install this pack into the launcher instance linked with packdex launcher link or
 create, then ask the launcher to start it. The launcher owns the account,
-Java and the game process.
+Java and the game process. Without a link and with prompts allowed, packdex asks
+which instance to link, or creates one.
 
 An instance that packdex created also gets the client settings of packdex java,
 except where you changed them in the launcher.
@@ -26,9 +27,10 @@ packdex play [flags]
 ### Options inherited from parent commands
 
 ```
-      --catalog string      where to look projects up: auto, moddex or direct
-  -C, --dir string          run as if started in this folder; a packdex.toml stands for its folder
-      --json[=true|false]   print one JSON object on stdout
-  -y, --yes[=true|false]    accept every prompt
+      --catalog string          where to look projects up: auto, moddex or direct
+  -C, --dir string              run as if started in this folder; a packdex.toml stands for its folder
+      --json[=true|false]       print one JSON object on stdout
+      --no-input[=true|false]   never prompt; fail when input is missing
+  -y, --yes[=true|false]        skip optional prompts (never accepts the EULA)
 ```
 

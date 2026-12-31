@@ -165,7 +165,7 @@ func TestNameAndInstances(t *testing.T) {
 	for _, inst := range instances {
 		byName[inst.Name] = inst
 	}
-	if byName["zeta"].Minecraft != "1.21.1" || byName["zeta"].LoaderVersion != "21.1.200" ||
+	if byName["zeta"].Minecraft != "1.21.1" || byName["zeta"].Loader != "neoforge" || byName["zeta"].LoaderVersion != "21.1.200" ||
 		byName["zeta"].Path != filepath.Join(custom, "zeta", "minecraft") {
 		t.Errorf("zeta = %+v", byName["zeta"])
 	}
@@ -260,7 +260,7 @@ func TestReadInstanceDir(t *testing.T) {
 func TestCreate(t *testing.T) {
 	data := t.TempDir()
 	p := newTestPrism(data, nil)
-	spec := launcher.Spec{Name: "pack-one", Minecraft: "1.21.1", LoaderVersion: "21.1.200"}
+	spec := launcher.Spec{Name: "pack-one", Minecraft: "1.21.1", Loader: "neoforge", LoaderVersion: "21.1.200"}
 	inst, err := p.Create(context.Background(), spec)
 	if err != nil {
 		t.Fatal(err)
@@ -292,12 +292,13 @@ func TestCreate(t *testing.T) {
 		t.Fatalf("existing instance was overwritten: %q %v", got, err)
 	}
 	write(t, filepath.Join(data, "instances", "a-file"), "x")
-	if _, err := p.Create(context.Background(), launcher.Spec{Name: "a-file", Minecraft: "1.21.1", LoaderVersion: "1"}); model.CodeOf(err) != model.CodeConflict {
+	if _, err := p.Create(context.Background(), launcher.Spec{Name: "a-file", Minecraft: "1.21.1", Loader: "neoforge", LoaderVersion: "1"}); model.CodeOf(err) != model.CodeConflict {
 		t.Fatalf("existing file: %v", err)
 	}
 
 	for name, q := range map[string]launcher.Spec{
 		"invalid name":   {Name: "a/b", Minecraft: "1.21.1", LoaderVersion: "1"},
+		"other loader":   {Name: "x", Minecraft: "1.21.1", Loader: "rift", LoaderVersion: "1"},
 		"missing mc":     {Name: "x", Minecraft: "", LoaderVersion: "1"},
 		"missing loader": {Name: "x", Minecraft: "1.21.1", LoaderVersion: ""},
 	} {
@@ -310,7 +311,7 @@ func TestCreate(t *testing.T) {
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	if _, err := p.Create(ctx, launcher.Spec{Name: "cancel", Minecraft: "1.21.1", LoaderVersion: "1"}); !errors.Is(err, context.Canceled) {
+	if _, err := p.Create(ctx, launcher.Spec{Name: "cancel", Minecraft: "1.21.1", Loader: "neoforge", LoaderVersion: "1"}); !errors.Is(err, context.Canceled) {
 		t.Errorf("canceled: %v", err)
 	}
 
@@ -331,12 +332,14 @@ func TestSetVersions(t *testing.T) {
   "components": [
     {"uid": "net.minecraft", "version": "1.20.1", "important": true},
     {"uid": "net.neoforged", "version": "21.1.1", "important": true},
-    {"uid": "net.fabricmc.fabric-loader", "version": "0.15", "custom": "x"}
+    {"uid": "net.fabricmc.fabric-loader", "version": "0.15"},
+    {"uid": "net.fabricmc.intermediary", "version": "1.20.1", "dependencyOnly": true},
+    {"uid": "org.lwjgl3", "version": "3.3.1", "custom": "x"}
   ]
 }`, "minecraft")
 	p := newTestPrism(data, nil)
 	inst := launcher.Instance{Name: "inst", Path: filepath.Join(instDir, "minecraft"), Minecraft: "1.20.1", LoaderVersion: "21.1.1"}
-	if err := p.SetVersions(context.Background(), inst, launcher.Spec{Name: "inst", Minecraft: "1.21.1", LoaderVersion: "21.1.200"}); err != nil {
+	if err := p.SetVersions(context.Background(), inst, launcher.Spec{Name: "inst", Minecraft: "1.21.1", Loader: "neoforge", LoaderVersion: "21.1.200"}); err != nil {
 		t.Fatal(err)
 	}
 	doc := readJSON(t, filepath.Join(instDir, "mmc-pack.json"))
@@ -348,6 +351,10 @@ func TestSetVersions(t *testing.T) {
 		t.Fatalf("other fields lost: %+v", doc)
 	}
 	components, _ := doc["components"].([]any)
+	// Prism refuses a second loader, and adds the mappings itself.
+	if len(components) != 3 || componentVersion(doc, "net.fabricmc.fabric-loader") != "" {
+		t.Fatalf("components = %+v", components)
+	}
 	// The kept component's own settings must survive the update.
 	third, ok := components[2].(map[string]any)
 	if !ok || third["custom"] != "x" {
@@ -366,7 +373,7 @@ func TestSetVersions(t *testing.T) {
 	// Missing components are added, and formatVersion defaults to 1.
 	minimal := instanceDir(t, data, "minimal", `{"components":[]}`, "minecraft")
 	if err := p.SetVersions(context.Background(), launcher.Instance{Name: "minimal", Path: filepath.Join(minimal, "minecraft")},
-		launcher.Spec{Name: "minimal", Minecraft: "1.21.1", LoaderVersion: "21.1.200"}); err != nil {
+		launcher.Spec{Name: "minimal", Minecraft: "1.21.1", Loader: "neoforge", LoaderVersion: "21.1.200"}); err != nil {
 		t.Fatal(err)
 	}
 	doc = readJSON(t, filepath.Join(minimal, "mmc-pack.json"))
@@ -385,7 +392,7 @@ func TestSetVersions(t *testing.T) {
 	} {
 		p := newTestPrism(data, func() ([]launcher.Process, error) { return procs, nil })
 		err := p.SetVersions(context.Background(), launcher.Instance{Name: "running", Path: game},
-			launcher.Spec{Name: "running", Minecraft: "1.21.1", LoaderVersion: "21.1.200"})
+			launcher.Spec{Name: "running", Minecraft: "1.21.1", Loader: "neoforge", LoaderVersion: "21.1.200"})
 		if model.CodeOf(err) != model.CodeConflict {
 			t.Errorf("%s running: %v", name, err)
 		}
@@ -401,7 +408,7 @@ func TestSetVersions(t *testing.T) {
 	// If processes cannot be listed, the update still happens.
 	p = newTestPrism(data, func() ([]launcher.Process, error) { return nil, errors.New("no /proc") })
 	if err := p.SetVersions(context.Background(), launcher.Instance{Name: "running", Path: game},
-		launcher.Spec{Name: "running", Minecraft: "1.21.1", LoaderVersion: "21.1.200"}); err != nil {
+		launcher.Spec{Name: "running", Minecraft: "1.21.1", Loader: "neoforge", LoaderVersion: "21.1.200"}); err != nil {
 		t.Fatal(err)
 	}
 
@@ -411,13 +418,13 @@ func TestSetVersions(t *testing.T) {
 	write(t, filepath.Join(data, "instances", "array", "mmc-pack.json"), `[]`)
 	for _, name := range []string{"broken", "null", "array"} {
 		err := base.SetVersions(context.Background(), launcher.Instance{Name: name, Path: filepath.Join(data, "instances", name, "minecraft")},
-			launcher.Spec{Name: name, Minecraft: "1.21.1", LoaderVersion: "21.1.200"})
+			launcher.Spec{Name: name, Minecraft: "1.21.1", Loader: "neoforge", LoaderVersion: "21.1.200"})
 		if model.CodeOf(err) != model.CodeStateInvalid {
 			t.Errorf("%s: %v", name, err)
 		}
 	}
 	if err := base.SetVersions(context.Background(), launcher.Instance{Name: "missing", Path: filepath.Join(data, "instances", "missing", "minecraft")},
-		launcher.Spec{Name: "missing", Minecraft: "1.21.1", LoaderVersion: "21.1.200"}); model.CodeOf(err) != model.CodeNotFound {
+		launcher.Spec{Name: "missing", Minecraft: "1.21.1", Loader: "neoforge", LoaderVersion: "21.1.200"}); model.CodeOf(err) != model.CodeNotFound {
 		t.Errorf("missing instance: %v", err)
 	}
 	noPack := filepath.Join(data, "instances", "nopack")
@@ -425,7 +432,7 @@ func TestSetVersions(t *testing.T) {
 		t.Fatal(err)
 	}
 	if err := base.SetVersions(context.Background(), launcher.Instance{Name: "nopack", Path: filepath.Join(noPack, "minecraft")},
-		launcher.Spec{Name: "nopack", Minecraft: "1.21.1", LoaderVersion: "21.1.200"}); model.CodeOf(err) != model.CodeNotFound {
+		launcher.Spec{Name: "nopack", Minecraft: "1.21.1", Loader: "neoforge", LoaderVersion: "21.1.200"}); model.CodeOf(err) != model.CodeNotFound {
 		t.Errorf("missing mmc-pack: %v", err)
 	}
 	notRegular := instanceDir(t, data, "dirpack", "", "")
@@ -433,22 +440,22 @@ func TestSetVersions(t *testing.T) {
 		t.Fatal(err)
 	}
 	if err := base.SetVersions(context.Background(), launcher.Instance{Name: "dirpack", Path: filepath.Join(notRegular, "minecraft")},
-		launcher.Spec{Name: "dirpack", Minecraft: "1.21.1", LoaderVersion: "21.1.200"}); model.CodeOf(err) != model.CodeUnsafePath {
+		launcher.Spec{Name: "dirpack", Minecraft: "1.21.1", Loader: "neoforge", LoaderVersion: "21.1.200"}); model.CodeOf(err) != model.CodeUnsafePath {
 		t.Errorf("mmc-pack is a directory: %v", err)
 	}
-	if err := base.SetVersions(context.Background(), launcher.Instance{Name: "a/b"}, launcher.Spec{Name: "a/b", Minecraft: "1", LoaderVersion: "1"}); model.CodeOf(err) != model.CodeUsage {
+	if err := base.SetVersions(context.Background(), launcher.Instance{Name: "a/b"}, launcher.Spec{Name: "a/b", Minecraft: "1", Loader: "neoforge", LoaderVersion: "1"}); model.CodeOf(err) != model.CodeUsage {
 		t.Errorf("bad name: %v", err)
 	}
 	if err := base.SetVersions(context.Background(), launcher.Instance{Name: "inst"}, launcher.Spec{Name: "inst"}); model.CodeOf(err) != model.CodeUsage {
 		t.Errorf("missing versions: %v", err)
 	}
 	if err := newTestPrism(filepath.Join(t.TempDir(), "none"), nil).SetVersions(context.Background(), launcher.Instance{Name: "inst"},
-		launcher.Spec{Name: "inst", Minecraft: "1", LoaderVersion: "1"}); model.CodeOf(err) != model.CodeNotFound {
+		launcher.Spec{Name: "inst", Minecraft: "1", Loader: "neoforge", LoaderVersion: "1"}); model.CodeOf(err) != model.CodeNotFound {
 		t.Errorf("missing data dir: %v", err)
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	if err := base.SetVersions(ctx, launcher.Instance{Name: "inst"}, launcher.Spec{Name: "inst", Minecraft: "1", LoaderVersion: "1"}); !errors.Is(err, context.Canceled) {
+	if err := base.SetVersions(ctx, launcher.Instance{Name: "inst"}, launcher.Spec{Name: "inst", Minecraft: "1", Loader: "neoforge", LoaderVersion: "1"}); !errors.Is(err, context.Canceled) {
 		t.Errorf("canceled: %v", err)
 	}
 }
@@ -539,6 +546,28 @@ func TestStart(t *testing.T) {
 	}
 }
 
+// TestLoaders: every supported loader has its own component, and an instance can
+// move from one to another.
+func TestLoaders(t *testing.T) {
+	p := newTestPrism(t.TempDir(), nil)
+	inst, err := p.Create(t.Context(), launcher.Spec{Name: "i", Minecraft: "1.21.1", Loader: "fabric", LoaderVersion: "0.20.1"})
+	if err != nil || inst.Loader != "fabric" {
+		t.Fatal(inst, err)
+	}
+	for name, version := range map[string]string{"quilt": "0.30.2", "neoforge": "21.1.200", "fabric": "0.19.5"} {
+		if err := p.SetVersions(t.Context(), inst, launcher.Spec{Name: "i", Minecraft: "1.21.1", Loader: name, LoaderVersion: version}); err != nil {
+			t.Fatal(err)
+		}
+		got, err := p.Instances(t.Context())
+		if err != nil || len(got) != 1 || got[0].Loader != name || got[0].LoaderVersion != version {
+			t.Errorf("%s: %+v, %v", name, got, err)
+		}
+	}
+	if err := p.SetVersions(t.Context(), inst, launcher.Spec{Name: "i", Minecraft: "1.21.1", Loader: "rift", LoaderVersion: "1"}); model.CodeOf(err) != model.CodeUsage {
+		t.Errorf("unknown loader: %v", err)
+	}
+}
+
 func TestIsPrismProgram(t *testing.T) {
 	if !isPrismProgram(launcher.Process{Name: "PrismLauncher.exe"}) || !isPrismProgram(launcher.Process{Args: []string{"/opt/prismlauncher/bin/prismlauncher"}}) {
 		t.Error("Prism program not found")
@@ -590,7 +619,7 @@ func TestCreateCleanupOnWriteFailure(t *testing.T) {
 		t.Fatal(err)
 	}
 	p := newTestPrism(data, nil)
-	if _, err := p.Create(context.Background(), launcher.Spec{Name: "taken", Minecraft: "1.21.1", LoaderVersion: "1"}); model.CodeOf(err) != model.CodeConflict {
+	if _, err := p.Create(context.Background(), launcher.Spec{Name: "taken", Minecraft: "1.21.1", Loader: "neoforge", LoaderVersion: "1"}); model.CodeOf(err) != model.CodeConflict {
 		t.Fatal(err)
 	}
 	entries, err := os.ReadDir(instances)

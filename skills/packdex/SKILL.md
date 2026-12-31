@@ -1,17 +1,17 @@
 ---
 name: packdex
-description: "Build and maintain NeoForge modpacks for Modrinth and CurseForge with the packdex CLI. Use when creating, importing, updating, auditing, installing, test-running or exporting a NeoForge modpack, when adding or removing mods, resource packs or shaders, or when a folder has packdex.toml or packdex.lock."
+description: "Build and maintain NeoForge, Fabric and Quilt modpacks for Modrinth and CurseForge with the packdex CLI. Use when creating, importing, updating, auditing, installing, test-running or exporting a NeoForge, Fabric or Quilt modpack, when adding or removing mods, resource packs or shaders, or when a folder has packdex.toml or packdex.lock."
 license: MIT
 ---
 
 # packdex
 
-Build and maintain NeoForge modpacks for Modrinth and CurseForge
+Build and maintain NeoForge, Fabric and Quilt modpacks for Modrinth and CurseForge
 
 ## Notes
 
 - Pass `--json` to get one JSON object on stdout: check `ok`, then read `data`, or `error.code` and `error.hint`. Progress goes to stderr.
-- packdex prompts only in a terminal, and never with `--json`. `--yes` skips prompts, except the one for the Minecraft EULA.
+- packdex prompts only in a terminal, and only what a flag, argument, environment variable or stdin can also supply. `--json`, `--yes`, `--no-input`, `PACKDEX_NO_INPUT` and `CI` hold prompts back; with prompts off a command fails fast and names what is missing. The EULA ask is never skipped by `--yes`.
 - Use `-C <folder>` to work on a pack in another folder. Other relative paths in the command then start from that folder too.
 - Pass `--accept-eula` to `run server` only when the user has said that they accept the Minecraft EULA.
 - Preview a change where the command allows it: `add --dry-run`, `install --dry-run`, `update --check`, `export --check`.
@@ -52,6 +52,7 @@ Build and maintain NeoForge modpacks for Modrinth and CurseForge
 - [`packdex pair`](references/packdex_pair.md) - Find the counterpart file on the other platform
 - [`packdex pin`](references/packdex_pin.md) - Hold an entry at one version
 - [`packdex play`](references/packdex_play.md) - Install into the linked launcher instance and start it
+- [`packdex repo`](references/packdex_repo.md) - Create a workspace for several packs
 - [`packdex rm`](references/packdex_rm.md) - Remove entries and the dependencies nothing else needs
 - [`packdex run`](references/packdex_run.md) - Run the pack locally
 - [`packdex run server`](references/packdex_run_server.md) - Install and start a local test server

@@ -48,6 +48,10 @@ func fakeJava(args []string) int {
 		fmt.Fprintf(os.Stderr, "Property settings:\n    java.home = %s\n    java.version = %s\n",
 			filepath.Dir(filepath.Dir(self)), does["version"])
 		return 0
+	case slices.Contains(args, "-downloadMinecraft") && !has("noargs"):
+		_ = os.MkdirAll(filepath.Join(args[4], "libraries"), 0o750)                                                      //nolint:gosec // test path
+		_ = os.WriteFile(filepath.Join(args[4], "fabric-server-launch.jar"), []byte(strings.Join(args[5:], " ")), 0o600) //nolint:gosec // test path
+		return 0
 	case len(args) != 4 || args[0] != "-jar" || args[2] != "--install-server":
 		return 64
 	}
@@ -110,7 +114,7 @@ func loaderTestQuery(t *testing.T, behaviour ...string) (LoaderQuery, *javaTestS
 }
 
 func loaderTestMarker(q LoaderQuery) string {
-	return filepath.Join(q.Dir, "libraries", "net", "neoforged", "neoforge", "21.1.269", loaderMarker)
+	return filepath.Join(q.Dir, "libraries", "net", "neoforged", "neoforge", "21.1.269", ".packdex-installed")
 }
 
 func TestInstallLoader(t *testing.T) {
@@ -123,7 +127,7 @@ func TestInstallLoader(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		args = strings.Replace(args, "unix", "win", 1)
 	}
-	if err != nil || got != (Loader{ArgsFile: args, Installed: true}) {
+	if err != nil || got != (Loader{LaunchFile: args, Installed: true}) {
 		t.Fatal(got, err)
 	}
 	if data, err := os.ReadFile(custom); err != nil || string(data) != "-Xmx8G\n" { //nolint:gosec // test file
@@ -166,8 +170,30 @@ func TestInstallLoaderForMinecraft1201(t *testing.T) {
 	url := "https://maven.neoforged.net/releases/net/neoforged/forge/1.20.1-47.1.106/forge-1.20.1-47.1.106-installer.jar"
 	q.Minecraft, q.Version, q.Source, q.CacheDir, q.Log = "1.20.1", "47.1.106", loaderTestSource(url, "old"), "", nil
 	got, err := InstallLoader(t.Context(), q)
-	if err != nil || !strings.HasPrefix(got.ArgsFile, "libraries/net/neoforged/forge/1.20.1-47.1.106/") {
+	if err != nil || !strings.HasPrefix(got.LaunchFile, "libraries/net/neoforged/forge/1.20.1-47.1.106/") {
 		t.Fatal(got, err)
+	}
+}
+
+// TestInstallFabric: the launch jar has the same name for every version, so the
+// marker says which one it is for.
+func TestInstallFabric(t *testing.T) {
+	q, _, _ := loaderTestQuery(t)
+	url := "https://maven.fabricmc.net/net/fabricmc/fabric-installer/2.0.1/fabric-installer-2.0.1.jar"
+	q.Loader, q.Source = "fabric", loaderTestSource(url, "fabric")
+	for _, step := range []struct {
+		version   string
+		installed bool
+	}{{"0.20.1", true}, {"0.20.1", false}, {"0.19.5", true}, {"0.20.1", true}} {
+		q.Version = step.version
+		got, err := InstallLoader(t.Context(), q)
+		if err != nil || got != (Loader{LaunchFile: "fabric-server-launch.jar", Installed: step.installed}) {
+			t.Fatal(step, got, err)
+		}
+		made, err := os.ReadFile(filepath.Join(q.Dir, got.LaunchFile))
+		if want := "-mcversion 1.21.1 -loader " + step.version + " -downloadMinecraft"; err != nil || string(made) != want {
+			t.Fatalf("%q %v", made, err)
+		}
 	}
 }
 

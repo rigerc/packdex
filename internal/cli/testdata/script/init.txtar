@@ -14,6 +14,15 @@ exec packdex install --frozen
 stdout 'Installed into|No changes'
 fails 2 packdex init --minecraft 1.21.1 --loader-version 21.1.200
 
+# Another loader.
+exec packdex init $WORK/fab --loader fabric --minecraft 1.21.1 --loader-version 0.20.1
+stdout 'Minecraft 1.21.1, Fabric 0.20.1'
+grep 'name = "fabric"' $WORK/fab/packdex.toml
+exec packdex init $WORK/qui --loader quilt --minecraft 1.21.1 --loader-version 0.30.2 --json
+stdout '"loader": "quilt"'
+fails 2 packdex init $WORK/no --loader forge --minecraft 1.21.1
+stderr '"neoforge", "fabric" or "quilt"'
+
 # Missing ignore lines are appended.
 mkdir $WORK/q
 cp $WORK/ignore $WORK/q/.gitignore

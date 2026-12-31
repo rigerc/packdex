@@ -230,7 +230,7 @@ func entryNeeds(l *lock.Lock) map[string][]string {
 			ignored = e.Request.IgnoreDependencies
 		}
 		for id := range e.Requirements {
-			if loader.Checks(id) || slices.Contains(ignored, id) {
+			if loader.Checks(l.Loader.Name, id) || slices.Contains(ignored, id) {
 				continue
 			}
 			provider, ok := providerOf(key, own[id], nested[id])

@@ -1,6 +1,6 @@
 # Real packs from Modrinth
 
-Recorded on 2026-12-30 for `TestImportRealPacks` and `TestImportRealFabricPack`.
+Recorded on 2026-12-30 for `TestImportRealPacks`.
 All four packs have a permissive license.
 
 | Folder | Version | License | Covers |
@@ -8,7 +8,7 @@ All four packs have a permissive license.
 | [`forgepony`](https://modrinth.com/modpack/forgepony) | `VjLpEoKG` | CC0-1.0 | every kind of `env`, an optional mod |
 | [`rapid_optimization`](https://modrinth.com/modpack/rapid_optimization) | `otyn6lua` | MIT | no `env`, a resource pack, jars with Chinese names |
 | [`create-infinite-skyblock`](https://modrinth.com/modpack/create-infinite-skyblock) | `baaL5tMt` | MIT | Minecraft 1.20.1, `global_packs/`, a file Modrinth does not know by hash, macOS junk |
-| [`optimizationn`](https://modrinth.com/modpack/optimizationn) | `Anqashxk` | MIT | a Fabric pack, which is rejected |
+| [`optimizationn`](https://modrinth.com/modpack/optimizationn) | `Anqashxk` | MIT | a Fabric pack |
 
 - `modrinth.index.json`: from the `.mrpack`, unchanged except for LF line endings.
 - `overrides.txt`: the paths of all other files in the `.mrpack`. Their content

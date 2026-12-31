@@ -8,7 +8,6 @@ import (
 	"os"
 	"path"
 	"slices"
-	"strconv"
 	"strings"
 
 	"github.com/rigerc/packdex/internal/loader"
@@ -30,12 +29,11 @@ func (b *builder) mrpack(ctx context.Context) error {
 	if index.FormatVersion != 1 || index.Game != "minecraft" {
 		return invalid("only formatVersion 1 Minecraft packs are supported")
 	}
-	for name := range index.Dependencies {
-		if name != "minecraft" && !loader.Valid(name) {
-			return invalid("the pack needs %s; only %s is supported", strconv.Quote(name), loader.Supported())
-		}
+	packLoader, err := findLoader(index.Dependencies, loader.Loader.ExportID)
+	if err != nil {
+		return err
 	}
-	if err := b.setVersions(index.Name, index.VersionID, index.Dependencies["minecraft"], index.Dependencies[model.LoaderNeoForge]); err != nil {
+	if err := b.setVersions(index.Name, index.VersionID, index.Dependencies["minecraft"], packLoader); err != nil {
 		return err
 	}
 	b.out.Manifest.Summary = truncate(index.Summary, 256)
