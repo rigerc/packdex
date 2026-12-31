@@ -127,7 +127,7 @@ type VersionsResult struct {
 // them. Without DropMissing it is all or nothing.
 func (d *Deps) UpdateVersions(ctx context.Context, q VersionsRequest) (VersionsResult, []model.Warning, error) {
 	out := VersionsResult{Check: q.Check, LoaderName: "", Minecraft: VersionChange{From: "", To: ""}, Loader: VersionChange{From: "", To: ""}, Changes: []Change{}, Blocked: []Blocked{}, Dropped: []string{}}
-	pack, err := openFrom(q.WorkDir)
+	pack, err := d.openFrom(q.WorkDir)
 	if err != nil {
 		return out, nil, err
 	}

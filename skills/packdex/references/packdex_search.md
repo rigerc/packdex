@@ -11,6 +11,7 @@ packdex search [query] [flags]
 ```
   -h, --help[=true|false]   help for search
       --limit int           most results to show (default 10)
+      --pack string         use this pack of the workspace, by its folder name in packs/
       --type string         mod, resourcepack or shader (default "mod")
 ```
 

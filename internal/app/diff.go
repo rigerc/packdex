@@ -72,7 +72,7 @@ func (d *Deps) Diff(ctx context.Context, q DiffRequest) (DiffResult, []model.War
 	if strings.HasPrefix(res.Ref, "-") || strings.ContainsAny(res.Ref, ":\x00\r\n") {
 		return res, nil, usage(fmt.Sprintf("%q is not a valid ref", res.Ref), "Give a tag, branch or commit")
 	}
-	p, err := openFrom(q.WorkDir)
+	p, err := d.openFrom(q.WorkDir)
 	if err != nil {
 		return res, nil, err
 	}

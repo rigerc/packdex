@@ -42,6 +42,18 @@ The generated workflows validate every pack with `packdex install --frozen` and
 `packdex export modrinth --check`; the Pages workflow publishes only for public
 repositories.
 
+## Working on the packs
+
+Commands find the packs in `packs/` from anywhere in the repository. Name one
+with `--pack`; see [commands](/packdex/commands/#packs-in-a-workspace).
+
+```sh
+packdex add sodium --pack <name>
+```
+
+There is no list of packs to maintain: a folder directly under `packs/` with a
+`packdex.toml` is a pack.
+
 ## Coding agents
 
 The workspace has an `AGENTS.md` that explains its layout and rules to coding

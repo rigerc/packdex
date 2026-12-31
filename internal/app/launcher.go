@@ -146,8 +146,8 @@ func (d *Deps) openLauncher(name model.LauncherName, streams LauncherStreams, en
 }
 
 // packLocal finds the pack around workDir and reads its local.toml.
-func packLocal(workDir string) (string, install.Local, error) {
-	packDir, err := FindPack(workDir)
+func (d *Deps) packLocal(workDir string) (string, install.Local, error) {
+	packDir, err := d.findPack(workDir)
 	if err != nil {
 		return "", install.Local{}, err
 	}
@@ -160,7 +160,7 @@ func packLocal(workDir string) (string, install.Local, error) {
 
 // LauncherLinked reports whether the pack has a linked launcher instance.
 func (d *Deps) LauncherLinked(workDir string) (bool, error) {
-	_, local, err := packLocal(workDir)
+	_, local, err := d.packLocal(workDir)
 	return local.Launcher != nil, err
 }
 
@@ -184,7 +184,7 @@ func findInstance(instances []launcher.Instance, name string) (launcher.Instance
 func (d *Deps) LauncherList(ctx context.Context, q LauncherListRequest) (LauncherListResult, error) {
 	res := LauncherListResult{Launcher: "", Instances: []LauncherInstance{}}
 	linkedLauncher, linkedInstance := "", ""
-	if packDir, err := FindPack(q.WorkDir); err == nil {
+	if packDir, err := d.findIfClear(q.WorkDir); err == nil {
 		local, err := install.ReadLocal(packDir)
 		if err != nil {
 			return res, err
@@ -228,7 +228,7 @@ func (d *Deps) LauncherList(ctx context.Context, q LauncherListRequest) (Launche
 // 4.4 and section 7.1).
 func (d *Deps) LauncherLink(ctx context.Context, q LauncherLinkRequest) (LauncherLinkResult, []model.Warning, error) {
 	var res LauncherLinkResult
-	packDir, local, err := packLocal(q.WorkDir)
+	packDir, local, err := d.packLocal(q.WorkDir)
 	if err != nil {
 		return res, nil, err
 	}
@@ -273,7 +273,7 @@ func (d *Deps) LauncherLink(ctx context.Context, q LauncherLinkRequest) (Launche
 // (SPEC section 4.4). It never overwrites an existing instance.
 func (d *Deps) LauncherCreate(ctx context.Context, q LauncherCreateRequest) (LauncherLinkResult, []model.Warning, error) {
 	var res LauncherLinkResult
-	packDir, local, err := packLocal(q.WorkDir)
+	packDir, local, err := d.packLocal(q.WorkDir)
 	if err != nil {
 		return res, nil, err
 	}
@@ -329,7 +329,7 @@ func (d *Deps) Play(ctx context.Context, q PlayRequest) (PlayResult, []model.War
 	if q.World != "" && q.Server != "" {
 		return res, nil, usage("--world and --server cannot be used together", "Choose one of them")
 	}
-	packDir, local, err := packLocal(q.WorkDir)
+	packDir, local, err := d.packLocal(q.WorkDir)
 	if err != nil {
 		return res, nil, err
 	}

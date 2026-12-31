@@ -145,7 +145,7 @@ func (d *Deps) Repo(ctx context.Context, q RepoRequest) (RepoResult, []model.War
 	if err := ctx.Err(); err != nil {
 		return res, warnings, &model.Error{Code: model.CodeCancelled, Message: "cancelled", Hint: "", Entries: nil, Err: err}
 	}
-	git := !q.NoGit && !hasGit(q.Dir)
+	git := !q.NoGit && workspace.GitRoot(q.Dir) == ""
 	res.GitInitialized = git
 	if q.DryRun {
 		return res, warnings, nil
@@ -179,21 +179,6 @@ func (d *Deps) repoPin(q RepoRequest) string {
 	}
 	pin, _ := workspace.Ref(d.Version)
 	return pin
-}
-
-// hasGit reports whether dir or a folder above it is already a repository.
-func hasGit(dir string) bool {
-	for cur := dir; ; cur = filepath.Dir(cur) {
-		if _, err := os.Lstat(filepath.Join(cur, ".git")); err == nil {
-			return true
-		} else if !errors.Is(err, fs.ErrNotExist) && !errors.Is(err, fs.ErrInvalid) {
-			// Unreadable or odd: let git init decide what happens.
-			return false
-		}
-		if filepath.Dir(cur) == cur {
-			return false
-		}
-	}
 }
 
 // gitInit runs git init in dir. Without Git the workspace is still written, and

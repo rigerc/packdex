@@ -898,7 +898,7 @@ Codes are stable; messages are not. Progress and logs go to stderr.
 |---|---|
 | 0 | Success, including with warnings |
 | 1 | Other failure |
-| 2 | Wrong usage, unknown command, or invalid `config.toml` |
+| 2 | Wrong usage, unknown command, several packs to choose from (8.2), or invalid `config.toml` |
 | 3 | Invalid or stale manifest or lock, or a file written for a newer packdex |
 | 4 | Could not resolve: no version, conflict, ambiguous, a jar's loader requirement unmet |
 | 5 | Network or platform failure |
@@ -927,6 +927,29 @@ argument, and `info` searches and asks for the project. `play` without a linked 
 or creates one. `capture` without a path asks which of the listed files to copy; none only lists them. `init`
 preselects the newest Minecraft version that the loader has a release for, or that `--loader-version` is for.
 
+### 8.2 Finding the pack
+
+A command that works on a pack uses the first of these:
+
+1. The pack named with `--pack`, from the workspace around the start folder (`--dir` applies first). The name is
+   that of the pack's folder; `packs/` before it is allowed.
+2. The nearest folder with a `packdex.toml`, from the start folder upwards.
+3. A pack of the workspace around the start folder. One pack is used, and `Using packs/<name>` goes to stderr, also
+   with `--json`. With several, a prompt asks (8.1); without prompts the error is `pack_ambiguous`, with the names
+   in `entries`.
+
+The **workspace** is the nearest folder with at least one `packs/<name>/packdex.toml`, from the start folder up to
+the folder that holds `.git`. Outside a Git repository only the start folder itself counts. Nothing deeper than
+that is searched, there is no file that lists packs, and symlinks at `packs`, `packs/<name>` or its `packdex.toml`
+are not followed.
+
+- `--pack` and the workspace choose only the pack. Relative paths still start from the start folder.
+- `search`, `info` and `launcher list` also work without a pack. They use the only pack of a workspace, but with
+  several they go on without one and do not ask. A `--pack` that does not exist is still an error (`pack_not_found`).
+- `install` without a source looks at the origin recorded in the target before 3.
+- `--pack` is a usage error with a source for `install` or with pack folders for `site`. `init`, `import`, `repo` and
+  `config` do not have it. `repo` refuses a folder by 2 alone.
+
 ## 9. Versioning
 
 Manifest `format`, `lock_version` and `state_version` change separately.
@@ -948,7 +971,7 @@ Manifest `format`, `lock_version` and `state_version` change separately.
 `packdex repo [dir]` writes a **workspace**: a Git repository that holds several independent packs under
 `packs/`, each a normal pack folder with its own `packdex.toml` and `packdex.lock`. The template is built
 into packdex. The workspace holds no pack, no sample mod list and no default Minecraft version; a pack is
-created with `packdex init packs/<name>`.
+created with `packdex init packs/<name>`. Commands find the packs from anywhere in the repository (8.2).
 
 | Written | In Git | Purpose |
 |---|---|---|

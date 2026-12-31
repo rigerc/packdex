@@ -47,7 +47,7 @@ func (d *Deps) List(q ListRequest) (ListResult, []model.Warning, error) {
 	if q.Type != "" && !slices.Contains(model.Types(), q.Type) {
 		return res, nil, usage("--type must be mod, resourcepack or shader", "")
 	}
-	p, err := openFrom(q.WorkDir)
+	p, err := d.openFrom(q.WorkDir)
 	if err != nil {
 		return res, nil, err
 	}

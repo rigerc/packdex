@@ -22,7 +22,7 @@ func (d *Deps) Pin(ctx context.Context, dir, key, version string, remove bool) (
 	if remove && version != "" {
 		return out, nil, usage("--remove takes no version", "")
 	}
-	pack, err := openFrom(dir)
+	pack, err := d.openFrom(dir)
 	if err != nil {
 		return out, nil, err
 	}
@@ -105,7 +105,7 @@ func (d *Deps) PinChoices(dir string, remove bool) ([]ListEntry, error) {
 	if err != nil {
 		return nil, err
 	}
-	pack, err := openFrom(dir)
+	pack, err := d.openFrom(dir)
 	if err != nil {
 		return nil, err
 	}

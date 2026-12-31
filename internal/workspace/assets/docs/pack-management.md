@@ -10,7 +10,7 @@ packdex init packs/<name> --minecraft <minecraft-version>
 
 ## Add, remove, install, update
 
-Run from the project directory:
+Run from the project directory, or add `--pack <name>` anywhere else in the workspace:
 
 ```bash
 packdex add <mod-id>

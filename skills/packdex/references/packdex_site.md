@@ -26,6 +26,7 @@ packdex site [pack folder...] [flags]
   -h, --help[=true|false]   help for site
       --open[=true|false]   show the page in your browser
       --output string       folder for the page (default: website in the pack; needed for several packs)
+      --pack string         use this pack of the workspace, by its folder name in packs/
 ```
 
 ### Options inherited from parent commands

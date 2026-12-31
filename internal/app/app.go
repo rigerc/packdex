@@ -59,6 +59,17 @@ type Deps struct {
 	// built-in table only.
 	Loader *loader.Client
 	Now    func() time.Time
+	// ChoosePack asks which of several packs of a workspace to use and returns its
+	// index; nil fails with CodePackAmbiguous.
+	ChoosePack func(names []string) (int, error)
+	// FoundPack hears which pack was used because the workspace has no other.
+	FoundPack func(name string)
+
+	// selected is the folder of the pack that SelectPack chose, or "".
+	selected string
+	// found holds the pack that a workspace gave for a working folder, so that one
+	// run asks once and stays with one pack.
+	found map[string]string
 
 	// public is Modrinth without the user's token.
 	public platform.Platform

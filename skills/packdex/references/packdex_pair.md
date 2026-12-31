@@ -11,6 +11,7 @@ packdex pair [key] [flags]
 ```
       --file string         counterpart version or file ID, to pair by hand
   -h, --help[=true|false]   help for pair
+      --pack string         use this pack of the workspace, by its folder name in packs/
 ```
 
 ### Options inherited from parent commands

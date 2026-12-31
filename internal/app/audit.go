@@ -58,7 +58,7 @@ type audited struct {
 // error.
 func (d *Deps) Audit(ctx context.Context, dir string, strict bool) (AuditResult, []model.Warning, error) {
 	out := AuditResult{Entries: 0, Findings: []Finding{}, Unchecked: []string{}, Unread: []string{}, Unlisted: false, Unlocked: []string{}}
-	pack, err := openFrom(dir)
+	pack, err := d.openFrom(dir)
 	if err != nil {
 		return out, nil, err
 	}

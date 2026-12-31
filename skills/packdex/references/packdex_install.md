@@ -18,6 +18,7 @@ packdex install [git-url or folder] [flags]
       --frozen[=true|false]      fail instead of updating a stale lock
   -h, --help[=true|false]        help for install
       --overwrite[=true|false]   replace files you edited
+      --pack string              use this pack of the workspace, by its folder name in packs/
       --ref string               tag, branch or commit of a Git source
       --side string              client or server (default: as installed, else client)
       --to string                game folder to install into

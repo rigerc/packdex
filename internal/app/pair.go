@@ -48,7 +48,7 @@ func (d *Deps) Pair(ctx context.Context, dir, key, fileID string) (PairResult, [
 	if fileID != "" && key == "" {
 		return out, nil, usage("--file needs the entry to pair", "")
 	}
-	pack, err := openFrom(dir)
+	pack, err := d.openFrom(dir)
 	if err != nil {
 		return out, nil, err
 	}

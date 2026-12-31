@@ -26,6 +26,7 @@ packdex add <ref...> [flags]
   -h, --help[=true|false]       help for add
       --missing[=true|false]    add the projects that provide mods that jars in the pack need
       --optional[=true|false]   players may turn it off
+      --pack string             use this pack of the workspace, by its folder name in packs/
       --pin string              exact version number, version ID or file ID
       --side string             override the side: both, client or server
       --source string           modrinth, curseforge or github; switches an existing entry

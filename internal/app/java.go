@@ -76,16 +76,16 @@ type JavaSetRequest struct {
 
 // EffectiveJava opens the pack around dir and returns the Java settings of a
 // side as they apply on this computer: the pack's, with local.toml over them.
-func EffectiveJava(dir string, side model.Side) (model.JavaSettings, error) {
-	p, local, err := openJava(dir)
+func (d *Deps) EffectiveJava(dir string, side model.Side) (model.JavaSettings, error) {
+	p, local, err := d.openJava(dir)
 	if err != nil {
 		return model.JavaSettings{}, err
 	}
 	return mergeJava(p.Manifest, local, side)
 }
 
-func openJava(dir string) (*Pack, install.Local, error) {
-	p, err := openFrom(dir)
+func (d *Deps) openJava(dir string) (*Pack, install.Local, error) {
+	p, err := d.openFrom(dir)
 	if err != nil {
 		return nil, install.Local{}, err
 	}
@@ -137,7 +137,7 @@ func javaView(m *manifest.Manifest, local install.Local, side model.Side) (JavaV
 // Java shows the Java settings of both sides and where each comes from.
 func (d *Deps) Java(dir string) (JavaResult, []model.Warning, error) {
 	var res JavaResult
-	p, local, err := openJava(dir)
+	p, local, err := d.openJava(dir)
 	if err != nil {
 		return res, nil, err
 	}
@@ -151,7 +151,7 @@ func (d *Deps) JavaSet(q JavaSetRequest) (JavaChange, []model.Warning, error) {
 	if q.Memory == nil && q.MinMemory == nil && !q.SetFlags {
 		return JavaChange{}, nil, usage("nothing to set", "Give --memory, --min-memory, or JVM flags after --")
 	}
-	return changeJava(q.Dir, q.Side, q.Local, func(s model.JavaSettings) (model.JavaSettings, error) {
+	return d.changeJava(q.Dir, q.Side, q.Local, func(s model.JavaSettings) (model.JavaSettings, error) {
 		for _, f := range []struct {
 			flag string
 			text *string
@@ -178,14 +178,14 @@ func (d *Deps) JavaSet(q JavaSetRequest) (JavaChange, []model.Warning, error) {
 
 // JavaUnset removes the table of one side.
 func (d *Deps) JavaUnset(dir string, side model.Side, local bool) (JavaChange, []model.Warning, error) {
-	return changeJava(dir, side, local, func(model.JavaSettings) (model.JavaSettings, error) {
+	return d.changeJava(dir, side, local, func(model.JavaSettings) (model.JavaSettings, error) {
 		return model.JavaSettings{Memory: 0, MinMemory: 0, Flags: nil}, nil
 	})
 }
 
-func changeJava(dir string, side model.Side, toLocal bool, edit func(model.JavaSettings) (model.JavaSettings, error)) (JavaChange, []model.Warning, error) {
+func (d *Deps) changeJava(dir string, side model.Side, toLocal bool, edit func(model.JavaSettings) (model.JavaSettings, error)) (JavaChange, []model.Warning, error) {
 	out := JavaChange{Side: side, File: manifest.Filename, Changed: false, Format: 0, Effective: JavaView{}}
-	p, local, err := openJava(dir)
+	p, local, err := d.openJava(dir)
 	if err != nil {
 		return out, nil, err
 	}

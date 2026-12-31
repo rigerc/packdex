@@ -21,6 +21,7 @@ import (
 	"github.com/rigerc/packdex/internal/model"
 	"github.com/rigerc/packdex/internal/secrets"
 	"github.com/rigerc/packdex/internal/userconfig"
+	"github.com/rigerc/packdex/internal/workspace"
 )
 
 // Env is what the process provides. Tests replace it.
@@ -69,6 +70,7 @@ type runner struct {
 	noInput bool
 	catalog string
 	dir     string // --dir, as given
+	pack    string // --pack, as given
 	// prompter is the one prompter of this run, created on demand. Sharing it
 	// keeps answers that the reader has buffered for later questions.
 	prompter prompter
@@ -92,7 +94,7 @@ func (r *runner) mayAsk() bool { return r.canPrompt() && !r.yes }
 
 // Run executes one command line and returns the exit code (SPEC section 8).
 func Run(ctx context.Context, env Env, args []string) int {
-	r := &runner{env: env, json: false, yes: false, catalog: "", dir: ""}
+	r := &runner{env: env, json: false, yes: false, catalog: "", dir: "", pack: ""}
 	root := r.root()
 	root.SetArgs(args)
 	root.SetIn(env.Stdin)
@@ -164,9 +166,8 @@ func (r *runner) root() *cobra.Command {
 	// It only fails for a flag that does not exist.
 	_ = root.MarkPersistentFlagDirname("dir")
 	root.AddCommand(r.packCommands()...)
-	root.AddCommand(r.editCommands()...)
-	root.AddCommand(r.runCommand())
-	root.AddCommand(r.launcherCommand(), r.playCommand())
+	root.AddCommand(r.packFlag(r.editCommands()...)...)
+	root.AddCommand(r.packFlag(r.runCommand(), r.launcherCommand(), r.playCommand())...)
 	return root
 }
 
@@ -189,6 +190,9 @@ func (r *runner) run(cmd *cobra.Command, fn action, credentials bool) error {
 	err := r.enterDir(cmd)
 	if err == nil {
 		d, warnings, err = r.deps(cmd.Context(), credentials)
+	}
+	if err == nil {
+		err = r.enterPack(cmd, d)
 	}
 	if err != nil {
 		r.finish(Output{Data: nil, Text: nil, Warnings: nil}, false, err)
@@ -234,6 +238,32 @@ func (r *runner) enterDir(cmd *cobra.Command) error {
 	}
 	r.env.Dir = dir
 	return nil
+}
+
+// packFlag gives commands that work on a pack, and the ones below them, --pack.
+func (r *runner) packFlag(cmds ...*cobra.Command) []*cobra.Command {
+	for _, cmd := range cmds {
+		cmd.PersistentFlags().StringVar(&r.pack, "pack", "", "use this pack of the workspace, by its folder name in packs/")
+	}
+	return cmds
+}
+
+// enterPack applies --pack, and says how a pack of the workspace is found when
+// the command starts outside of one. Paths still start from the working folder.
+func (r *runner) enterPack(cmd *cobra.Command, d *app.Deps) error {
+	// Not held back by --json: it tells which pack a command changes.
+	d.FoundPack = func(name string) {
+		_, _ = fmt.Fprintln(r.env.Stderr, "Using "+workspace.PacksFolder+"/"+clean(name))
+	}
+	if r.mayAsk() {
+		d.ChoosePack = func(names []string) (int, error) {
+			return r.prompts().Select(cmd.Context(), "Pack:", names)
+		}
+	}
+	if !cmd.Flags().Changed("pack") {
+		return nil
+	}
+	return d.SelectPack(r.env.Dir, r.pack)
 }
 
 func (r *runner) deps(ctx context.Context, credentials bool) (*app.Deps, []model.Warning, error) {
@@ -309,7 +339,7 @@ func (r *runner) finish(out Output, degraded bool, err error) {
 	var me *model.Error
 	if errors.As(err, &me) {
 		for _, e := range me.Entries {
-			_, _ = fmt.Fprintln(r.env.Stderr, "  -", e)
+			_, _ = fmt.Fprintln(r.env.Stderr, "  -", clean(e))
 		}
 		if me.Hint != "" {
 			_, _ = fmt.Fprintln(r.env.Stderr, "hint:", me.Hint)
@@ -346,7 +376,7 @@ func ExitCode(err error) int {
 		return 0
 	}
 	switch model.CodeOf(err) {
-	case model.CodeUsage:
+	case model.CodeUsage, model.CodePackAmbiguous:
 		return 2
 	case model.CodePackNotFound, model.CodeManifestInvalid, model.CodeLockInvalid, model.CodeLockStale,
 		model.CodeFormatTooNew, model.CodeStateInvalid, model.CodeImportInvalid:

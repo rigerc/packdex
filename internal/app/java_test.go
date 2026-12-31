@@ -30,7 +30,7 @@ func readIn(t *testing.T, dir, name string) string {
 }
 
 func TestJavaSetInPack(t *testing.T) {
-	var d *Deps // no network, no keyring
+	d := &Deps{} // no network, no keyring
 	dir := javaPack(t, "")
 	memory, low := "10g", "512M"
 	res, warnings, err := d.JavaSet(JavaSetRequest{Dir: dir, Side: model.SideClient, Memory: &memory, MinMemory: &low, Flags: []string{"-XX:+UseZGC"}, SetFlags: true})
@@ -71,7 +71,7 @@ func TestJavaSetInPack(t *testing.T) {
 }
 
 func TestJavaLocalWins(t *testing.T) {
-	var d *Deps
+	d := &Deps{}
 	dir := javaPack(t, "\n[java.client]\nmemory = \"10G\"\nmin_memory = \"4G\"\nflags = [\"-XX:+UseZGC\"]\n[java.server]\nmemory = \"8G\"\n")
 	replaceFormat(t, dir)
 	before := readIn(t, dir, "packdex.toml")
@@ -97,11 +97,11 @@ func TestJavaLocalWins(t *testing.T) {
 	if err := os.Mkdir(below, 0o750); err != nil {
 		t.Fatal(err)
 	}
-	got, err := EffectiveJava(below, model.SideClient)
+	got, err := d.EffectiveJava(below, model.SideClient)
 	if err != nil || !got.Equal(model.JavaSettings{Memory: 6144, MinMemory: 4096, Flags: []string{}}) {
 		t.Fatalf("%+v %v", got, err)
 	}
-	if got, err := EffectiveJava(dir, model.SideServer); err != nil || !got.Equal(model.JavaSettings{Memory: 8192, MinMemory: 0, Flags: nil}) {
+	if got, err := d.EffectiveJava(dir, model.SideServer); err != nil || !got.Equal(model.JavaSettings{Memory: 8192, MinMemory: 0, Flags: nil}) {
 		t.Fatalf("%+v %v", got, err)
 	}
 	all, warnings, err := d.Java(dir)
@@ -121,7 +121,7 @@ func TestJavaLocalWins(t *testing.T) {
 	if err != nil || len(warnings) != 1 || !strings.Contains(warnings[0].Message, "do not fit together") {
 		t.Fatalf("%v %v", warnings, err)
 	}
-	_, err = EffectiveJava(dir, model.SideClient)
+	_, err = d.EffectiveJava(dir, model.SideClient)
 	wantCode(t, err, model.CodeManifestInvalid)
 	if all, warnings, err = d.Java(dir); err != nil || len(warnings) != 1 || all.Client.MinMemory.Value != "9G" {
 		t.Fatalf("%+v %v %v", all, warnings, err)
@@ -143,7 +143,7 @@ func replaceFormat(t *testing.T, dir string) {
 }
 
 func TestJavaErrors(t *testing.T) {
-	var d *Deps
+	d := &Deps{}
 	dir := javaPack(t, "")
 	before := readIn(t, dir, "packdex.toml")
 	bad, one, two := "lots", "1G", "2G"
@@ -172,7 +172,7 @@ func TestJavaErrors(t *testing.T) {
 	wantCode(t, err, model.CodePackNotFound)
 	_, _, err = d.JavaUnset(none, model.SideClient, false)
 	wantCode(t, err, model.CodePackNotFound)
-	_, err = EffectiveJava(none, model.SideClient)
+	_, err = d.EffectiveJava(none, model.SideClient)
 	wantCode(t, err, model.CodePackNotFound)
 
 	inline := javaPack(t, "")

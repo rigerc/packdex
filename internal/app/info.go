@@ -43,7 +43,7 @@ type InfoResult struct {
 // lives on a platform.
 func (d *Deps) Info(ctx context.Context, dir, ref string) (InfoResult, error) {
 	var out InfoResult
-	pack, err := openFrom(dir)
+	pack, err := d.openIfClear(dir)
 	if err != nil && model.CodeOf(err) != model.CodePackNotFound {
 		return out, err
 	}

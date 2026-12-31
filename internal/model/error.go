@@ -12,6 +12,7 @@ type Code string
 const (
 	CodeInternal          Code = "internal"           // exit 1
 	CodeUsage             Code = "usage"              // exit 2
+	CodePackAmbiguous     Code = "pack_ambiguous"     // exit 2
 	CodePackNotFound      Code = "pack_not_found"     // exit 3
 	CodeManifestInvalid   Code = "manifest_invalid"   // exit 3
 	CodeLockInvalid       Code = "lock_invalid"       // exit 3
