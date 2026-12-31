@@ -245,8 +245,9 @@ func (r *Resolver) fromPlatform(ctx context.Context, p pack, j job, c candidate,
 	rule := Rule{Minecraft: minecraft, Pack: p.minecraft, Loader: p.loader, Type: j.typ, Channel: j.req.Channel, Pin: cmp.Or(j.exact, j.req.Pin)}
 	rel, err := choose(ctx, pl, proj.ID, rule)
 	if err != nil {
-		if model.CodeOf(err) == model.CodeNoVersion && minecraft == p.minecraft {
-			// The unfiltered list only improves the message.
+		// The unfiltered list only improves the message. CurseForge sends it 50
+		// files at a time, which is too many requests for that.
+		if model.CodeOf(err) == model.CodeNoVersion && minecraft == p.minecraft && c.source != model.CurseForge {
 			if all, listErr := pl.Releases(ctx, proj.ID, platform.Filter{Minecraft: "", Loaders: nil}); listErr == nil {
 				if _, better := ChooseRelease(all, rule); better != nil {
 					err = better

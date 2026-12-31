@@ -219,14 +219,20 @@ func (a *adding) verify() error {
 // all puts every ref into the manifest. Refs that are wrong are reported
 // together, so that a long list does not have to be fixed one by one.
 func (a *adding) all(ctx context.Context) error {
-	needs := platform.Needs{Projects: nil, Releases: nil, Hashes: nil, Newest: nil}
+	all := platform.NeedsOf{}
 	for _, raw := range a.opts.Refs {
 		r, err := parseRef(a.dir, raw)
-		if err == nil && r.kind == refPlatform && cmpSource(a.opts.Source, r.source) != model.CurseForge {
-			needs.Projects = append(needs.Projects, r.value)
+		if err != nil || r.kind != refPlatform {
+			continue
 		}
+		source := cmpSource(a.opts.Source, r.source)
+		if source != model.CurseForge {
+			source = model.Modrinth // asked first
+		}
+		needs := all.On(source)
+		needs.Projects = append(needs.Projects, r.value)
 	}
-	platform.Warm(ctx, a.d.Platforms[model.Modrinth], needs)
+	all.Warm(ctx, a.d.Platforms)
 	if err := a.recognise(ctx); err != nil {
 		return err
 	}

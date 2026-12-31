@@ -187,13 +187,15 @@ func (s *session) removed(key string) bool {
 
 func (s *session) resolveAll(ctx context.Context, jobs []job) ([]resolved, error) {
 	out := make([]resolved, len(jobs))
-	needs := platform.Needs{Projects: nil, Releases: nil, Hashes: nil, Newest: nil}
+	all := platform.NeedsOf{}
 	for _, j := range jobs {
-		if len(j.from) == 0 || j.from[0].source != model.Modrinth {
+		if len(j.from) == 0 {
 			continue
 		}
+		needs := all.On(j.from[0].source)
 		needs.Projects = append(needs.Projects, j.from[0].ref)
-		if j.exact != "" || j.req.Pin != "" {
+		// Only Modrinth finds the newest files in bulk.
+		if j.from[0].source != model.Modrinth || j.exact != "" || j.req.Pin != "" {
 			continue
 		}
 		q := platform.NewestQuery{
@@ -208,7 +210,7 @@ func (s *session) resolveAll(ctx context.Context, jobs []job) ([]resolved, error
 		}
 		needs.Newest = append(needs.Newest, q)
 	}
-	s.warm(ctx, needs)
+	all.Warm(ctx, s.resolver.Platforms)
 	// Every entry that has no file is named, not only the first.
 	failed := make([]error, len(jobs))
 	err := s.parallel(len(jobs), func(i int) error {
@@ -233,11 +235,6 @@ func (s *session) resolveAll(ctx context.Context, jobs []job) ([]resolved, error
 		}
 	}
 	return out, unresolved
-}
-
-// warm fetches from Modrinth in bulk what the next step asks for one by one.
-func (s *session) warm(ctx context.Context, n platform.Needs) {
-	platform.Warm(ctx, s.resolver.Platforms[model.Modrinth], n)
 }
 
 // parallel runs fn for 0..n-1 with bounded concurrency. The error of the lowest

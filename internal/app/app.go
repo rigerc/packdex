@@ -76,6 +76,10 @@ type Deps struct {
 // address, to leave some for the browser and other tools of the same user.
 const modrinthPerMinute = 280
 
+// curseforgePerMinute is a guess on the safe side: CurseForge does not say how
+// many requests it allows, and blocks a key for some time when there are too many.
+const curseforgePerMinute = 120
+
 // NewDeps wires the real clients.
 func NewDeps(version string, cfg userconfig.Config, configPath string, ep Endpoints) (*Deps, error) {
 	cache := cfg.CacheDir
@@ -100,7 +104,9 @@ func NewDeps(version string, cfg userconfig.Config, configPath string, ep Endpoi
 	limited.PerMinute, limited.ResetHeader = modrinthPerMinute, "X-Ratelimit-Reset"
 	mrClient := httpx.New(limited)
 	mr := modrinth.New(mrClient, ep.Modrinth, cfg.Credentials.ModrinthToken)
-	cf := curseforge.New(client("curseforge", 0), ep.CurseForge, cfg.Credentials.CurseForgeAPIKey)
+	slow := options("curseforge", 0)
+	slow.PerMinute = curseforgePerMinute
+	cf := curseforge.New(httpx.New(slow), ep.CurseForge, cfg.Credentials.CurseForgeAPIKey)
 	platforms := map[model.Source]platform.Platform{model.Modrinth: mr}
 	if cfg.Credentials.CurseForgeAPIKey != "" {
 		platforms[model.CurseForge] = cf
@@ -152,6 +158,13 @@ type fallbackOpener struct {
 	primary  fetch.Opener
 	others   map[model.Source]fetch.Opener
 	fallback *fallback
+}
+
+// Prepare implements fetch.Preparer for a primary that does.
+func (o fallbackOpener) Prepare(ctx context.Context, files []model.FileRef) {
+	if p, ok := o.primary.(fetch.Preparer); ok {
+		p.Prepare(ctx, files)
+	}
 }
 
 func (o fallbackOpener) Open(ctx context.Context, f model.FileRef) (io.ReadCloser, error) {

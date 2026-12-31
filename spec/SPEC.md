@@ -183,7 +183,7 @@ Dependents are derived from `dependencies`; they are not stored.
 | `url` | `url`, `filename`, `size`, `sha512` | |
 | `local` | `path`, `filename`, `size`, `sha512` | |
 
-CurseForge records have no URL: it is requested at download time. A CurseForge record made without a
+CurseForge records have no URL: it is requested in the run that downloads the file. A CurseForge record made without a
 key has no hash. If `source` is `curseforge`, `sha512` MUST be present, computed from the first
 verified download. **[code]**
 
@@ -691,6 +691,19 @@ Modrinth allows 300 API requests a minute for each address, with or without a to
 
 ModDex allows fewer requests. When it refuses one for asking too often, packdex does not ask it again until the
 time it gave has passed, uses the platforms directly and warns (`catalog_unavailable`).
+
+### 7.5 Requests to CurseForge
+
+CurseForge does not say how many requests it allows. It blocks a key that sends too many, with status 429 or with
+status 403 and a page that says "Request blocked". packdex:
+
+- asks for projects, files and fingerprints in bulk, and for nothing twice in one run. A list of files is still one
+  request or more for each project and loader;
+- keeps download URLs in memory only, and asks for a file again when its URL fails;
+- does not ask for the files for other Minecraft versions to explain that there is none for the wanted one;
+- sends at most 120 API requests a minute and then waits. Downloads do not count;
+- sends no more API requests in a run after a block. The error is `rate_limited`, not `unauthorized`, so that an
+  install can use the paired Modrinth files. Any other 403 means that the key was rejected.
 
 ## 8. Command output
 

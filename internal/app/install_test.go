@@ -77,6 +77,23 @@ func TestFallbackOpener(t *testing.T) {
 	}
 }
 
+type preparer struct {
+	openerFunc
+	got []model.FileRef
+}
+
+func (p *preparer) Prepare(_ context.Context, files []model.FileRef) { p.got = files }
+
+func TestFallbackOpenerPrepares(t *testing.T) {
+	files := []model.FileRef{{Source: model.CurseForge, FileID: "7"}}
+	p := &preparer{openerFunc: nil, got: nil}
+	fallbackOpener{primary: p, others: nil, fallback: nil}.Prepare(context.Background(), files)
+	if len(p.got) != 1 || p.got[0].FileID != "7" {
+		t.Errorf("got %+v", p.got)
+	}
+	fallbackOpener{primary: openerFunc(nil), others: nil, fallback: nil}.Prepare(context.Background(), files) // cannot
+}
+
 func TestLoaderWarning(t *testing.T) {
 	tests := []struct {
 		name, dir, minecraft, version string

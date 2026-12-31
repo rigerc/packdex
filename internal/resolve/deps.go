@@ -201,13 +201,12 @@ func (s *session) existingConstraints(ctx context.Context) error {
 			keys = append(keys, k)
 		}
 	}
-	var locked []string
+	locked := platform.NeedsOf{}
 	for _, k := range keys {
-		if e := s.entries[k]; e.Source == model.Modrinth {
-			locked = append(locked, e.File().FileID)
-		}
+		needs := locked.On(s.entries[k].Source)
+		needs.Releases = append(needs.Releases, s.entries[k].File().FileID)
 	}
-	s.warm(ctx, platform.Needs{Projects: nil, Releases: locked, Hashes: nil, Newest: nil})
+	locked.Warm(ctx, s.resolver.Platforms)
 	deps := make([][]platform.Dependency, len(keys))
 	err := s.parallel(len(keys), func(i int) error {
 		e := s.entries[keys[i]]
@@ -289,17 +288,15 @@ func (s *session) gather(ctx context.Context, frontier []string) ([]wanted, erro
 			}
 		}
 	}
-	needs := platform.Needs{Projects: nil, Releases: nil, Hashes: nil, Newest: nil}
+	all := platform.NeedsOf{}
 	for _, w := range wants {
-		if w.source != model.Modrinth {
-			continue
-		}
+		needs := all.On(w.source)
 		needs.Projects = append(needs.Projects, w.project)
 		if w.project == "" {
 			needs.Releases = append(needs.Releases, w.version)
 		}
 	}
-	s.warm(ctx, needs)
+	all.Warm(ctx, s.resolver.Platforms)
 	err := s.parallel(len(wants), func(i int) error {
 		return s.identify(ctx, &wants[i])
 	})

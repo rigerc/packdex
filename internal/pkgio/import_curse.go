@@ -146,8 +146,14 @@ func (b *builder) curseFiles(ctx context.Context, files []cfFile) error {
 	return nil
 }
 
-// curseReleases looks up every file, a few at a time, in the given order.
+// curseReleases looks up every file, in bulk if CurseForge can and else a few at
+// a time, in the given order.
 func (b *builder) curseReleases(ctx context.Context, files []cfFile) ([]platform.Release, error) {
+	ids := make([]string, len(files))
+	for i, f := range files {
+		ids[i] = strconv.FormatInt(f.FileID, 10)
+	}
+	platform.Warm(ctx, b.opts.CurseForge, platform.Needs{Projects: nil, Releases: ids, Hashes: nil, Newest: nil})
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	releases := make([]platform.Release, len(files))
