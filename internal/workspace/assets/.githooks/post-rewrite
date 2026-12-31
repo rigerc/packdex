@@ -1,0 +1,9 @@
+#!/usr/bin/env bash
+# Rebuilds the site after a rebase that changes packs.
+set -Eeuo pipefail
+ROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
+
+# An amend has already run post-commit.
+[[ "${1:-}" == rebase ]] || exit 0
+
+bash "$ROOT/scripts/rebuild-site.sh" ORIG_HEAD HEAD

@@ -3,8 +3,9 @@
 Create a workspace for several packs
 
 Create a workspace for several packs: a packs folder, scripts, docs, GitHub
-Actions, and AGENTS.md and the packdex skill for coding agents. Existing files
-are kept. With prompts allowed, packdex asks for the pin when this build has no
+Actions, Git hooks that rebuild the site, and AGENTS.md and the packdex skill
+for coding agents. Existing files are kept. The hooks are turned on only in a
+repository that packdex initializes. With prompts allowed, packdex asks for the pin when this build has no
 version to pin, and whether to add the Pages workflow.
 
 ```
@@ -18,6 +19,7 @@ packdex repo [dir] [flags]
   -h, --help[=true|false]            help for repo
       --no-ci[=true|false]           write no GitHub Actions workflows
       --no-git[=true|false]          do not run git init
+      --no-hooks[=true|false]        write no Git hooks that rebuild the site
       --no-skills[=true|false]       do not write the packdex skill for coding agents
       --pages[=true|false]           also add the GitHub Pages workflow; it publishes
       --pin string                   packdex tag or commit that CI installs (default: this packdex's version)

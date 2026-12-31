@@ -110,7 +110,7 @@ func TestScriptsAreExecutable(t *testing.T) {
 			t.Fatal(err)
 		}
 		want := workspace.TextMode
-		if strings.HasSuffix(item.Path, ".sh") {
+		if isScript(item.Path) {
 			want = workspace.ScriptMode
 		}
 		if info.Mode().Perm() != want {
@@ -278,6 +278,10 @@ func TestApplyRefusesAFileThatAppeared(t *testing.T) {
 	}
 }
 
+func isScript(path string) bool {
+	return strings.HasSuffix(path, ".sh") || strings.HasPrefix(path, workspace.HooksFolder+"/")
+}
+
 // TestScriptsAreBash3 checks every script with the shell that macOS CI uses.
 func TestScriptsAreBash3(t *testing.T) {
 	bash, err := exec.LookPath("bash")
@@ -287,7 +291,7 @@ func TestScriptsAreBash3(t *testing.T) {
 	dir := t.TempDir()
 	p := apply(t, dir, "")
 	for _, item := range p.Items {
-		if !strings.HasSuffix(item.Path, ".sh") {
+		if !isScript(item.Path) {
 			continue
 		}
 		cmd := exec.Command(bash, "-n", filepath.Join(dir, filepath.FromSlash(item.Path))) //nolint:gosec // a fixed script in a test folder

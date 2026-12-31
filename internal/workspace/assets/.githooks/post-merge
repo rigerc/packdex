@@ -1,0 +1,9 @@
+#!/usr/bin/env bash
+# Rebuilds the site after a merge or a pull that changes packs.
+set -Eeuo pipefail
+ROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
+
+# A squash merge commits nothing yet; post-commit builds when it does.
+[[ "${1:-0}" != 1 ]] || exit 0
+
+bash "$ROOT/scripts/rebuild-site.sh" ORIG_HEAD HEAD
