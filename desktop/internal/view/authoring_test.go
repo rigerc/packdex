@@ -583,3 +583,170 @@ func TestVersionsDialogWithAResultFitsTheSmallestWindow(t *testing.T) {
 		t.Errorf("Apply is at %+v (found %t)", r, ok)
 	}
 }
+
+func TestBulkSelectionUpdateSelected(t *testing.T) {
+	f := newAuthoringFixture(t)
+	f.eng.UpdateFn = func(_ context.Context, _ string, keys []string, check, _ bool) (app.UpdateResult, []model.Warning, error) {
+		changes := make([]app.Change, 0, len(keys))
+		for _, k := range keys {
+			changes = append(changes, app.Change{Key: k, Name: k, Action: app.ActionUpdated, From: "old", To: "new"})
+		}
+		return app.UpdateResult{Check: check, Changes: changes}, nil, nil
+	}
+
+	f.click("Sodium")
+	waitForText(t, f.tt, "1 entry selected")
+	f.click("Lithium")
+	waitForText(t, f.tt, "2 entries selected")
+
+	f.click("Update selected")
+	waitForText(t, f.tt, "Update 2 entries")
+	f.wantCalls("Update", 1)
+	if got := f.eng.CallsOf("Update")[0]; got != "Update "+f.dir+" lithium,sodium check=true force=false" {
+		t.Fatalf("check call = %q", got)
+	}
+	f.click("Update 2")
+	task := f.finished()
+	if task.Kind != tasks.KindUpdate || task.Status != tasks.StatusSucceeded || task.Result.Summary != "2 updated" {
+		t.Fatalf("task = %+v", task)
+	}
+}
+
+func TestBulkSelectionRemoveSelectedSkipsDependencies(t *testing.T) {
+	f := newAuthoringFixture(t)
+	f.eng.RemoveFn = func(_ context.Context, _ string, keys []string) (app.RemoveResult, []model.Warning, error) {
+		changes := make([]app.Change, 0, len(keys))
+		for _, k := range keys {
+			changes = append(changes, app.Change{Key: k, Action: app.ActionRemoved, From: "1.0"})
+		}
+		return app.RemoveResult{Changes: changes}, nil, nil
+	}
+
+	// Select an editable entry and a dependency.
+	f.click("Sodium")
+	waitForText(t, f.tt, "1 entry selected")
+	f.click("Balm")
+	waitForText(t, f.tt, "2 entries selected")
+
+	f.click("Remove selected")
+	waitForText(t, f.tt, "Remove Sodium?")
+	waitForText(t, f.tt, "It leaves packdex.toml")
+	f.click("Remove")
+	task := f.finished()
+	if task.Kind != tasks.KindRemove || task.Status != tasks.StatusSucceeded || task.Result.Summary != "1 removed" {
+		t.Fatalf("task = %+v", task)
+	}
+	if got := f.wantCalls("Remove", 1)[0]; got != "Remove "+f.dir+" sodium" {
+		t.Fatalf("remove call = %q", got)
+	}
+}
+
+func TestBulkSelectionClearAndDependencyOnly(t *testing.T) {
+	f := newAuthoringFixture(t)
+
+	f.click("Balm")
+	waitForText(t, f.tt, "1 entry selected")
+	// Dependency-only selection cannot be removed.
+	f.tt.Frame()
+	// Remove selected should be disabled; clicking it should do nothing.
+	if err := f.tt.Click("Remove selected"); err == nil {
+		// If clickable, it should have been disabled; ensure no dialog opened.
+		f.tt.Frame()
+		if f.tt.HasText("Remove Balm?") {
+			t.Fatal("dependency-only remove should not open dialog")
+		}
+	}
+	if f.tt.HasText("Remove Balm?") {
+		t.Fatal("remove dialog opened for dependency")
+	}
+
+	f.click("Clear selection")
+	f.tt.Frame()
+	if f.tt.HasText("1 entry selected") {
+		t.Fatalf("selection was not cleared: %q", f.tt.Texts())
+	}
+}
+func TestUpdateFailureStillRefreshesPack(t *testing.T) {
+	f := newAuthoringFixture(t)
+	refreshed := make(chan string, 4)
+	f.view.refreshPackFn = func(dir string) { refreshed <- dir }
+	// The change saved its files, then something else failed.
+	f.eng.UpdateFn = func(_ context.Context, _ string, _ []string, check, _ bool) (app.UpdateResult, []model.Warning, error) {
+		if check {
+			return app.UpdateResult{Check: true, Changes: []app.Change{{Key: "sodium", Name: "Sodium", Action: app.ActionUpdated, From: "0.6.0", To: "0.6.1"}}}, nil, nil
+		}
+		f.eng.SetOverview(f.dir, app.OverviewResult{
+			Dir: f.dir, Name: "Renamed Pack", Version: "1.0.0", Minecraft: "1.21.1",
+			Loader: model.Loader{Name: "neoforge", Version: "21.1.1"}, Mods: 3, HasLock: true,
+		})
+		return app.UpdateResult{Changes: []app.Change{{Key: "sodium", Name: "Sodium", Action: app.ActionUpdated, From: "0.6.0", To: "0.6.1"}}}, nil, &model.Error{Code: model.CodeConflict, Message: "install failed"}
+	}
+	f.click("Update all…")
+	waitForText(t, f.tt, "0.6.0 → 0.6.1")
+	f.click("Update 1")
+	task := f.finished()
+	if task.Status != tasks.StatusFailed {
+		t.Fatalf("task = %+v", task)
+	}
+	select {
+	case dir := <-refreshed:
+		if dir != f.dir {
+			t.Fatalf("refreshed %q", dir)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("pack was not refreshed after a failed change")
+	}
+	// The saved files are what the library must read again.
+	f.view.Library.RefreshPackSync(f.dir)
+	f.tt.Frame()
+	waitForText(t, f.tt, "Renamed Pack")
+}
+
+func TestPlayFailureStillRefreshesPack(t *testing.T) {
+	pack := myPack(app.ListEntry{Key: "sodium", Type: model.TypeMod, Name: "Sodium", Version: "0.6.0", Source: model.Modrinth, Locked: true})
+	a := libraryOf(t, pack)
+	v := New(a.Library, a.Engine, a.Tasks)
+	tt := ui.NewTester(func() { v.View() }, 1100, 720)
+	tt.Frame()
+	waitForText(t, tt, "My Pack")
+
+	dir := a.Dirs[0]
+	refreshed := make(chan string, 4)
+	v.refreshPackFn = func(got string) { refreshed <- got }
+	a.Engine.PlayFn = func(_ context.Context, _ app.PlayRequest) (app.PlayResult, []model.Warning, error) {
+		// Play synced a stale lock before failing.
+		a.Engine.SetOverview(dir, app.OverviewResult{
+			Dir: dir, Name: "Renamed Pack", Version: "1.0.0", Minecraft: "1.21.1",
+			Loader: model.Loader{Name: "neoforge", Version: "21.1.1"}, Mods: 1, HasLock: true,
+		})
+		return app.PlayResult{}, nil, &model.Error{Code: model.CodeConflict, Message: "install failed"}
+	}
+
+	l := newLaunch(v.Nav)
+	v.submitPlayTask(l, dir, "My Pack", tasks.KindPlay, "", ownLauncher, "")
+
+	deadline := time.Now().Add(3 * time.Second)
+	for time.Now().Before(deadline) {
+		tt.Frame()
+		snaps := a.Tasks.Snapshots()
+		if len(snaps) > 0 && snaps[0].Status.IsTerminal() {
+			break
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	snaps := a.Tasks.Snapshots()
+	if len(snaps) == 0 || snaps[0].Status != tasks.StatusFailed {
+		t.Fatalf("task = %+v", snaps)
+	}
+	select {
+	case got := <-refreshed:
+		if got != dir {
+			t.Fatalf("refreshed %q", got)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("pack was not refreshed after a failed play")
+	}
+	v.Library.RefreshPackSync(dir)
+	tt.Frame()
+	waitForText(t, tt, "Renamed Pack")
+}

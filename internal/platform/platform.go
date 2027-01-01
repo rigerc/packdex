@@ -78,6 +78,7 @@ type Query struct {
 	Minecraft string
 	Loader    string
 	Limit     int
+	Source    model.Source
 }
 
 // Needs names what is about to be asked of a platform one by one.

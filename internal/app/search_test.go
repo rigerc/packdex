@@ -67,3 +67,43 @@ func TestSearchCarriesIconAndDownloads(t *testing.T) {
 	}
 	t.Errorf("hits = %+v", res.Hits)
 }
+
+func TestSearchSourceFilter(t *testing.T) {
+	w := standard(t)
+	w.md.down = true
+	res, err := w.d.Search(context.Background(), w.dir, SearchOptions{Query: "e", Source: model.Modrinth, Limit: 10})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(res.Hits) == 0 {
+		t.Fatal("expected modrinth hits")
+	}
+	for _, h := range res.Hits {
+		if h.ModrinthID == "" {
+			t.Fatalf("non-modrinth hit in modrinth-only search: %+v", h)
+		}
+	}
+	res, err = w.d.Search(context.Background(), w.dir, SearchOptions{Query: "e", Source: model.CurseForge, Limit: 10})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(res.Hits) == 0 {
+		t.Fatal("expected curseforge hits")
+	}
+	for _, h := range res.Hits {
+		if h.CurseForgeID == "" {
+			t.Fatalf("non-curseforge hit in curseforge-only search: %+v", h)
+		}
+	}
+	res, err = w.d.Search(context.Background(), w.dir, SearchOptions{Query: "e", Source: model.GitHub, Limit: 10})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(res.Hits) != 0 {
+		t.Fatalf("github search should be empty, got %+v", res.Hits)
+	}
+	_, err = w.d.Search(context.Background(), w.dir, SearchOptions{Query: "e", Source: model.URL})
+	if err == nil || model.CodeOf(err) != model.CodeUsage {
+		t.Fatalf("expected usage error, got %v", err)
+	}
+}

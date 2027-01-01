@@ -64,6 +64,9 @@ func (c *Catalog) Search(ctx context.Context, q platform.Query) ([]catalog.Hit, 
 	var failed []model.Source
 	var keyErr error
 	for _, source := range c.order() {
+		if q.Source != "" && q.Source != source {
+			continue
+		}
 		p, ok := c.platforms[source]
 		if !ok {
 			continue
@@ -72,6 +75,8 @@ func (c *Catalog) Search(ctx context.Context, q platform.Query) ([]catalog.Hit, 
 		switch {
 		case ctx.Err() != nil:
 			return nil, ctx.Err()
+		case errors.Is(err, platform.ErrUnsupported):
+			// e.g. GitHub has no search; skip as no result
 		case model.CodeOf(err) == model.CodeKeyMissing:
 			keyErr = err
 		case err != nil:
@@ -81,8 +86,14 @@ func (c *Catalog) Search(ctx context.Context, q platform.Query) ([]catalog.Hit, 
 		}
 	}
 	if len(lists) == 0 {
+		if q.Source == model.GitHub {
+			return []catalog.Hit{}, nil
+		}
 		if len(failures) > 0 {
 			return nil, failures[0]
+		}
+		if q.Source != "" && keyErr == nil {
+			return []catalog.Hit{}, nil
 		}
 		return nil, keyErr
 	}

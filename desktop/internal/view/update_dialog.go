@@ -27,11 +27,7 @@ type updateCheck struct {
 func (au *authoring) updateDialog() {
 	ui.Dialog(au.updateOpen, func(panel ui.Element) {
 		panel.Style(s.Width(620), s.MaxWidth(s.Fill))
-		key := au.updateKey.Peek()
-		var keys []string
-		if key != "" {
-			keys = []string{key}
-		}
+		keys := splitKeys(au.updateKeys.Peek())
 		check := ui.NewAsync[struct{}, updateCheck](nil, func(ctx context.Context, _ struct{}) (updateCheck, error) {
 			if au.a.Engine == nil {
 				return updateCheck{}, nil
@@ -40,8 +36,13 @@ func (au *authoring) updateDialog() {
 			return updateCheck{Result: res, Warnings: warnings, Err: err}, nil
 		})
 		title := au.name
-		if key != "" {
-			title = au.nameOf(key)
+		switch len(keys) {
+		case 0:
+			title = au.name
+		case 1:
+			title = au.nameOf(keys[0])
+		default:
+			title = fmt.Sprintf("%d entries", len(keys))
 		}
 		count := func() int { return len(check.Get().Result.Changes) }
 

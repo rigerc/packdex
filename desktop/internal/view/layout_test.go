@@ -94,6 +94,12 @@ func scenes() []scene {
 		{"all packs, a problem", "library", func(w *sweep) { w.v.showError(errFor("config.toml cannot be read")); w.wait("Dismiss") }},
 		{"pack", "pack", nil},
 		{"pack, an entry", "pack", entry("Sodium", nil)},
+		{"pack, some selected", "pack", func(w *sweep) {
+			w.click("Sodium")
+			w.wait("1 entry selected")
+			w.click("Lithium")
+			w.wait("2 entries selected")
+		}},
 		{"pack, a dependency", "pack", entry("Balm", nil)},
 		{"pack, all details", "pack", entry("Balm", func(w *sweep) { w.click("All details"); w.wait("On the other platform") })},
 		{"pack, nothing matches", "pack", func(w *sweep) {
