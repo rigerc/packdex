@@ -28,7 +28,7 @@ import (
 const javaTestEnv = "PACKDEX_FAKE_JAVA"
 
 func init() {
-	if os.Getenv(javaTestEnv) != "" {
+	if os.Getenv(javaTestEnv) != "" && filepath.Base(os.Args[0]) == javaName() {
 		os.Exit(fakeJava(os.Args[1:]))
 	}
 }

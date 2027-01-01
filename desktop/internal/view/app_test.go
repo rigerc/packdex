@@ -1,6 +1,7 @@
 package view
 
 import (
+	"context"
 	"fmt"
 	"testing"
 	"time"
@@ -30,6 +31,21 @@ func myPack(entries ...app.ListEntry) fixture.Pack {
 		Name: "My Pack", Version: "1.0.0", Minecraft: "1.21.1",
 		Loader: model.Loader{Name: "neoforge", Version: "21.1.1"}, Mods: len(entries), HasLock: true,
 	}}
+}
+
+func TestPollGameStatusStopsOnCancellation(t *testing.T) {
+	ctx, cancel := context.WithCancel(t.Context())
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		(&App{}).PollGameStatus(ctx, nil)
+	}()
+	cancel()
+	select {
+	case <-done:
+	case <-time.After(time.Second):
+		t.Fatal("game-status poller did not stop after cancellation")
+	}
 }
 
 func waitForText(t *testing.T, tt *ui.Tester, want string) {

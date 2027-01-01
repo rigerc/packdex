@@ -182,10 +182,7 @@ func (a *App) Update(ctx context.Context, dir string, keys []string, check, forc
 		return app.UpdateResult{}, warnings, err
 	}
 	res, more, err := d.Update(ctx, dir, keys, check, force)
-	if model.CodeOf(err) == model.CodeUpdatesFound {
-		err = nil
-	}
-	return res, append(warnings, more...), err
+	return normalizeCheckResult(res, append(warnings, more...), err)
 }
 
 // UpdateVersions moves the pack to other Minecraft and loader versions, or with
@@ -196,10 +193,18 @@ func (a *App) UpdateVersions(ctx context.Context, q app.VersionsRequest) (app.Ve
 		return app.VersionsResult{}, warnings, err
 	}
 	res, more, err := d.UpdateVersions(ctx, q)
-	if q.Check && model.CodeOf(err) == model.CodeUpdatesFound {
+	warnings = append(warnings, more...)
+	if q.Check {
+		return normalizeCheckResult(res, warnings, err)
+	}
+	return res, warnings, err
+}
+
+func normalizeCheckResult[T any](result T, warnings []model.Warning, err error) (T, []model.Warning, error) {
+	if model.CodeOf(err) == model.CodeUpdatesFound {
 		err = nil
 	}
-	return res, append(warnings, more...), err
+	return result, warnings, err
 }
 
 // MinecraftVersions lists the releases of Minecraft, newest first.

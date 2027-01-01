@@ -37,9 +37,10 @@ type Game struct {
 	process string
 	before  crash.Reports
 
-	done    chan struct{} // closed when the game ended and was waited for
-	exit    int           // set before done is closed
-	waitErr error         // set before done is closed
+	done     chan struct{} // closed when the game ended and was waited for
+	trimDone chan struct{} // closed after the log trimmer exits
+	exit     int           // set before done is closed
+	waitErr  error         // set before done is closed
 
 	mu      sync.Mutex
 	stopped bool
@@ -125,7 +126,7 @@ func launch(c Command) (*Game, error) {
 
 	g := &Game{
 		dir: c.Dir, pid: cmd.Process.Pid, process: "", before: before,
-		done: make(chan struct{}), exit: 0, waitErr: nil,
+		done: make(chan struct{}), trimDone: make(chan struct{}), exit: 0, waitErr: nil,
 		mu: sync.Mutex{}, stopped: false, result: nil,
 	}
 	// Until it is waited for, even a game that ended at once can be identified.
@@ -146,7 +147,10 @@ func launch(c Command) (*Game, error) {
 		_ = cmd.Wait()
 		return nil, startFailed(err)
 	}
-	go limitLog(LogPath(c.Dir), logLimit, logKeep, logCheckEvery, g.done)
+	go func() {
+		defer close(g.trimDone)
+		limitLog(LogPath(c.Dir), logLimit, logKeep, logCheckEvery, g.done)
+	}()
 	go func() {
 		err := cmd.Wait()
 		var exit *exec.ExitError
@@ -187,6 +191,9 @@ func (g *Game) Wait(ctx context.Context) (Result, error) {
 		case <-ctx.Done():
 			return none, ctx.Err()
 		}
+	}
+	if g.trimDone != nil {
+		<-g.trimDone
 	}
 	if g.waitErr != nil {
 		return none, ioFailed(g.waitErr, "cannot wait for the game")

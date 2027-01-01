@@ -14,6 +14,11 @@ type WatchEvent struct {
 	Dir string
 }
 
+type directoryWatcher interface {
+	Start(dirs []string, onEvent func(WatchEvent))
+	Stop()
+}
+
 // Watcher watches directories and reports changes. It is safe to restart.
 type Watcher struct {
 	mu     sync.Mutex

@@ -59,8 +59,7 @@ func report() {
 
 // spawn starts a grandchild that shares the output and waits until it is up.
 func spawn() {
-	cmd := exec.Command(os.Args[0]) //nolint:gosec // this test binary
-	cmd.Env = append(os.Environ(), helperEnv+"=grandchild")
+	cmd := exec.Command(os.Args[0], helperArg+"grandchild") //nolint:gosec // this test binary
 	cmd.Stderr = os.Stderr
 	ready, err := cmd.StdoutPipe()
 	if err == nil {

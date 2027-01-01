@@ -3,11 +3,13 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"io/fs"
 	"log"
 	"os"
 	"path/filepath"
+	"sync"
 	"time"
 
 	"github.com/egoist/mygo"
@@ -41,6 +43,11 @@ type desktopApp struct {
 	window  *mygo.Window
 	library *library.Model
 	tasks   *tasks.Manager
+
+	pollMu      sync.Mutex
+	pollCancel  context.CancelFunc
+	pollDone    chan struct{}
+	pollStopped bool
 }
 
 func main() {
@@ -114,18 +121,51 @@ func main() {
 			}
 		})
 
-		go v.PollGameStatus(a.window)
+		a.startGameStatusPoller(v, a.window)
 	})
 
-	if err := mygo.App.Run(); err != nil {
-		log.Fatal(err)
-	}
+	runErr := mygo.App.Run()
+	a.stopGameStatusPoller()
 	if a.library != nil {
 		a.library.Stop()
 	}
 	// An install that is cancelled leaves the game folder whole.
 	if a.tasks != nil && !a.tasks.Shutdown(quitWait) {
 		log.Print("packdex desktop: some tasks did not end in time")
+	}
+	if runErr != nil {
+		log.Fatal(runErr)
+	}
+}
+
+func (a *desktopApp) startGameStatusPoller(v *view.App, win *mygo.Window) {
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	a.pollMu.Lock()
+	if a.pollStopped {
+		a.pollMu.Unlock()
+		cancel()
+		return
+	}
+	a.pollCancel, a.pollDone = cancel, done
+	go func() {
+		defer close(done)
+		v.PollGameStatus(ctx, win)
+	}()
+	a.pollMu.Unlock()
+}
+
+func (a *desktopApp) stopGameStatusPoller() {
+	a.pollMu.Lock()
+	a.pollStopped = true
+	cancel, done := a.pollCancel, a.pollDone
+	a.pollCancel, a.pollDone = nil, nil
+	a.pollMu.Unlock()
+	if cancel != nil {
+		cancel()
+	}
+	if done != nil {
+		<-done
 	}
 }
 

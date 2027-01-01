@@ -233,11 +233,15 @@ const (
 // PollGameStatus looks again and again at whether games run: often at the one
 // that shows, and now and then at all of them. It blocks and should be run in a
 // goroutine.
-func (a *App) PollGameStatus(win *mygo.Window) {
+func (a *App) PollGameStatus(ctx context.Context, win *mygo.Window) {
 	ticker := time.NewTicker(gamePoll)
 	defer ticker.Stop()
 	for n := 1; ; n++ {
-		<-ticker.C
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+		}
 		if win == nil {
 			continue
 		}

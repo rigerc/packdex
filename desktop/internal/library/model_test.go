@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -173,5 +174,234 @@ func TestOvertakenRefreshShowsNothing(t *testing.T) {
 	first()
 	if m.Loading.Peek() {
 		t.Error("still loading")
+	}
+}
+
+type eventWatcher struct {
+	mu      sync.Mutex
+	starts  int
+	stops   int
+	dirs    []string
+	onEvent func(WatchEvent)
+}
+
+func (w *eventWatcher) Start(dirs []string, onEvent func(WatchEvent)) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	w.starts++
+	w.dirs = append([]string(nil), dirs...)
+	w.onEvent = onEvent
+}
+
+func (w *eventWatcher) Stop() {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	w.stops++
+	w.onEvent = nil
+}
+
+func (w *eventWatcher) emit(dir string) {
+	w.mu.Lock()
+	onEvent := w.onEvent
+	w.mu.Unlock()
+	if onEvent != nil {
+		onEvent(WatchEvent{Dir: dir})
+	}
+}
+
+func (w *eventWatcher) snapshot() (int, int, []string) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return w.starts, w.stops, append([]string(nil), w.dirs...)
+}
+
+type channelOverviewEngine struct {
+	*engine.Fake
+	calls chan string
+}
+
+func (e *channelOverviewEngine) Overview(dir string) (app.OverviewResult, error) {
+	result, err := e.Fake.Overview(dir)
+	e.calls <- dir
+	return result, err
+}
+
+func waitForLibrary(t *testing.T, m *Model, ready func([]PackInfo) bool) {
+	t.Helper()
+	ticker := time.NewTicker(time.Millisecond)
+	defer ticker.Stop()
+	timeout := time.NewTimer(5 * time.Second)
+	defer timeout.Stop()
+	for {
+		packs := m.PacksSnapshot()
+		if ready(packs) {
+			return
+		}
+		select {
+		case <-ticker.C:
+		case <-timeout.C:
+			t.Fatalf("library did not reach expected state: %+v", packs)
+		}
+	}
+}
+
+func TestWatchEventsRefreshPacksAndRescanRoots(t *testing.T) {
+	ui.TakeTurn(t)
+	root := t.TempDir()
+	packA := makePack(t, filepath.Join(root, "a"))
+	fake := engine.NewFake()
+	fake.SetOverview(packA, app.OverviewResult{Dir: packA, Name: "A"})
+	fake.SetList(packA, app.ListResult{Entries: []app.ListEntry{{Key: "old"}}}, nil)
+	eng := &channelOverviewEngine{Fake: fake, calls: make(chan string, 16)}
+	m := NewModel(eng, newStore(t, root))
+	var postMu sync.Mutex
+	m.SetPost(func(fn func()) {
+		postMu.Lock()
+		defer postMu.Unlock()
+		fn()
+	})
+	watcher := &eventWatcher{}
+	m.watcher = watcher
+	m.RefreshAllSync()
+	if got := <-eng.calls; got != packA {
+		t.Fatalf("initial overview dir = %q, want %q", got, packA)
+	}
+	starts, _, dirs := watcher.snapshot()
+	if starts != 1 || !slices.Contains(dirs, root) || !slices.Contains(dirs, packA) {
+		t.Fatalf("watch start = %d, dirs %q", starts, dirs)
+	}
+	if got := m.LoadList(packA, false).List.Entries; len(got) != 1 || got[0].Key != "old" {
+		t.Fatalf("initial list = %+v", got)
+	}
+
+	fake.SetOverview(packA, app.OverviewResult{Dir: packA, Name: "edited"})
+	fake.SetList(packA, app.ListResult{Entries: []app.ListEntry{{Key: "new"}}}, nil)
+	watcher.emit(packA)
+	if got := <-eng.calls; got != packA {
+		t.Fatalf("pack event overview dir = %q, want %q", got, packA)
+	}
+	waitForLibrary(t, m, func(packs []PackInfo) bool {
+		return len(packs) == 1 && packs[0].Overview.Name == "edited"
+	})
+	if got := m.LoadList(packA, false).List.Entries; len(got) != 1 || got[0].Key != "new" {
+		t.Fatalf("list after pack event = %+v", got)
+	}
+
+	packB := makePack(t, filepath.Join(root, "b"))
+	fake.SetOverview(packB, app.OverviewResult{Dir: packB, Name: "new pack"})
+	watcher.emit(root)
+	seenB := false
+	for !seenB {
+		select {
+		case dir := <-eng.calls:
+			seenB = dir == packB
+		case <-time.After(5 * time.Second):
+			t.Fatal("root event did not discover the new pack")
+		}
+	}
+	waitForLibrary(t, m, func(packs []PackInfo) bool {
+		return len(packs) == 2 && slices.ContainsFunc(packs, func(p PackInfo) bool { return p.Dir == packB && p.Loaded })
+	})
+	watcher.emit(filepath.Join(root, "removed"))
+	seenA := false
+	for !seenA {
+		select {
+		case dir := <-eng.calls:
+			seenA = dir == packA
+		case <-time.After(5 * time.Second):
+			t.Fatal("unknown watch event did not rescan the library")
+		}
+	}
+	m.Stop()
+	watcher.emit(root)
+	starts, stops, _ := watcher.snapshot()
+	if starts != 3 || stops != 1 {
+		t.Errorf("watcher lifecycle starts=%d stops=%d, want 3 and 1", starts, stops)
+	}
+}
+
+func TestStopPreventsAnInFlightRefreshFromStartingWatchers(t *testing.T) {
+	ui.TakeTurn(t)
+	root := t.TempDir()
+	makePack(t, filepath.Join(root, "a"))
+	m := NewModel(engine.NewFake(), newStore(t, root))
+	watcher := &eventWatcher{}
+	m.watcher = watcher
+	entered := make(chan func())
+	release := make(chan struct{})
+	m.SetPost(func(fn func()) {
+		entered <- fn
+		<-release
+		fn()
+	})
+	refreshed := make(chan struct{})
+	go func() {
+		m.RefreshAllSync()
+		close(refreshed)
+	}()
+	<-entered
+	m.Stop()
+	close(release)
+	select {
+	case <-refreshed:
+	case <-time.After(5 * time.Second):
+		t.Fatal("refresh did not finish after Stop")
+	}
+	starts, _, _ := watcher.snapshot()
+	if starts != 0 {
+		t.Fatalf("Stop was followed by %d watcher starts", starts)
+	}
+	if len(m.Roots.Peek()) != 0 || len(m.Packs.Peek()) != 0 {
+		t.Fatalf("stopped refresh published UI state: roots=%q packs=%+v", m.Roots.Peek(), m.Packs.Peek())
+	}
+}
+
+type orderedOverviewEngine struct {
+	*engine.Fake
+	mu           sync.Mutex
+	calls        int
+	firstStarted chan struct{}
+	releaseFirst chan struct{}
+	finished     chan string
+}
+
+func (e *orderedOverviewEngine) Overview(dir string) (app.OverviewResult, error) {
+	e.mu.Lock()
+	e.calls++
+	call := e.calls
+	e.mu.Unlock()
+	name := "new"
+	if call == 1 {
+		name = "old"
+		close(e.firstStarted)
+		<-e.releaseFirst
+	}
+	e.finished <- name
+	return app.OverviewResult{Dir: dir, Name: name}, nil
+}
+
+func TestRefreshPackDiscardsAnOvertakenOverview(t *testing.T) {
+	ui.TakeTurn(t)
+	pack := makePack(t, t.TempDir())
+	m := NewModel(engine.NewFake(), newStore(t, pack))
+	m.SetWatchDisabled(true)
+	m.RefreshAllSync()
+	eng := &orderedOverviewEngine{
+		Fake: engine.NewFake(), firstStarted: make(chan struct{}),
+		releaseFirst: make(chan struct{}), finished: make(chan string, 2),
+	}
+	m.engine = eng
+	m.RefreshPack(pack)
+	<-eng.firstStarted
+	m.RefreshPackSync(pack)
+	if name := <-eng.finished; name != "new" {
+		t.Fatalf("second overview = %q, want new", name)
+	}
+	close(eng.releaseFirst)
+	if name := <-eng.finished; name != "old" {
+		t.Fatalf("first overview = %q, want old", name)
+	}
+	if got := m.PacksSnapshot(); len(got) != 1 || got[0].Overview.Name != "new" {
+		t.Fatalf("late overview overwrote the new one: %+v", got)
 	}
 }

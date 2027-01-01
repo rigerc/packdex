@@ -73,9 +73,9 @@ func fakeCommand(t *testing.T, dir, mode string) Command {
 		t.Fatal(err)
 	}
 	return Command{
-		Path: exe, Args: nil, Dir: dir,
+		Path: exe, Args: []string{helperArg + "game"}, Dir: dir,
 		Env: []string{
-			helperEnv + "=game", modeEnv + "=" + mode, "GORACE=atexit_sleep_ms=0",
+			modeEnv + "=" + mode, "GORACE=atexit_sleep_ms=0",
 			// Or a binary built for coverage warns into the log when it exits.
 			"GOCOVERDIR=" + t.TempDir(),
 		},

@@ -124,6 +124,10 @@ func (r *runner) confirmEULA(ctx context.Context, url string) (bool, error) {
 	}()
 	select {
 	case <-ctx.Done():
+		if resetDeadline, ok := interruptRead(r.env.Stdin); ok {
+			<-done
+			resetDeadline()
+		}
 		return false, ctx.Err()
 	case a := <-done:
 		if a.err != nil {
