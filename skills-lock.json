@@ -84,6 +84,13 @@
       "source": "newbpydev/skills-charmbracelet",
       "sourceType": "github"
     },
+    "golang-testing": {
+      "commit": "545e9d9aaf00df6a5ac8ff6c7bb3f977a6621bbf",
+      "computedHash": "adfaf95d45383e8e579de1770ea0f25d0729b3e94e0b003ea08d1646646f7247",
+      "skillPath": "skills/golang-testing/SKILL.md",
+      "source": "samber/cc-skills-golang",
+      "sourceType": "github"
+    },
     "mygo-automation": {
       "commit": "ab6b7beab43fd163558f39525d9da4361eba5f80",
       "computedHash": "7dbfdf098b30b9177a88b1348dbedc7d421a5aedb64b0671fb4fde5e203010e2",
