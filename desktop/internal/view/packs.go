@@ -144,7 +144,7 @@ func (a *App) libraryActions() {
 			})
 			ui.Segmented(shown, "Cards", "Table").Label("Show packs as")
 		})
-		ui.Show(func() bool { return len(a.Library.Roots.Get()) > 0 }, a.foldersMenu)
+		ui.Show(func() bool { return len(a.Library.Roots.Get()) > 0 }, a.foldersButton)
 		ui.Show(a.hasPacks, a.addFolderButton)
 	})
 }

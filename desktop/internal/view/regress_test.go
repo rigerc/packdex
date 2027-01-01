@@ -301,14 +301,58 @@ func TestGameLogKeepsItsPlace(t *testing.T) {
 
 func TestFolderCanBeRemoved(t *testing.T) {
 	s := newScreen(t, 2, 1100, 720)
-	s.click("Folders")
-	if err := s.tt.ChooseMenuItem("Remove from list: " + s.dirs[0]); err != nil {
-		t.Fatalf("%v; menu %q", err, s.tt.Menu())
+	s.click("Folders…")
+	s.eventually("folders dialog", func() bool { return s.tt.HasText("Library folders") })
+	if !s.tt.HasText(s.dirs[0]) {
+		t.Fatalf("missing root path; texts %q", s.tt.Texts())
 	}
+	if err := s.tt.Click("Remove from list: " + s.dirs[0]); err != nil {
+		t.Fatalf("click remove: %v; texts %q", err, s.tt.Texts())
+	}
+	s.tt.Frame()
 	s.eventually("the removal", func() bool { return !s.tt.HasText("Pack 0") && s.tt.HasText("Pack 1") })
 	if _, err := os.Stat(filepath.Join(s.dirs[0], "packdex.toml")); err != nil {
 		t.Error("the pack itself is gone", err)
 	}
+}
+
+func TestFoldersDialogShowsMissingRootAndCount(t *testing.T) {
+	s := newScreen(t, 2, 1100, 720)
+	missing := filepath.Join(t.TempDir(), "missing")
+	if err := s.app.Library.AddRoot(missing); err != nil {
+		t.Fatal(err)
+	}
+	s.eventually("missing root added", func() bool {
+		for _, r := range s.app.Library.Roots.Get() {
+			if r == missing {
+				return true
+			}
+		}
+		return false
+	})
+	s.click("Folders…")
+	s.eventually("folders dialog", func() bool { return s.tt.HasText("Library folders") })
+	if !s.tt.HasText(missing) {
+		t.Fatalf("missing root path not shown; texts %q", s.tt.Texts())
+	}
+	if !s.tt.HasText("Missing") {
+		t.Fatalf("missing status not shown; texts %q", s.tt.Texts())
+	}
+	if !s.tt.HasText("1 pack") {
+		t.Fatalf("pack count not shown; texts %q", s.tt.Texts())
+	}
+	if err := s.tt.Click("Remove from list: " + missing); err != nil {
+		t.Fatalf("click remove missing: %v; texts %q", err, s.tt.Texts())
+	}
+	s.tt.Frame()
+	s.eventually("missing root removed", func() bool {
+		for _, r := range s.app.Library.Roots.Get() {
+			if r == missing {
+				return false
+			}
+		}
+		return !s.tt.HasText(missing)
+	})
 }
 
 func TestLastGame(t *testing.T) {
