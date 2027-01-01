@@ -6,16 +6,22 @@ import (
 	"os/exec"
 	"slices"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 )
 
-// helperEnv makes the re-executed test binary act as Java running an installer,
-// so that the fake works without shell scripts. Its value says what it does.
-const helperEnv = "PACKDEX_TEST_HELPER"
+// helperArg marks an intentional re-execution of the test binary as a fake
+// installer. It cannot be triggered by an inherited environment variable.
+const helperArg = "--packdex-test-helper="
 
 func TestMain(m *testing.M) {
-	if mode := os.Getenv(helperEnv); mode != "" {
+	for i := 1; i < len(os.Args); i++ {
+		mode, ok := strings.CutPrefix(os.Args[i], helperArg)
+		if !ok {
+			continue
+		}
+		os.Args = append(os.Args[:i], os.Args[i+1:]...)
 		os.Exit(fakeInstaller(mode, os.Args[1:]))
 	}
 	os.Exit(m.Run())
@@ -42,7 +48,7 @@ func fakeInstaller(mode string, args []string) int {
 	case "silent":
 		return 1
 	case "child":
-		child := exec.Command(os.Args[0], "sleep") //nolint:gosec // the test binary
+		child := exec.Command(os.Args[0], helperArg+"child", "sleep") //nolint:gosec // the test binary
 		child.Stdout, child.Stderr = os.Stdout, os.Stderr
 		if err := child.Start(); err != nil {
 			return 70

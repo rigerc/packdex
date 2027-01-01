@@ -38,14 +38,29 @@ func TestMain(m *testing.M) {
 type redirect struct{ to *url.URL }
 
 func (r redirect) RoundTrip(req *http.Request) (*http.Response, error) {
-	if req.URL.Host == "cdn.modrinth.com" {
+	switch req.URL.Host {
+	case "cdn.modrinth.com":
 		req = req.Clone(req.Context())
 		req.URL.Scheme, req.URL.Host, req.Host = r.to.Scheme, r.to.Host, ""
+	case r.to.Host:
+	default:
+		return nil, errors.New("unexpected test HTTP host: " + req.URL.Host)
 	}
 	return http.DefaultTransport.RoundTrip(req)
 }
 
-// fileStore is a keyring that lasts from one command of a script to the next: a
+func TestRedirectRejectsUnexpectedHost(t *testing.T) {
+	to, err := url.Parse("http://127.0.0.1:1234")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = (redirect{to: to}).RoundTrip(httptest.NewRequest(http.MethodGet, "https://unexpected.example/test", nil))
+	if err == nil {
+		t.Fatal("unexpected host was allowed through to the network")
+	}
+}
+
+// fileStore is a keyring that lasts from one command of a script to the next:
 // folder with a file per secret. "" is a system without a keyring, and "locked"
 // one that fails.
 type fileStore string

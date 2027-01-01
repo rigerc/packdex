@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"golang.org/x/term"
 
@@ -184,8 +185,12 @@ func (p plainPrompt) Secret(ctx context.Context, label string) (string, error) {
 	var a answer
 	select {
 	case <-ctx.Done():
-		// The read goes on until the process ends, so it does not turn the
-		// echo of the terminal back on.
+		if resetDeadline, ok := interruptRead(f); ok {
+			<-done
+			resetDeadline()
+		}
+		// For a terminal without deadline support, the read remains until the
+		// process ends; restore echo before returning either way.
 		_ = term.Restore(fd, before)
 		_, _ = fmt.Fprintln(p.r.env.Stderr)
 		return "", cancelled()
@@ -225,6 +230,10 @@ func (p plainPrompt) readLine(ctx context.Context) (string, error) {
 	}()
 	select {
 	case <-ctx.Done():
+		if resetDeadline, ok := interruptRead(p.r.env.Stdin); ok {
+			<-done
+			resetDeadline()
+		}
 		return "", cancelled()
 	case a := <-done:
 		if a.err != nil && !errors.Is(a.err, io.EOF) {
@@ -237,6 +246,17 @@ func (p plainPrompt) readLine(ctx context.Context) (string, error) {
 // badPick is the error when an answer is not one of the choices. The caller
 // that knows what was being picked may reword it.
 var badPick = &model.Error{Code: model.CodeAmbiguous, Message: "the answer is not one of the choices", Hint: "", Entries: nil, Err: nil}
+
+// interruptRead makes a blocked read return when its reader supports deadlines.
+// A generic io.Reader has no cancellation method; in that case its read ends
+// when the input arrives or the owning CLI process exits.
+func interruptRead(reader io.Reader) (func(), bool) {
+	deadliner, ok := reader.(interface{ SetReadDeadline(time.Time) error })
+	if !ok || deadliner.SetReadDeadline(time.Now()) != nil {
+		return nil, false
+	}
+	return func() { _ = deadliner.SetReadDeadline(time.Time{}) }, true
+}
 
 // cancelled is the error when the user or the context ended the prompt.
 func cancelled() error {

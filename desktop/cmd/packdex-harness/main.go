@@ -5,6 +5,7 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"flag"
 	"fmt"
@@ -12,6 +13,7 @@ import (
 	"os"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/egoist/mygo"
@@ -139,14 +141,45 @@ func run(o options, out io.Writer) error {
 	if o.dark {
 		mygo.Theme.SetSource(mygo.ThemeDark)
 	}
-	mygo.App.WhenReady(func() { show(a, o) })
+	var pollMu sync.Mutex
+	var pollCancel context.CancelFunc
+	var pollDone chan struct{}
+	stopping := false
+	mygo.App.WhenReady(func() {
+		v, w := show(a, o)
+		ctx, cancel := context.WithCancel(context.Background())
+		done := make(chan struct{})
+		pollMu.Lock()
+		if stopping {
+			pollMu.Unlock()
+			cancel()
+			return
+		}
+		pollCancel, pollDone = cancel, done
+		go func() {
+			defer close(done)
+			v.PollGameStatus(ctx, w)
+		}()
+		pollMu.Unlock()
+	})
 	quit := time.AfterFunc(o.life, mygo.App.Quit)
 	defer quit.Stop()
-	return mygo.App.Run()
+	err = mygo.App.Run()
+	pollMu.Lock()
+	stopping = true
+	cancel, done := pollCancel, pollDone
+	pollMu.Unlock()
+	if cancel != nil {
+		cancel()
+	}
+	if done != nil {
+		<-done
+	}
+	return err
 }
 
 // show opens the window on the state, wired as main.go of the app does it.
-func show(a *fixture.App, o options) {
+func show(a *fixture.App, o options) (*view.App, *mygo.Window) {
 	v := view.New(a.Library, a.Engine, a.Tasks)
 	if o.text != 1 {
 		v.TextScale = float32(o.text)
@@ -163,5 +196,5 @@ func show(a *fixture.App, o options) {
 		}
 		a.Begin()
 	})
-	go v.PollGameStatus(w)
+	return v, w
 }

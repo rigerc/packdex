@@ -79,11 +79,11 @@ func fakeQuery(t *testing.T, mode string) (RunQuery, *recorder) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	env := append(os.Environ(), helperEnv+"=server", fakeMode+"="+mode, fakeReport+"="+fixture)
+	env := append(os.Environ(), fakeMode+"="+mode, fakeReport+"="+fixture)
 	console := newRecorder()
 	return RunQuery{
 		Dir: t.TempDir(), Java: java.Java{Path: self, Major: 21, Version: "21"}, Settings: model.JavaSettings{}, Loader: "neoforge", LaunchFile: "libraries/args.txt",
-		Args: nil, Env: env, Stdin: nil, Console: console, Check: true, Timeout: patience, Grace: patience, Now: nil,
+		Args: []string{helperArg + "server"}, Env: env, Stdin: nil, Console: console, Check: true, Timeout: patience, Grace: patience, Now: nil,
 	}, console
 }
 
@@ -440,7 +440,7 @@ func TestRunLongLine(t *testing.T) {
 
 func TestRunCommandAndEnvironment(t *testing.T) {
 	q, _ := fakeQuery(t, "inspect")
-	q.Args = []string{"--port", "1"}
+	q.Args = append(q.Args, "--port", "1")
 	q.Env = append(q.Env, "CURSEFORGE_API_KEY=secret", "github_token=secret", "JAVA_TOOL_OPTIONS=-Dmine")
 	r := run(t, q)
 	for _, want := range []string{"args: @libraries/args.txt --nogui --port 1", "CURSEFORGE_API_KEY=", "GITHUB_TOKEN=",

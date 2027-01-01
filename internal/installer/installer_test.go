@@ -154,8 +154,8 @@ func command(t *testing.T, mode string, args ...string) (Command, *bytes.Buffer)
 	}
 	log := &bytes.Buffer{}
 	return Command{
-		Loader: neoForge(t), Java: self, Jar: "installer.jar", Args: args,
-		Env: []string{helperEnv + "=" + mode, "GORACE=atexit_sleep_ms=0", "GOCOVERDIR=" + t.TempDir()}, Log: log,
+		Loader: neoForge(t), Java: self, Jar: "installer.jar", Args: append([]string{helperArg + mode}, args...),
+		Env: []string{"GORACE=atexit_sleep_ms=0", "GOCOVERDIR=" + t.TempDir()}, Log: log,
 	}, log
 }
 

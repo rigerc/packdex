@@ -37,8 +37,8 @@ func fakeMain(args []string) int {
 		fmt.Printf("arg:%s\n", arg)
 	}
 	for _, entry := range os.Environ() {
-		if strings.HasPrefix(entry, "KEEP=") || strings.HasPrefix(entry, "GITHUB_TOKEN=") ||
-			strings.HasPrefix(entry, "CURSEFORGE_API_KEY=") || strings.HasPrefix(entry, "MODDEX_TOKEN=") {
+		name, _, _ := strings.Cut(entry, "=")
+		if name == "KEEP" || slices.ContainsFunc(secretVars, func(secret string) bool { return strings.EqualFold(secret, name) }) {
 			fmt.Printf("env:%s\n", entry)
 		}
 	}
@@ -69,8 +69,12 @@ func fakeProgram(t *testing.T) string {
 func TestRunCommand(t *testing.T) {
 	fake := fakeProgram(t)
 	var out strings.Builder
+	env := []string{testenv.GORACE(), "KEEP=1"}
+	for _, name := range secretVars {
+		env = append(env, name+"=sentinel")
+	}
 	rt := Runtime{
-		Options: Options{}, Environ: []string{testenv.GORACE(), "KEEP=1", "GITHUB_TOKEN=secret", "CURSEFORGE_API_KEY=secret", "MODDEX_TOKEN=secret"},
+		Options: Options{}, Environ: env,
 		Stdin: nil, Stdout: &out, Stderr: &out,
 	}
 	if err := RunCommand(context.Background(), rt, []string{fake, "hello world", "--flag", "a;b"}); err != nil {
@@ -82,7 +86,7 @@ func TestRunCommand(t *testing.T) {
 			t.Errorf("output lacks %q: %s", want, got)
 		}
 	}
-	for _, secret := range []string{"secret", "GITHUB_TOKEN", "CURSEFORGE_API_KEY", "MODDEX_TOKEN"} {
+	for _, secret := range append([]string{"sentinel"}, secretVars...) {
 		if strings.Contains(got, secret) {
 			t.Errorf("output holds %q: %s", secret, got)
 		}
@@ -132,7 +136,11 @@ func TestCheckCommandAndOptions(t *testing.T) {
 }
 
 func TestCleanEnv(t *testing.T) {
-	base := []string{"PATH=/bin", "GITHUB_TOKEN=secret", "github_token=lower", "KEEP=1", "MODDEX_TOKEN=secret", "GH_TOKEN=secret"}
+	base := []string{"PATH=/bin", "KEEP=1"}
+	for _, name := range secretVars {
+		base = append(base, name+"=sentinel")
+	}
+	base = append(base, "gItHuB_tOkEn=case-variant")
 	got := CleanEnv(base)
 	if !slices.Equal(got, []string{"PATH=/bin", "KEEP=1"}) {
 		t.Fatalf("CleanEnv = %q", got)

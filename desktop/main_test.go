@@ -53,3 +53,22 @@ func TestView(t *testing.T) {
 		})
 	}
 }
+
+func TestDesktopPollerStopsAndCannotRestart(t *testing.T) {
+	a := &desktopApp{}
+	a.startGameStatusPoller(&view.App{}, nil)
+	a.stopGameStatusPoller()
+
+	a.pollMu.Lock()
+	if a.pollCancel != nil || a.pollDone != nil || !a.pollStopped {
+		t.Errorf("poller state after stop: cancel=%t done=%t stopped=%t", a.pollCancel != nil, a.pollDone != nil, a.pollStopped)
+	}
+	a.pollMu.Unlock()
+
+	a.startGameStatusPoller(&view.App{}, nil)
+	a.pollMu.Lock()
+	defer a.pollMu.Unlock()
+	if a.pollCancel != nil || a.pollDone != nil {
+		t.Error("poller restarted after shutdown")
+	}
+}

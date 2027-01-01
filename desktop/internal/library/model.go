@@ -57,9 +57,11 @@ type Model struct {
 	byDir         map[string]PackInfo
 	lists         map[string]PackListResult
 	post          func(func())
-	watcher       Watcher
+	watcher       directoryWatcher
 	started       bool
+	stopped       bool
 	gen           int
+	packGen       map[string]uint64
 	listGen       int // changes when remembered lists are dropped
 	watchDisabled bool
 
@@ -81,6 +83,8 @@ func NewModel(eng engine.Engine, storePath string) *Model {
 		Table:    ui.NewSignal(f.Table),
 		byDir:    map[string]PackInfo{},
 		lists:    map[string]PackListResult{},
+		packGen:  map[string]uint64{},
+		watcher:  &Watcher{},
 		post:     func(fn func()) { fn() },
 	}
 }
@@ -110,6 +114,11 @@ func (m *Model) Start(post func(func())) {
 
 // Stop stops file watching.
 func (m *Model) Stop() {
+	m.watchMu.Lock()
+	defer m.watchMu.Unlock()
+	m.mu.Lock()
+	m.stopped = true
+	m.mu.Unlock()
 	m.watcher.Stop()
 }
 
@@ -180,6 +189,10 @@ func (m *Model) RefreshAllSync() {
 
 func (m *Model) refreshAll() {
 	m.mu.Lock()
+	if m.stopped {
+		m.mu.Unlock()
+		return
+	}
 	m.gen++
 	gen, send := m.gen, m.post
 	m.mu.Unlock()
@@ -211,7 +224,7 @@ func (m *Model) refreshAll() {
 
 	// Watched before anything is read, so that no change is missed in between.
 	m.mu.Lock()
-	if gen != m.gen {
+	if m.stopped || gen != m.gen {
 		m.mu.Unlock()
 		return
 	}
@@ -226,7 +239,7 @@ func (m *Model) refreshAll() {
 	}
 
 	m.mu.Lock()
-	if gen != m.gen {
+	if m.stopped || gen != m.gen {
 		m.mu.Unlock()
 		return
 	}
@@ -248,23 +261,44 @@ func (m *Model) refreshAll() {
 func (m *Model) isCurrent(gen int) bool {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	return gen == m.gen
+	return !m.stopped && gen == m.gen
 }
 
 // RefreshPack reloads one pack overview (and invalidates its list cache).
 func (m *Model) RefreshPack(dir string) {
 	dir = cleanAbs(dir)
-	go m.refreshPack(dir)
+	libraryGen, packGen, ok := m.beginPackRefresh(dir)
+	if ok {
+		go m.refreshPack(dir, libraryGen, packGen)
+	}
 }
 
 // RefreshPackSync reloads one pack synchronously. It is intended for tests.
 func (m *Model) RefreshPackSync(dir string) {
-	m.refreshPack(cleanAbs(dir))
+	dir = cleanAbs(dir)
+	libraryGen, packGen, ok := m.beginPackRefresh(dir)
+	if ok {
+		m.refreshPack(dir, libraryGen, packGen)
+	}
 }
 
-func (m *Model) refreshPack(dir string) {
+func (m *Model) beginPackRefresh(dir string) (int, uint64, bool) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.stopped {
+		return 0, 0, false
+	}
+	m.packGen[dir]++
+	return m.gen, m.packGen[dir], true
+}
+
+func (m *Model) refreshPack(dir string, libraryGen int, packGen uint64) {
 	ov, err := m.engine.Overview(dir)
 	m.mu.Lock()
+	if m.stopped || m.gen != libraryGen || m.packGen[dir] != packGen {
+		m.mu.Unlock()
+		return
+	}
 	info, ok := m.byDir[dir]
 	if !ok {
 		m.mu.Unlock()
@@ -281,9 +315,18 @@ func (m *Model) refreshPack(dir string) {
 	post := m.post
 	m.mu.Unlock()
 	post(func() {
+		if !m.isPackCurrent(dir, libraryGen, packGen) {
+			return
+		}
 		m.Packs.Set(packs)
 		m.Revision.Update(func(v int) int { return v + 1 })
 	})
+}
+
+func (m *Model) isPackCurrent(dir string, libraryGen int, packGen uint64) bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return !m.stopped && m.gen == libraryGen && m.packGen[dir] == packGen
 }
 
 func (m *Model) snapshotPacksLocked() []PackInfo {
@@ -345,6 +388,8 @@ func (m *Model) LoadWhy(dir, key string) (app.WhyResult, []model.Warning, error)
 
 // SetWatchDisabled disables file watching (useful for tests).
 func (m *Model) SetWatchDisabled(v bool) {
+	m.watchMu.Lock()
+	defer m.watchMu.Unlock()
 	m.mu.Lock()
 	m.watchDisabled = v
 	m.mu.Unlock()
@@ -357,7 +402,7 @@ func (m *Model) restartWatch(gen int) {
 	m.watchMu.Lock()
 	defer m.watchMu.Unlock()
 	m.mu.Lock()
-	if m.watchDisabled || gen != m.gen {
+	if m.stopped || m.watchDisabled || gen != m.gen {
 		m.mu.Unlock()
 		return
 	}

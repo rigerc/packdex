@@ -7,6 +7,7 @@ import (
 	"crypto/sha512"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -30,8 +31,22 @@ func (h gameHosts) RoundTrip(req *http.Request) (*http.Response, error) {
 	case "piston-meta.mojang.com", "piston-data.mojang.com", "resources.download.minecraft.net", "maven.neoforged.net":
 		req = req.Clone(req.Context())
 		req.URL.Scheme, req.URL.Host, req.Host = h.to.Scheme, h.to.Host, ""
+	case h.to.Host:
+	default:
+		return nil, errors.New("unexpected test HTTP host: " + req.URL.Host)
 	}
 	return http.DefaultTransport.RoundTrip(req)
+}
+
+func TestGameHostsRejectsUnexpectedHost(t *testing.T) {
+	to, err := url.Parse("http://127.0.0.1:1234")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = (gameHosts{to: to}).RoundTrip(httptest.NewRequest(http.MethodGet, "https://unexpected.example/test", nil))
+	if err == nil {
+		t.Fatal("unexpected host was allowed through to the network")
+	}
 }
 
 func gameServices(t *testing.T) *url.URL {

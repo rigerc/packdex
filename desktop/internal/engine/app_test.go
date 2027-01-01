@@ -1,8 +1,10 @@
 package engine
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -113,6 +115,26 @@ func TestEditEntryWritesTheManifestWithoutTheNetwork(t *testing.T) {
 }
 
 // A check of a pack with nothing to update is no error.
+func TestNormalizeCheckResultPreservesUpdatesAndUnrelatedErrors(t *testing.T) {
+	updates := app.UpdateResult{Check: true, Skipped: []app.Skipped{{Key: "mod", Reason: "pinned"}}}
+	warnings := []model.Warning{{Code: model.CodeNetwork, Message: "fallback"}}
+	got, gotWarnings, err := normalizeCheckResult(updates, warnings, &model.Error{Code: model.CodeUpdatesFound, Message: "updates"})
+	if err != nil || !reflect.DeepEqual(got, updates) || !reflect.DeepEqual(gotWarnings, warnings) {
+		t.Fatalf("updates found = %+v, %v, %v", got, gotWarnings, err)
+	}
+	versions := app.VersionsResult{Check: true, LoaderName: "neoforge"}
+	gotVersions, gotWarnings, err := normalizeCheckResult(versions, warnings, &model.Error{Code: model.CodeUpdatesFound, Message: "versions"})
+	if err != nil || !reflect.DeepEqual(gotVersions, versions) || !reflect.DeepEqual(gotWarnings, warnings) {
+		t.Fatalf("version updates found = %+v, %v, %v", gotVersions, gotWarnings, err)
+	}
+
+	failure := errors.New("offline")
+	got, gotWarnings, err = normalizeCheckResult(updates, warnings, failure)
+	if err != failure || !reflect.DeepEqual(got, updates) || !reflect.DeepEqual(gotWarnings, warnings) {
+		t.Fatalf("unrelated error = %+v, %v, %v", got, gotWarnings, err)
+	}
+}
+
 func TestUpdateCheckOfAPackWithoutEntries(t *testing.T) {
 	a := testEngine(t, "format = 1\n")
 	dir := t.TempDir()
