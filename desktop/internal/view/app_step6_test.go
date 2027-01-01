@@ -85,6 +85,7 @@ func TestViewPlayTriggersTaskAndShowsGame(t *testing.T) {
 	if len(snaps) == 0 || snaps[0].Status != tasks.StatusSucceeded {
 		t.Fatalf("task not succeeded: %+v", snaps)
 	}
+	v.TaskRev.Update(func(x int) int { return x + 1 }) // as the window does after a task
 	tt.Frame()
 	waitForText(t, tt, "Running")
 }

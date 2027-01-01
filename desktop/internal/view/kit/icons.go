@@ -30,6 +30,9 @@ var stopSVG []byte
 //go:embed icons/check.svg
 var checkSVG []byte
 
+//go:embed icons/close.svg
+var closeSVG []byte
+
 //go:embed icons/more.svg
 var moreSVG []byte
 
@@ -43,5 +46,6 @@ var (
 	IconPlay     = ui.MustParseSVG(playSVG)
 	IconStop     = ui.MustParseSVG(stopSVG)
 	IconCheck    = ui.MustParseSVG(checkSVG)
+	IconClose    = ui.MustParseSVG(closeSVG)
 	IconMore     = ui.MustParseSVG(moreSVG)
 )

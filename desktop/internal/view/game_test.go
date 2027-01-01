@@ -114,3 +114,61 @@ func TestGameOfNoPackIsEmpty(t *testing.T) {
 		t.Errorf("%+v", got)
 	}
 }
+
+func TestCrashIsPointedOutUntilItIsSeen(t *testing.T) {
+	w := newSweep(t, scene{name: "", fixture: "crashed-game", open: nil}, 1)
+	const strip = "The last game crashed: Create needs Flywheel 1.0 or later"
+	dir := w.v.Nav.Peek()
+	w.wait(strip)
+	w.click("See why")
+	w.wait("The last game did not end well")
+	w.click("Content")
+	w.wait("10 entries")
+	if w.tt.HasText(strip) {
+		t.Error("the strip stays after the crash was looked at")
+	}
+	w.v.Nav.Set("all")
+	w.settle()
+	w.wait("Crashed")
+
+	// The next game settles it.
+	w.skipEULA()
+	w.v.Nav.Set(dir)
+	w.settle()
+	w.click("Play")
+	w.wait("The game is running")
+	w.v.Nav.Set("all")
+	w.settle()
+	w.wait("Running")
+	if w.tt.HasText("Crashed") {
+		t.Errorf("still crashed: %q", w.tt.Texts())
+	}
+}
+
+func TestCrashCanBeDismissed(t *testing.T) {
+	w := newSweep(t, scene{name: "", fixture: "crashed-game", open: nil}, 1)
+	w.wait("See why")
+	w.click("Dismiss")
+	if w.tt.HasText("See why") {
+		t.Error("the strip stays after Dismiss")
+	}
+}
+
+func TestCrashOf(t *testing.T) {
+	failed := &app.GameEnd{Failed: true}
+	for name, c := range map[string]struct {
+		st     app.GameStatusResult
+		want   bool
+		reason string
+	}{
+		"never played":       {app.GameStatusResult{}, false, ""},
+		"ended well":         {app.GameStatusResult{Last: &app.GameEnd{}}, false, ""},
+		"failed":             {app.GameStatusResult{Last: failed, Reasons: []string{"a", "b"}}, true, "a"},
+		"a report":           {app.GameStatusResult{CrashReport: "x"}, true, ""},
+		"runs after a crash": {app.GameStatusResult{Running: true, Last: failed}, false, ""},
+	} {
+		if mark, got := crashOf(c.st); got != c.want || mark.Reason != c.reason {
+			t.Errorf("%s: %+v %v", name, mark, got)
+		}
+	}
+}

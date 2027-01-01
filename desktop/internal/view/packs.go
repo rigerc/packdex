@@ -182,11 +182,15 @@ func packLine(p library.PackInfo) string {
 	return strings.Join(append(parts, mods), " · ")
 }
 
-// packState says whether the lock of a pack is up to date.
-func packState(p library.PackInfo) (kit.Tone, string) {
+// packState says what the user should know of a pack first.
+func packState(p library.PackInfo, running, crashed bool) (kit.Tone, string) {
 	switch {
 	case p.Err != nil:
 		return kit.Bad, "Error"
+	case running:
+		return kit.Active, "Running"
+	case crashed:
+		return kit.Bad, "Crashed"
 	case !p.Overview.HasLock:
 		return kit.Attention, "Not locked yet"
 	case p.Overview.Stale:
@@ -196,9 +200,13 @@ func packState(p library.PackInfo) (kit.Tone, string) {
 	}
 }
 
-// packStatus shows the state of a pack, or that its game runs.
+// stateOf is packState for how the game of the pack is now, which it follows.
+func (a *App) stateOf(p library.PackInfo) (kit.Tone, string) {
+	return packState(p, a.running.Has(p.Dir), a.crashed(p.Dir))
+}
+
 func (a *App) packStatus(p library.PackInfo) {
-	ui.Show(func() bool { return a.running.Has(p.Dir) }, func() { kit.Status(kit.Active, "Running") }, func() { kit.Status(packState(p)) })
+	ui.Dynamic(func() { kit.Status(a.stateOf(p)) })
 }
 
 // packsTable shows the packs as a table, sorted by the column that the user
@@ -271,8 +279,8 @@ func (a *App) packColumns(l *launch, fit packsFit) []packColumn {
 		TableColumn: ui.TableColumn{Title: "Status", Width: 140, Sortable: true},
 		cell:        a.packStatus,
 		compare: func(x, y library.PackInfo) int {
-			toneX, textX := packState(x)
-			toneY, textY := packState(y)
+			toneX, textX := a.stateOf(x)
+			toneY, textY := a.stateOf(y)
 			return cmp.Or(cmp.Compare(toneX, toneY), cmp.Compare(textX, textY))
 		},
 	}

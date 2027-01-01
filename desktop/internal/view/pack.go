@@ -119,9 +119,36 @@ func (a *App) contentScreen(l *launch, game *ui.Async[gameInfo]) {
 	})
 }
 
+// crashStrip points at the crash of the last game until the user has looked at it
+// or dismisses it.
+func (c *content) crashStrip() {
+	a := c.a
+	unseen := func() bool {
+		mark, ok := a.crashes.Get()[c.dir]
+		return ok && a.seenCrashes.Get()[c.dir] != mark
+	}
+	ui.Show(unseen, func() {
+		ui.Row().Style(s.Width(s.Fill), s.Padding(10, 16, 0, 16), s.Gap(8), s.Align(s.Center), s.Shrink(0)).Children(func() {
+			ui.Icon(kit.IconWarning).Style(s.Width(18), s.Height(18), s.Shrink(0), s.TextColor(s.Palette.Danger))
+			ui.Text(func() string { return crashLine(a.crashes.Get()[c.dir]) }).
+				Style(s.Grow(1), s.MinWidth(0), s.MaxLines(2), s.TextColor(s.Palette.Danger)).TooltipTruncated()
+			ui.Button("See why").OnClick(func() { c.tab.Set(tabGame) })
+			ui.Button("Dismiss").OnClick(func() { a.seeCrash(c.dir) })
+		})
+	})
+}
+
+func crashLine(mark crashMark) string {
+	if mark.Reason == "" {
+		return "The last game crashed."
+	}
+	return "The last game crashed: " + mark.Reason
+}
+
 // contentPane is what the pack has, with the controls that narrow it.
 func (c *content) contentPane() {
 	ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.MinHeight(0)).Children(func() {
+		c.crashStrip()
 		c.au.taskStrip()
 		ui.Loading(func() {
 			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Align(s.Center), s.Justify(s.Center), s.Gap(8)).Children(func() {
@@ -147,6 +174,7 @@ func (c *content) banner(l *launch) {
 			p = library.PackInfo{Dir: c.dir}
 		}
 		name, running := p.DisplayName(), a.running.Has(c.dir)
+		tone, state := a.stateOf(p)
 		kit.Hero(name).Style(s.Width(s.Fill), s.Padding(14, 16), s.Gap(14), s.Align(s.Center), s.Shrink(0)).Children(func() {
 			kit.Tile(name, 52)
 			ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(3)).Children(func() {
@@ -155,8 +183,8 @@ func (c *content) banner(l *launch) {
 					if line := versionsLine(p.Overview); line != "" {
 						ui.Text(line).Style(s.SingleLine(true)).TooltipTruncated()
 					}
-					if tone, text := packState(p); ok && tone != kit.Good {
-						kit.Status(tone, text)
+					if ok && tone != kit.Good {
+						kit.Status(tone, state)
 					}
 				})
 			})
@@ -260,7 +288,12 @@ func (c *content) body() {
 					Limits(ui.SplitLimits{FirstMin: minListWidth, SecondMin: minDetailsWidth}).Style(fill)
 				return
 			}
+			// Here the list needs the room, so the details come with a choice.
 			ui.SplitVertical(c.a.detailsHeight, c.entries, c.details).Second().Label("Height of the details").
+				Collapsed(func() bool {
+					_, ok := findEntry(c.list.Get().List.Entries, c.selected.Get())
+					return !ok
+				}).
 				Limits(ui.SplitLimits{FirstMin: minListHeight, SecondMin: minDetailsHeight}).Style(fill)
 		})
 	})
@@ -288,8 +321,16 @@ func (c *content) entries() {
 				})
 		})
 		ui.Show(func() bool { return len(shown.Get()) == 0 }, c.noMatch, func() {
-			ui.List(shown, func(e app.ListEntry) string { return e.Key }, c.row).
-				Select(c.selected).SelectionColor(s.Palette.SurfacePressed).RowLabel(entryName).
+			list := ui.List(shown, func(e app.ListEntry) string { return e.Key }, c.row)
+			// The details may open over the row that was chosen.
+			ui.Watch(c.selected.Get, func(key, _ string) {
+				ui.AfterFrame(func() {
+					if i := slices.IndexFunc(shown.Peek(), func(e app.ListEntry) bool { return e.Key == key }); i >= 0 {
+						list.ScrollTo(i, 0)
+					}
+				})
+			})
+			list.Select(c.selected).SelectionColor(s.Palette.SurfacePressed).RowLabel(entryName).
 				Label("Content").Style(s.Width(s.Fill), s.Height(s.Fill), s.MinHeight(0))
 		})
 	})
@@ -417,6 +458,9 @@ func (c *content) entryDetails(e app.ListEntry) {
 			ui.Text(entryName(e)).Style(kit.Size(kit.Section), s.FontWeight(s.Semibold)).Role(ui.RoleHeading)
 			c.reason()
 		})
+		ui.Button("").Label("Close details").Tooltip("Close details").OnClick(func() { c.selected.Set("") }).
+			Style(s.Shrink(0), s.Padding(6), s.BorderWidth(0), s.Background(s.Palette.Background), s.Hover(s.Background(s.Palette.Surface))).
+			Children(func() { ui.Icon(kit.IconClose) })
 	})
 	c.au.entryActions(e)
 	ui.Column().Style(s.Width(s.Fill), s.Gap(10)).Children(func() {

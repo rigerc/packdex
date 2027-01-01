@@ -37,15 +37,24 @@ func TestNaturalCompare(t *testing.T) {
 }
 
 func TestPackState(t *testing.T) {
-	for want, p := range map[string]library.PackInfo{
-		"Error":            {Err: errors.New("no")},
-		"Not locked yet":   {},
-		"Lock out of date": {Overview: app.OverviewResult{HasLock: true, Stale: true}},
-		"Ready":            {Overview: app.OverviewResult{HasLock: true}},
+	good := library.PackInfo{Overview: app.OverviewResult{HasLock: true}}
+	stale := library.PackInfo{Overview: app.OverviewResult{HasLock: true, Stale: true}}
+	for _, c := range []struct {
+		pack             library.PackInfo
+		running, crashed bool
+		want             string
+		tone             kit.Tone
+	}{
+		{library.PackInfo{Err: errors.New("no")}, false, true, "Error", kit.Bad},
+		{library.PackInfo{}, false, false, "Not locked yet", kit.Attention},
+		{stale, false, false, "Lock out of date", kit.Attention},
+		{stale, false, true, "Crashed", kit.Bad},
+		{good, false, true, "Crashed", kit.Bad},
+		{good, true, true, "Running", kit.Active},
+		{good, false, false, "Ready", kit.Good},
 	} {
-		tone, got := packState(p)
-		if got != want || (tone == kit.Good) != (want == "Ready") {
-			t.Errorf("%q in tone %d, want %q", got, tone, want)
+		if tone, got := packState(c.pack, c.running, c.crashed); got != c.want || tone != c.tone {
+			t.Errorf("%+v: %q in tone %d, want %q in %d", c, got, tone, c.want, c.tone)
 		}
 	}
 }

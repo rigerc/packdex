@@ -142,3 +142,31 @@ func TestNewNameShowsInTheBanner(t *testing.T) {
 		t.Errorf("no banner: %+v %q", r, w.tt.Texts())
 	}
 }
+
+func TestNarrowWindowShowsDetailsOnlyOfAChoice(t *testing.T) {
+	w := newSweep(t, scene{name: "", fixture: "pack", open: nil}, 1)
+	w.tt.Resize(860, 560)
+	w.settle()
+	shownDetails := func() bool {
+		r, ok := w.tt.AccessByRole(ui.RoleScroll, "Details")
+		return ok && r.Bounds.H > 0
+	}
+	if shownDetails() {
+		t.Error("details of nothing take room from the list")
+	}
+	// The lowest row that shows is still there when the details open below it.
+	w.click("Faithful 32x")
+	if !shownDetails() {
+		t.Fatal("no details of the choice")
+	}
+	w.settle()
+	list, _ := w.tt.AccessByRole(ui.RoleList, "Content")
+	row, ok := w.tt.AccessByRole(ui.RoleListItem, "Faithful 32x")
+	if !ok || row.Bounds.Y+row.Bounds.H > list.Bounds.Y+list.Bounds.H+1 || row.Bounds.H < 30 {
+		t.Errorf("the chosen row is at %+v in the list at %+v", row.Bounds, list.Bounds)
+	}
+	w.click("Close details")
+	if shownDetails() {
+		t.Error("the details stay after Close")
+	}
+}

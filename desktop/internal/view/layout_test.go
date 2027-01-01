@@ -95,6 +95,8 @@ func scenes() []scene {
 		{"activity, busy", "busy", func(w *sweep) { w.v.Nav.Set("activity"); w.wait("Running") }},
 		{"activity, a task failed", "failed-task", func(w *sweep) { w.v.Nav.Set("activity"); w.wait("Failed") }},
 		{"game, never played", "pack", dialog("Game", "Not running")},
+		{"pack, its game crashed", "crashed-game", func(w *sweep) { w.wait("See why") }},
+		{"all packs, one crashed", "crashed-game", func(w *sweep) { w.v.Nav.Set("all"); w.wait("Crashed") }},
 		{"game, crashed", "crashed-game", dialog("Game", "Flywheel")},
 		{"game, running", "running-game", dialog("Game", "The game is running")},
 		{"all packs, one plays", "running-game", func(w *sweep) { w.v.Nav.Set("all"); w.wait("Running") }},

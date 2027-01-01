@@ -259,7 +259,7 @@ func (au *authoring) taskStrip() {
 			return
 		}
 		dismiss := func() { au.dismissed.Set(v.ID) }
-		ui.Row().Style(s.Width(s.Fill), s.Padding(0, 16, 10, 16), s.Gap(8), s.Align(s.Center)).Children(func() {
+		ui.Row().Style(s.Width(s.Fill), s.Padding(10, 16), s.Gap(8), s.Align(s.Center)).Children(func() {
 			switch v.Status {
 			case tasks.StatusWaiting, tasks.StatusRunning:
 				ui.Text(v.Kind.Label()+": "+v.Message).Style(s.Width(s.Fill), s.TextColor(s.Palette.TextMuted))

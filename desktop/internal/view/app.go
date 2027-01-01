@@ -4,6 +4,7 @@ package view
 import (
 	"context"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"strings"
@@ -47,6 +48,10 @@ type App struct {
 
 	// running are the folders of the packs whose game runs.
 	running *ui.Set[string]
+	// crashes are the packs whose last game did not end well, by their folders,
+	// and seenCrashes the ones of these that the user has looked at.
+	crashes     *ui.Signal[map[string]crashMark]
+	seenCrashes *ui.Signal[map[string]crashMark]
 
 	// Set by View() for polling.
 	Nav         *ui.Signal[string]
@@ -68,6 +73,8 @@ func New(lib *library.Model, eng engine.Engine, taskMgr *tasks.Manager) *App {
 		problem: ui.NewSignal(kit.Problem{}),
 
 		running:      ui.NewSet[string](),
+		crashes:      ui.NewSignalFunc(map[string]crashMark{}, maps.Equal[map[string]crashMark, map[string]crashMark]),
+		seenCrashes:  ui.NewSignalFunc(map[string]crashMark{}, maps.Equal[map[string]crashMark, map[string]crashMark]),
 		gamesRefresh: ui.NewSignal(0),
 
 		packOrder: ui.NewSignal(ui.SortOrder{Column: "Name"}),
@@ -255,11 +262,18 @@ func (a *App) sidebar(nav *ui.Signal[string], taskRev *ui.Signal[int]) {
 		ui.SidebarSection("Packs", nil, func() {
 			ui.For(a.Library.Packs, func(p library.PackInfo) string { return p.Dir }, func(p library.PackInfo) {
 				kit.SidebarTile(ui.SidebarItem(p.Dir, nil, p.DisplayName()), p.DisplayName()).Children(func() {
+					// On the accent of the chosen item only the color of its text can
+					// be read.
+					plain := func() bool { return nav.Get() != p.Dir }
 					ui.Show(func() bool { return a.running.Has(p.Dir) }, func() {
-						ui.Icon(kit.IconPlay).Label("Running").Tooltip("Running").Style(s.TextColor(s.Palette.Success), s.Shrink(0))
+						ui.Icon(kit.IconPlay).Label("Running").Tooltip("Running").Style(s.Shrink(0), s.When(plain, s.TextColor(s.Palette.Success)))
+					}, func() {
+						ui.Show(func() bool { return a.crashed(p.Dir) }, func() {
+							ui.Icon(kit.IconWarning).Label("Crashed").Tooltip("The last game crashed").Style(s.Shrink(0), s.When(plain, s.TextColor(s.Palette.Danger)))
+						})
 					})
 					if p.Err != nil {
-						ui.Icon(kit.IconWarning).Label("Error").Style(s.TextColor(s.Palette.Danger), s.Shrink(0))
+						ui.Icon(kit.IconWarning).Label("Error").Style(s.Shrink(0), s.When(plain, s.TextColor(s.Palette.Danger)))
 					}
 				})
 			})

@@ -4,9 +4,12 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
+	"time"
 
 	"github.com/egoist/mygo"
 	s "github.com/egoist/mygo/style"
@@ -46,41 +49,94 @@ func (a *App) readGame(dir string) gameInfo {
 	return info
 }
 
-// watchGames keeps which games run up to date: after a task, when the packs
+// crashMark is a game that did not end well: when that was, and the first reason
+// of it, if one is known.
+type crashMark struct {
+	Ended  time.Time
+	Reason string
+}
+
+// crashOf is the crash that a status tells of.
+func crashOf(st app.GameStatusResult) (crashMark, bool) {
+	failed := st.Last != nil && st.Last.Failed || st.CrashReport != "" || len(st.Reasons) > 0
+	if st.Running || !failed {
+		return crashMark{}, false
+	}
+	var mark crashMark
+	if st.Last != nil {
+		mark.Ended = st.Last.Ended
+	}
+	if len(st.Reasons) > 0 {
+		mark.Reason = st.Reasons[0]
+	}
+	return mark, true
+}
+
+// crashed reports whether the last game of a pack did not end well, and follows
+// it. The next game that is played settles it.
+func (a *App) crashed(dir string) bool {
+	_, ok := a.crashes.Get()[dir]
+	return ok
+}
+
+// seeCrash remembers that the user has looked at the crash of a pack, which needs
+// no more pointing out on its screen.
+func (a *App) seeCrash(dir string) {
+	if mark, ok := a.crashes.Peek()[dir]; ok {
+		seen := maps.Clone(a.seenCrashes.Peek())
+		seen[dir] = mark
+		a.seenCrashes.Set(seen)
+	}
+}
+
+// noteGame keeps what the status of the game of a pack says of it.
+func (a *App) noteGame(dir string, st app.GameStatusResult) {
+	if st.Running {
+		a.running.Add(dir)
+	} else {
+		a.running.Delete(dir)
+	}
+	crashes := maps.Clone(a.crashes.Peek())
+	if mark, ok := crashOf(st); ok {
+		crashes[dir] = mark
+	} else {
+		delete(crashes, dir)
+	}
+	a.crashes.Set(crashes)
+}
+
+// watchGames keeps how the games are up to date: after a task, when the packs
 // change, and when shown or gamesRefresh says so.
 func (a *App) watchGames(transitions *ui.Memo[int], shown *ui.Async[gameInfo]) {
 	all := ui.NewAsync(func() [3]int {
 		return [3]int{a.gamesRefresh.Get(), transitions.Get(), a.Library.Revision.Get()}
-	}, func(ctx context.Context, _ [3]int) (map[string]bool, error) {
-		running := map[string]bool{}
+	}, func(ctx context.Context, _ [3]int) (map[string]app.GameStatusResult, error) {
+		games := map[string]app.GameStatusResult{}
 		for _, p := range a.Library.PacksSnapshot() {
 			if ctx.Err() != nil || a.Engine == nil {
 				break
 			}
 			// One that cannot be asked is not known to run; its own screen says why.
-			if st, err := a.Engine.GameStatus(p.Dir); err == nil && st.Running {
-				running[p.Dir] = true
+			if st, err := a.Engine.GameStatus(p.Dir); err == nil {
+				games[p.Dir] = st
 			}
 		}
-		return running, nil
+		return games, nil
 	})
-	ui.WatchFunc(all.Get, func(running, _ map[string]bool) {
-		for _, dir := range a.running.Keys() {
-			if !running[dir] {
-				a.running.Delete(dir)
+	ui.WatchFunc(all.Get, func(games, _ map[string]app.GameStatusResult) {
+		for _, dir := range append(a.running.Keys(), slices.Collect(maps.Keys(a.crashes.Peek()))...) {
+			if _, ok := games[dir]; !ok {
+				a.noteGame(dir, app.GameStatusResult{})
 			}
 		}
-		for dir := range running {
-			a.running.Add(dir)
+		for dir, st := range games {
+			a.noteGame(dir, st)
 		}
 	}, nil)
 	ui.WatchFunc(shown.Get, func(now, _ gameInfo) {
-		switch {
-		case now.Dir == "" || now.Err != nil:
-		case now.Status.Running:
-			a.running.Add(now.Dir)
-		default:
-			a.running.Delete(now.Dir)
+		if now.Dir != "" && now.Err == nil {
+			a.noteGame(now.Dir, now.Status)
+			a.seeCrash(now.Dir) // its reason shows
 		}
 	}, nil)
 }
@@ -201,6 +257,7 @@ func (a *App) cancelStart(dir string) {
 // gameState says how the game is, or how the last one ended and why.
 func (a *App) gameState(info gameInfo) {
 	st := info.Status
+	_, crashed := crashOf(st)
 	switch {
 	case info.Err != nil:
 		kit.ErrorBlock(func() kit.Problem { return kit.ProblemOf(info.Err) })
@@ -214,7 +271,7 @@ func (a *App) gameState(info gameInfo) {
 				ui.Text("Since " + st.Started.Local().Format(timeLayout)).Style(kit.Muted)
 			}
 		})
-	case st.Last != nil && st.Last.Failed || st.CrashReport != "" || len(st.Reasons) > 0:
+	case crashed:
 		a.gameFailed(st)
 	case st.Last != nil:
 		text, _ := lastGame(st.Last)
