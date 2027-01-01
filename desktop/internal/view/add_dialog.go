@@ -2,13 +2,17 @@ package view
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"slices"
 	"strings"
+	"time"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"github.com/rigerc/packdex/internal/app"
+	"github.com/rigerc/packdex/internal/httpx"
 	"github.com/rigerc/packdex/internal/loader"
 	"github.com/rigerc/packdex/internal/model"
 
@@ -18,6 +22,33 @@ import (
 // searchPageSize is how many results one request asks for. The platforms give
 // 50 to 100 at most, so "More results" runs out at about that many.
 const searchPageSize = 20
+
+const searchRateLimitCooldown = 3 * time.Second
+
+func isRateLimited(err error) bool {
+	if model.CodeOf(err) == model.CodeRateLimited {
+		return true
+	}
+	var se *httpx.StatusError
+	return errors.As(err, &se) && se.Status == 429
+}
+
+func searchProblem(err error) kit.Problem {
+	p := kit.ProblemOf(err)
+	if !isRateLimited(err) {
+		return p
+	}
+	if p.Hint == "" {
+		p.Hint = "Wait a moment, then try again."
+	}
+	if model.CodeOf(err) != model.CodeRateLimited {
+		p.Message = "Rate limited by the mod source."
+	}
+	if p.Message == "" {
+		p.Message = "Rate limited by the mod source."
+	}
+	return p
+}
 
 // searchKey is one request for results: what to look for, which page of it, and
 // a number that asks again for the same words.
@@ -40,9 +71,10 @@ func addSourceLabel(choice string) string {
 
 // searchPage answers a searchKey.
 type searchPage struct {
-	Key  searchKey
-	Hits []app.SearchHit
-	Err  error
+	Key      searchKey
+	Hits     []app.SearchHit
+	Warnings []model.Warning
+	Err      error
 }
 
 // previewKey names what a preview is about: the type, and the references of the
@@ -118,6 +150,179 @@ func ratingLine(r *app.Rating) string {
 	return fmt.Sprintf("★ %.1f (%d) · %s: %s", r.Score, r.Count, r.Attribution, r.URL)
 }
 
+func mergeSearchHits(existing, incoming []app.SearchHit) []app.SearchHit {
+	out := append([]app.SearchHit{}, existing...)
+	for _, h := range incoming {
+		merged := false
+		for i := range out {
+			if canMergeSearchHits(out[i], h) {
+				out[i] = mergeSearchHit(out[i], h)
+				merged = true
+				break
+			}
+		}
+		if !merged {
+			out = append(out, h)
+		}
+	}
+	return out
+}
+
+func canMergeSearchHits(a, b app.SearchHit) bool {
+	if a.Type != "" && b.Type != "" && a.Type != b.Type {
+		return false
+	}
+	if a.ModrinthID != "" && b.ModrinthID != "" && a.ModrinthID != b.ModrinthID {
+		return false
+	}
+	if a.CurseForgeID != "" && b.CurseForgeID != "" && a.CurseForgeID != b.CurseForgeID {
+		return false
+	}
+	if a.ModrinthID != "" && b.ModrinthID != "" {
+		return true
+	}
+	if a.CurseForgeID != "" && b.CurseForgeID != "" {
+		return true
+	}
+	return sameProjectHeuristic(a, b)
+}
+
+func sameProjectHeuristic(a, b app.SearchHit) bool {
+	aMR, aCF := a.ModrinthID != "", a.CurseForgeID != ""
+	bMR, bCF := b.ModrinthID != "", b.CurseForgeID != ""
+	crossPlatform := (aMR && !aCF && bCF && !bMR) || (aCF && !aMR && bMR && !bCF)
+	if !crossPlatform {
+		return false
+	}
+	as, bs := normIdent(a.Slug), normIdent(b.Slug)
+	if as != "" && as == bs {
+		return true
+	}
+	an, bn := normIdent(a.Name), normIdent(b.Name)
+	return an != "" && an == bn
+}
+
+func mergeSearchHit(a, b app.SearchHit) app.SearchHit {
+	out := a
+	if out.ModrinthID == "" {
+		out.ModrinthID = b.ModrinthID
+	}
+	if out.CurseForgeID == "" {
+		out.CurseForgeID = b.CurseForgeID
+	}
+	out.From = unionStrings(out.From, b.From)
+	if out.Name == "" {
+		out.Name = b.Name
+	}
+	if out.Slug == "" {
+		out.Slug = b.Slug
+	}
+	if out.Summary == "" {
+		out.Summary = b.Summary
+	}
+	if out.PageURL == "" {
+		out.PageURL = b.PageURL
+	}
+	if out.IconURL == "" {
+		out.IconURL = b.IconURL
+	}
+	if b.Downloads > out.Downloads {
+		out.Downloads = b.Downloads
+	}
+	if out.Rating == nil {
+		out.Rating = b.Rating
+	}
+	if out.Type == "" {
+		out.Type = b.Type
+	}
+	return out
+}
+
+func unionStrings(a, b []string) []string {
+	out := append([]string{}, a...)
+	for _, s := range b {
+		if slices.Contains(out, s) {
+			continue
+		}
+		out = append(out, s)
+	}
+	return out
+}
+
+func normIdent(s string) string {
+	s = strings.TrimSpace(strings.ToLower(s))
+	if s == "" {
+		return ""
+	}
+	var b strings.Builder
+	dash := false
+	for _, r := range s {
+		isWord := (r >= 'a' && r <= 'z') || (r >= '0' && r <= '9')
+		if isWord {
+			b.WriteRune(r)
+			dash = false
+			continue
+		}
+		if !dash {
+			b.WriteByte('-')
+			dash = true
+		}
+	}
+	return strings.Trim(b.String(), "-")
+}
+
+func (au *authoring) packEntries() []app.ListEntry {
+	if au == nil || au.entries == nil {
+		return nil
+	}
+	return au.entries()
+}
+
+func installedInPack(hit app.SearchHit, entries []app.ListEntry, typ model.Type) bool {
+	for _, e := range entries {
+		if e.Type != typ {
+			continue
+		}
+		if hit.ModrinthID != "" && e.ModrinthID != "" && hit.ModrinthID == e.ModrinthID {
+			return true
+		}
+		if hit.CurseForgeID != "" && e.CurseForgeID != "" && hit.CurseForgeID == e.CurseForgeID {
+			return true
+		}
+	}
+	return false
+}
+
+func selectedAddRefs(chosen *ui.Set[string], hits []app.SearchHit, entries []app.ListEntry, typ model.Type) []string {
+	refs := make([]string, 0, chosen.Len())
+	for _, ref := range sortedKeys(chosen) {
+		h, ok := findHitByRef(hits, ref)
+		if !ok || installedInPack(h, entries, typ) {
+			continue
+		}
+		refs = append(refs, ref)
+	}
+	return refs
+}
+
+func findHitByRef(hits []app.SearchHit, ref string) (app.SearchHit, bool) {
+	for _, h := range hits {
+		if hitRef(h) == ref {
+			return h, true
+		}
+	}
+	return app.SearchHit{}, false
+}
+
+func pruneInstalled(chosen *ui.Set[string], hits []app.SearchHit, entries []app.ListEntry, typ model.Type) {
+	for _, h := range hits {
+		ref := hitRef(h)
+		if chosen.Has(ref) && installedInPack(h, entries, typ) {
+			chosen.Delete(ref)
+		}
+	}
+}
+
 // addDialog searches the platforms, shows what adding the chosen projects would
 // do, and adds them.
 func (au *authoring) addDialog() {
@@ -128,7 +333,9 @@ func (au *authoring) addDialog() {
 		source := ui.NewSignal(addSources[0])
 		search := ui.NewSignal(searchKey{Type: addTypes[0], Source: addSources[0]})
 		hits := ui.NewSignalFunc[[]app.SearchHit](nil, nil)
+		searchWarnings := ui.NewSignalFunc[[]model.Warning](nil, nil)
 		more := ui.NewSignal(false)
+		lastRateLimit := ui.NewSignal(time.Time{})
 		chosen := ui.NewSet[string]()
 
 		page := ui.NewAsync(search.Get, func(ctx context.Context, k searchKey) (searchPage, error) {
@@ -142,44 +349,75 @@ func (au *authoring) addDialog() {
 			res, err := au.a.Engine.Search(ctx, au.dir, app.SearchOptions{
 				Query: k.Query, Type: typeOfChoice(k.Type), Source: src, Limit: searchPageSize, Offset: k.Page * searchPageSize,
 			})
-			return searchPage{Key: k, Hits: res.Hits, Err: err}, nil
+			return searchPage{Key: k, Hits: res.Hits, Warnings: res.Warnings, Err: err}, nil
 		})
 		ui.WatchFunc(page.Get, func(p, _ searchPage) {
 			if p.Err != nil {
+				if isRateLimited(p.Err) {
+					lastRateLimit.Set(time.Now())
+				}
 				more.Set(false)
 				if p.Key.Page == 0 {
 					hits.Set(nil) // they answer another question, maybe of another type
+					searchWarnings.Set(nil)
 				}
 				return
 			}
 			if p.Key.Page == 0 {
-				hits.Set(p.Hits)
+				hits.Set(mergeSearchHits(nil, p.Hits))
+				searchWarnings.Set(p.Warnings)
 			} else {
-				hits.Update(func(h []app.SearchHit) []app.SearchHit { return append(append([]app.SearchHit{}, h...), p.Hits...) })
+				hits.Update(func(h []app.SearchHit) []app.SearchHit { return mergeSearchHits(h, p.Hits) })
+				if len(p.Warnings) > 0 {
+					searchWarnings.Set(p.Warnings)
+				}
 			}
+			pruneInstalled(chosen, hits.Peek(), au.packEntries(), typeOfChoice(kind.Peek()))
 			more.Set(len(p.Hits) == searchPageSize)
 		}, nil)
 
-		look := func() {
+		searchNow := func(force bool) {
+			if t := lastRateLimit.Peek(); !t.IsZero() && time.Since(t) < searchRateLimitCooldown {
+				return
+			}
+			next := searchKey{Query: strings.TrimSpace(query.Get()), Type: kind.Get(), Source: source.Get()}
+			prev := search.Peek()
+			if !force && next.Query == prev.Query && next.Type == prev.Type && next.Source == prev.Source {
+				return
+			}
 			chosen.Clear()
 			more.Set(false)
-			prev := search.Peek()
-			search.Set(searchKey{Query: strings.TrimSpace(query.Get()), Type: kind.Get(), Source: source.Get(), Again: prev.Again + 1})
+			searchWarnings.Set(nil)
+			next.Again = prev.Again + 1
+			search.Set(next)
+		}
+		look := func() { searchNow(true) }
+		retry := func() {
+			if t := lastRateLimit.Peek(); !t.IsZero() && time.Since(t) < searchRateLimitCooldown {
+				return
+			}
+			k := search.Peek()
+			k.Again++
+			search.Set(k)
 		}
 		ui.Watch(kind.Get, func(k, _ string) {
 			if k != search.Peek().Type {
-				look()
+				searchNow(false)
 			}
 		})
 		ui.Watch(source.Get, func(v, _ string) {
 			if v != search.Peek().Source {
-				look()
+				searchNow(false)
 			}
 		})
 
 		key := ui.NewMemo(func() previewKey {
-			return previewKey{Type: kind.Get(), Refs: strings.Join(sortedKeys(chosen), "\x00")}
+			refs := selectedAddRefs(chosen, hits.Get(), au.packEntries(), typeOfChoice(kind.Get()))
+			return previewKey{Type: kind.Get(), Refs: strings.Join(refs, "\x00")}
 		})
+		ui.WatchFunc(func() int { return chosen.Len() }, func(_, _ int) {
+			pruneInstalled(chosen, hits.Peek(), au.packEntries(), typeOfChoice(kind.Peek()))
+		}, nil)
 		preview := ui.NewAsync(key.Get, func(ctx context.Context, k previewKey) (addPreview, error) {
 			if k.Refs == "" || au.a.Engine == nil {
 				return addPreview{Key: k}, nil
@@ -190,7 +428,8 @@ func (au *authoring) addDialog() {
 			return addPreview{Key: k, Result: res, Warnings: warnings, Err: err}, nil
 		})
 		canAdd := func() bool {
-			if chosen.Len() == 0 {
+			refs := selectedAddRefs(chosen, hits.Get(), au.packEntries(), typeOfChoice(kind.Get()))
+			if len(refs) == 0 {
 				return false
 			}
 			p := preview.Get()
@@ -224,18 +463,38 @@ func (au *authoring) addDialog() {
 						switch {
 						case p.Key != search.Get():
 						case p.Err != nil:
-							kit.ErrorBlock(func() kit.Problem { return kit.ProblemOf(p.Err) })
+							kit.ErrorBlock(func() kit.Problem { return searchProblem(p.Err) }, func() {
+								ui.Button("Try again").OnClick(retry)
+							})
 						case len(hits.Get()) == 0:
 							ui.Text("Nothing found.").Style(kit.Muted)
 						}
 					})
 				})
+				ui.Dynamic(func() {
+					warnings := searchWarnings.Get()
+					if len(hits.Get()) == 0 || len(warnings) == 0 {
+						return
+					}
+					ui.Column().Style(s.Gap(2)).Children(func() {
+						for _, w := range warnings {
+							w := w
+							ui.Text(w.Message).Style(kit.Size(kit.Caption), s.TextColor(s.Palette.Warning))
+						}
+					})
+				})
 				ui.List(hits.Get, hitRef, func(h app.SearchHit, r ui.ListRow) {
+					installed := installedInPack(h, au.packEntries(), typeOfChoice(kind.Peek()))
 					ui.Row().Style(s.Width(s.Fill), s.Padding(8), s.Gap(10), s.Align(s.Center)).Children(func() {
 						kit.Check(r.Selected)
 						kit.Letter(valueOr(h.Name, h.Slug), 34)
 						ui.Column().Style(s.Width(s.Fill), s.Gap(2)).Children(func() {
-							ui.Text(valueOr(h.Name, h.Slug)).Style(s.FontWeight(s.Semibold))
+							ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
+								ui.Text(valueOr(h.Name, h.Slug)).Style(s.FontWeight(s.Semibold))
+								if installed {
+									ui.Text("Already in pack").Style(kit.Size(kit.Caption), s.TextColor(s.Palette.TextMuted))
+								}
+							})
 							ui.Text(hitLine(h)).Style(kit.Size(kit.Caption), s.TextColor(s.Palette.TextMuted))
 							if h.Summary != "" {
 								ui.Text(h.Summary).Style(kit.Size(kit.Caption))
@@ -251,6 +510,9 @@ func (au *authoring) addDialog() {
 			ui.Show(more.Get, func() {
 				ui.Row().Children(func() {
 					ui.Button("More results").OnClick(func() {
+						if t := lastRateLimit.Peek(); !t.IsZero() && time.Since(t) < searchRateLimitCooldown {
+							return
+						}
 						k := search.Peek()
 						k.Page++
 						search.Set(k)
@@ -263,11 +525,14 @@ func (au *authoring) addDialog() {
 
 			ui.Row().Style(s.Gap(8), s.Justify(s.End), s.Align(s.Center)).Children(func() {
 				ui.Button("Cancel").OnClick(func() { au.addOpen.Set(false) })
-				ui.PrimaryButton(func() string { return withCount("Add", chosen.Len()) }).Disabled(func() bool { return !canAdd() }).OnClick(func() {
-					if !canAdd() {
+				ui.PrimaryButton(func() string {
+					return withCount("Add", len(selectedAddRefs(chosen, hits.Get(), au.packEntries(), typeOfChoice(kind.Get()))))
+				}).Disabled(func() bool { return !canAdd() }).OnClick(func() {
+					refs := selectedAddRefs(chosen, hits.Get(), au.packEntries(), typeOfChoice(kind.Peek()))
+					if len(refs) == 0 {
 						return
 					}
-					refs, typ := sortedKeys(chosen), typeOfChoice(kind.Peek())
+					typ := typeOfChoice(kind.Peek())
 					au.addOpen.Set(false)
 					au.submitAdd(refs, typ)
 				})

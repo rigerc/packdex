@@ -30,6 +30,7 @@ type authoring struct {
 
 	// entry finds an entry of the pack that the screen lists.
 	entry       func(key string) (app.ListEntry, bool)
+	entries     func() []app.ListEntry
 	afterRemove func([]string)
 
 	addOpen      *ui.Signal[bool]

@@ -10,6 +10,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/rigerc/packdex/internal/app"
+	"github.com/rigerc/packdex/internal/httpx"
 	"github.com/rigerc/packdex/internal/model"
 
 	"github.com/rigerc/packdex/desktop/internal/engine"
@@ -211,6 +212,180 @@ func TestAddModsMoreResultsAsksForTheNextPage(t *testing.T) {
 	if f.tt.HasText("More results") {
 		t.Error("More results stays after a short page")
 	}
+}
+
+func TestAddModsDedupesSamePageAndMoreResults(t *testing.T) {
+	f := newAuthoringFixture(t)
+	// Raw page is full (so More results shows) but contains duplicates that merge down.
+	page0 := []app.SearchHit{
+		{Name: "Sodium SR", Slug: "sodium", Type: model.TypeMod, ModrinthID: "mr-sodium", From: []string{"modrinth"}, Downloads: 100},
+		{Name: "Sodium SR", Slug: "sodium", Type: model.TypeMod, CurseForgeID: "cf-sodium", From: []string{"curseforge"}, Downloads: 200},
+		{Name: "Phosphor", Slug: "phosphor", Type: model.TypeMod, ModrinthID: "mr-phosphor", From: []string{"modrinth"}},
+	}
+	for len(page0) < searchPageSize {
+		page0 = append(page0, app.SearchHit{Name: "Phosphor", Slug: "phosphor", Type: model.TypeMod, ModrinthID: "mr-phosphor", From: []string{"modrinth"}})
+	}
+	f.eng.SearchFn = func(_ context.Context, _ string, o app.SearchOptions) (app.SearchResult, error) {
+		if o.Offset == 0 {
+			return app.SearchResult{Hits: page0}, nil
+		}
+		return app.SearchResult{Hits: []app.SearchHit{
+			{Name: "Sodium SR", Slug: "sodium", Type: model.TypeMod, ModrinthID: "mr-sodium", From: []string{"modrinth"}},
+			{Name: "Lithium SR", Slug: "lithium", Type: model.TypeMod, ModrinthID: "mr-lithium", From: []string{"modrinth"}},
+		}}, nil
+	}
+	f.click("Add…")
+	waitForText(t, f.tt, "Sodium SR")
+	waitForText(t, f.tt, "Modrinth, CurseForge")
+	sodiums := 0
+	for _, txt := range f.tt.Texts() {
+		if txt == "Sodium SR" {
+			sodiums++
+		}
+	}
+	if sodiums != 2 {
+		t.Fatalf("Sodium SR shown %d times on first page, want 2 (one row); texts=%v", sodiums, f.tt.Texts())
+	}
+
+	f.click("More results")
+	f.wantCalls("Search", 2)
+	waitForText(t, f.tt, "Lithium SR")
+	sodiums = 0
+	for _, txt := range f.tt.Texts() {
+		if txt == "Sodium SR" {
+			sodiums++
+		}
+	}
+	if sodiums != 2 {
+		t.Fatalf("Sodium SR shown %d times after more results, want 2 (one row); texts=%v", sodiums, f.tt.Texts())
+	}
+}
+
+func TestAddModsMarksInstalledAndDoesNotAdd(t *testing.T) {
+	pack := myPack(
+		app.ListEntry{Key: "sodium", Type: model.TypeMod, Name: "Sodium", Version: "0.6.0", Source: model.Modrinth, Locked: true, ModrinthID: "mr-sodium", CurseForgeID: "cf-sodium"},
+	)
+	a := libraryOf(t, pack)
+	v := New(a.Library, a.Engine, a.Tasks)
+	tt := ui.NewTester(func() { v.View() }, 1100, 720)
+	tt.Frame()
+	f := &authoringFixture{t: t, dir: a.Dirs[0], eng: a.Engine, mgr: a.Tasks, view: v, tt: tt}
+	waitForText(t, tt, "My Pack")
+	if err := tt.Click("My Pack"); err != nil {
+		t.Fatalf("open the pack: %v", err)
+	}
+	waitForText(t, tt, "Sodium")
+
+	f.eng.SearchFn = func(context.Context, string, app.SearchOptions) (app.SearchResult, error) {
+		return app.SearchResult{Hits: []app.SearchHit{
+			{Name: "Sodium from search", Slug: "sodium", Type: model.TypeMod, ModrinthID: "mr-sodium", From: []string{"modrinth"}},
+			{Name: "Iris", Slug: "iris", Type: model.TypeMod, ModrinthID: "mr-iris", From: []string{"modrinth"}},
+		}}, nil
+	}
+	f.eng.AddFn = func(_ context.Context, _ string, o app.AddOptions) (app.AddResult, []model.Warning, error) {
+		return app.AddResult{DryRun: o.DryRun, Changes: []app.Change{{Key: "iris", Name: "Iris", Action: app.ActionAdded, To: "1.0"}}}, nil, nil
+	}
+
+	f.click("Add…")
+	waitForText(t, f.tt, "Already in pack")
+	waitForText(t, f.tt, "Sodium from search")
+	waitForText(t, f.tt, "Iris")
+
+	f.click("Sodium from search")
+	time.Sleep(50 * time.Millisecond)
+	f.tt.Frame()
+	if !f.tt.HasText("Choose projects to see what adding them changes") {
+		t.Fatalf("installed hit should not be previewed; texts=%v", f.tt.Texts())
+	}
+	if got := f.eng.CallsOf("Add"); len(got) != 0 {
+		t.Fatalf("installed hit triggered add preview: %v", got)
+	}
+
+	f.click("Iris")
+	waitForText(t, f.tt, "What this adds")
+	f.wantCalls("Add", 1)
+	f.click("Add 1")
+	task := f.finished()
+	if task.Kind != tasks.KindAdd || task.Status != tasks.StatusSucceeded {
+		t.Fatalf("task = %+v", task)
+	}
+	calls := f.eng.CallsOf("Add")
+	if calls[len(calls)-1] != "Add "+f.dir+" mr:mr-iris dry=false" {
+		t.Fatalf("add calls = %v", calls)
+	}
+}
+
+func TestAddModsRateLimitShowsMessageAndRetry(t *testing.T) {
+	f := newAuthoringFixture(t)
+	f.eng.SearchFn = func(_ context.Context, _ string, _ app.SearchOptions) (app.SearchResult, error) {
+		if len(f.eng.CallsOf("Search")) == 1 {
+			return app.SearchResult{}, &httpx.StatusError{Status: 429, Host: "api.modrinth.com"}
+		}
+		return app.SearchResult{Hits: []app.SearchHit{{Name: "Sodium", Slug: "sodium", ModrinthID: "mr-sodium", From: []string{"modrinth"}}}}, nil
+	}
+	f.click("Add…")
+	waitForText(t, f.tt, "Rate limited by the mod source.")
+	waitForText(t, f.tt, "Wait a moment, then try again.")
+	waitForText(t, f.tt, "Try again")
+	// Retry is guarded during the cooldown.
+	f.click("Try again")
+	time.Sleep(50 * time.Millisecond)
+	f.tt.Frame()
+	if got := len(f.eng.CallsOf("Search")); got != 1 {
+		t.Fatalf("retry spammed during cooldown: %d calls", got)
+	}
+	time.Sleep(searchRateLimitCooldown + 50*time.Millisecond)
+	f.click("Try again")
+	f.wantCalls("Search", 2)
+	waitForText(t, f.tt, "Sodium")
+}
+
+func TestAddModsRateLimitOnMoreResultsKeepsHits(t *testing.T) {
+	f := newAuthoringFixture(t)
+	// Full raw page so More results shows, but only a few unique items remain.
+	full := []app.SearchHit{
+		{Name: "Mod Aa", Slug: "mod-aa", ModrinthID: "IDaa", From: []string{"modrinth"}},
+		{Name: "Mod Ab", Slug: "mod-ab", ModrinthID: "IDab", From: []string{"modrinth"}},
+	}
+	for len(full) < searchPageSize {
+		full = append(full, app.SearchHit{Name: "Mod Aa", Slug: "mod-aa", ModrinthID: "IDaa", From: []string{"modrinth"}})
+	}
+	f.eng.SearchFn = func(_ context.Context, _ string, o app.SearchOptions) (app.SearchResult, error) {
+		if o.Offset == 0 {
+			return app.SearchResult{Hits: full}, nil
+		}
+		if len(f.eng.CallsOf("Search")) == 2 {
+			return app.SearchResult{}, &model.Error{Code: model.CodeRateLimited, Message: "CurseForge refuses more requests for now", Hint: "Wait a little, then retry"}
+		}
+		return app.SearchResult{Hits: []app.SearchHit{{Name: "Last one", Slug: "last", ModrinthID: "IDlast", From: []string{"modrinth"}}}}, nil
+	}
+	f.click("Add…")
+	waitForText(t, f.tt, "Mod Aa")
+	waitForText(t, f.tt, "More results")
+	f.click("More results")
+	waitForText(t, f.tt, "CurseForge refuses more requests for now")
+	// Existing hits are still visible.
+	waitForText(t, f.tt, "Mod Aa")
+	waitForText(t, f.tt, "Try again")
+
+	time.Sleep(searchRateLimitCooldown + 50*time.Millisecond)
+	f.click("Try again")
+	f.wantCalls("Search", 3)
+	waitForText(t, f.tt, "Last one")
+	waitForText(t, f.tt, "Mod Aa")
+}
+
+func TestAddModsShowsPartialSourceWarning(t *testing.T) {
+	f := newAuthoringFixture(t)
+	f.eng.SearchFn = func(_ context.Context, _ string, _ app.SearchOptions) (app.SearchResult, error) {
+		return app.SearchResult{
+			Hits:     []app.SearchHit{{Name: "Sodium", Slug: "sodium", ModrinthID: "mr-sodium", From: []string{"modrinth"}}},
+			Warnings: []model.Warning{{Code: model.CodePlatform, Message: "search on curseforge failed: rate limited"}},
+		}, nil
+	}
+	f.click("Add…")
+	waitForText(t, f.tt, "Sodium")
+	waitForText(t, f.tt, "search on curseforge failed: rate limited")
 }
 
 func TestUpdateShowsTheChangesBeforeMakingThem(t *testing.T) {
