@@ -104,18 +104,25 @@ func (a *App) contentScreen(l *launch, game *ui.Async[gameInfo]) {
 		}
 	})
 
-	ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.MinHeight(0)).Children(func() {
-		c.banner(l)
-		a.problemBanner()
-		// What cannot be read cannot be changed either.
-		ui.Show(func() bool {
-			_ = a.Library.Packs.Get()
-			p, _ := a.packByDir(dir)
-			return p.Err == nil
-		}, c.tabs)
-		ui.Divider()
-		c.au.dialogs()
-		ui.Show(func() bool { return c.tab.Get() == tabGame }, func() { a.gamePane(dir, game) }, c.contentPane)
+	// The lists of a pack are on a panel of their own, set into the window.
+	panel := s.Of(
+		s.Width(s.Fill), s.Height(s.Fill), s.MinHeight(0), s.Background(s.Palette.Background),
+		s.BorderWidth(1), s.BorderColor(s.Palette.Border), s.Radius(12), s.Overflow(s.Clip),
+	)
+	ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.MinHeight(0), s.Padding(8, 8, 8, 0)).Children(func() {
+		ui.Column().Style(panel).Children(func() {
+			c.banner(l)
+			a.problemBanner()
+			// What cannot be read cannot be changed either.
+			ui.Show(func() bool {
+				_ = a.Library.Packs.Get()
+				p, _ := a.packByDir(dir)
+				return p.Err == nil
+			}, c.tabs)
+			ui.Divider()
+			c.au.dialogs()
+			ui.Show(func() bool { return c.tab.Get() == tabGame }, func() { a.gamePane(dir, game) }, c.contentPane)
+		})
 	})
 }
 
@@ -175,10 +182,9 @@ func (c *content) banner(l *launch) {
 		}
 		name, running := p.DisplayName(), a.running.Has(c.dir)
 		tone, state := a.stateOf(p)
-		kit.Hero(name).Style(s.Width(s.Fill), s.Padding(14, 16), s.Gap(14), s.Align(s.Center), s.Shrink(0)).Children(func() {
-			kit.Tile(name, 52)
+		kit.Hero(name).Style(s.Width(s.Fill), s.Padding(18, 16), s.Gap(14), s.Align(s.Center), s.Shrink(0)).Children(func() {
 			ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(3)).Children(func() {
-				ui.Text(name).Style(kit.Size(kit.Title), s.FontWeight(s.Bold), s.SingleLine(true)).Role(ui.RoleHeading).TooltipTruncated()
+				ui.Text(name).Style(kit.Size(kit.Display), s.FontWeight(s.Bold), s.LetterSpacing(-0.5), s.SingleLine(true)).Role(ui.RoleHeading).TooltipTruncated()
 				ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
 					if line := versionsLine(p.Overview); line != "" {
 						ui.Text(line).Style(s.SingleLine(true)).TooltipTruncated()
@@ -363,21 +369,37 @@ func countLine(shown, all int) string {
 	}
 }
 
-// row shows an entry on two lines: what it is, and under that where it is from.
+// The columns of an entry after its name, at the usual text size, and the width
+// of the window from which there is room for them.
+const (
+	entryLineWidth    = 150
+	entryVersionWidth = 160
+	columnEntries     = 800
+)
+
+// row shows an entry: what it is, where it is from, and its version. Larger text
+// has where it is from under the name.
 func (c *content) row(e app.ListEntry, r ui.ListRow) {
 	r.Element().ContextMenu(func(m *ui.Menu) { c.au.entryItems(m, e) })
-	ui.Row().Style(s.Width(s.Fill), s.Padding(7, 16), s.Gap(10), s.Align(s.Center)).Children(func() {
-		kit.Letter(entryName(e), 30)
+	win := ui.Current()
+	columns := ui.NewMemo(func() bool { return win.Size().Get().Width >= columnEntries*textScale(win) })
+	line := func(style ...s.Attr) {
+		ui.Text(entryLine(e)).Style(kit.Size(kit.Caption), kit.Muted, s.SingleLine(true)).Style(style...).TooltipTruncated()
+	}
+	scaled := func(width float32) func() float32 { return func() float32 { return width * textScale(win) } }
+	ui.Row().Style(s.Width(s.Fill), s.Padding(6, 16), s.Gap(10), s.Align(s.Center)).Children(func() {
+		kit.Letter(entryName(e), 24)
 		ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(1)).Children(func() {
-			ui.Row().Style(s.Width(s.Fill), s.Gap(6), s.Align(s.Center)).Children(func() {
-				ui.Text(entryName(e)).Style(s.FontWeight(s.Semibold), s.SingleLine(true)).TooltipTruncated()
+			ui.Row().Style(s.Width(s.Fill), s.Gap(8), s.Align(s.Center)).Children(func() {
+				ui.Text(entryName(e)).Style(s.FontWeight(s.Medium), s.SingleLine(true)).TooltipTruncated()
 				for _, b := range entryBadges(e) {
 					kit.Status(b.tone, b.text)
 				}
 			})
-			ui.Text(entryLine(e)).Style(kit.Size(kit.Caption), kit.Muted, s.SingleLine(true))
+			ui.Show(func() bool { return !columns.Get() }, func() { line() })
 		})
-		ui.Text(e.Version).Style(kit.Size(kit.Caption), kit.Muted, s.SingleLine(true), s.MaxWidth(190), s.Shrink(0)).TooltipTruncated()
+		ui.Show(columns.Get, func() { line(s.Width(scaled(entryLineWidth)), s.Shrink(0)) })
+		ui.Text(e.Version).Style(kit.Size(kit.Caption), kit.Muted, s.SingleLine(true), s.Width(scaled(entryVersionWidth)), s.TextAlign(s.End), s.Shrink(0)).TooltipTruncated()
 	})
 }
 

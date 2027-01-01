@@ -23,7 +23,7 @@ func toneColors(t Tone) (text, ground s.Color) {
 	pair := func(light, dark string) s.Color { return s.LightDark(s.Hex(light), s.Hex(dark)) }
 	switch t {
 	case Active:
-		return pair("#1f3fb5", "#c9d5ff"), pair("#dfe7ff", "#24388a")
+		return pair("#1d4f91", "#b9dbff"), pair("#dcebfb", "#1d3a5c")
 	case Good:
 		return pair("#0b6231", "#8ff0b8"), pair("#dcf3e5", "#123a2b")
 	case Attention:
@@ -31,12 +31,16 @@ func toneColors(t Tone) (text, ground s.Color) {
 	case Bad:
 		return pair("#96161c", "#ffb3b6"), pair("#fbdddd", "#4d1a26")
 	default:
-		return pair("#3c4766", "#c6d0f0"), pair("#e6ebf8", "#293665")
+		return pair("#3f4653", "#c9ced7"), pair("#e7e9ee", "#2b2f37")
 	}
 }
 
 // Status is a short word about the state of something, in the color of its tone.
+// What needs nothing from the user is plain text, so that the rest stands out.
 func Status(tone Tone, text string) ui.Element {
+	if tone == Good || tone == Neutral {
+		return ui.Text(text).Style(Size(Caption), Muted, s.NoWrap(true), s.Shrink(0))
+	}
 	ink, ground := toneColors(tone)
 	return ui.Badge(text).Style(s.Background(ground), s.TextColor(ink), s.Shrink(0))
 }
@@ -45,9 +49,7 @@ func Status(tone Tone, text string) ui.Element {
 // what the caller adds, as the button that brings the first one.
 func Empty(icon *ui.SVG, title, explain string, more func()) {
 	ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Align(s.Center), s.Justify(s.Center), s.Gap(8), s.Padding(24)).Children(func() {
-		ui.Column().Style(s.Width(64), s.Height(64), s.Radius(18), s.Background(s.Palette.Surface), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
-			ui.Icon(icon).Style(s.Width(30), s.Height(30), s.TextColor(s.Palette.Accent))
-		})
+		ui.Icon(icon).Style(s.Width(36), s.Height(36), Muted)
 		ui.Text(title).Style(Size(Title), s.FontWeight(s.Semibold)).Role(ui.RoleHeading)
 		ui.Text(explain).Style(Muted, s.MaxWidth(420), s.TextAlign(s.Center))
 		if more != nil {

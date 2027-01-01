@@ -21,7 +21,7 @@ func (a *App) activityScreen(taskRev *ui.Signal[int]) {
 		}
 		return a.Tasks.IDs()
 	}
-	ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(16), s.Gap(12)).Children(func() {
+	ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(0, 16, 16, 16), s.Gap(12)).Children(func() {
 		ui.Show(func() bool { return len(ids()) > 0 }, func() {
 			ui.ScrollView().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
 				ui.Column().Style(s.Width(s.Fill), s.Gap(8)).Children(func() {
@@ -40,7 +40,7 @@ func (a *App) activityScreen(taskRev *ui.Signal[int]) {
 func card(content func()) {
 	ui.Column().Style(
 		s.Width(s.Fill), s.Padding(14), s.Gap(8), s.Background(s.Palette.Background),
-		s.BorderWidth(1), s.BorderColor(s.Palette.Border), s.Radius(10), s.Shrink(0),
+		s.BorderWidth(1), s.BorderColor(s.Palette.Border), s.Radius(12), s.Shrink(0),
 	).Children(content)
 }
 

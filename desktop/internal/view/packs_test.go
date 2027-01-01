@@ -134,3 +134,28 @@ func TestPackThatCannotBeReadShowsItsError(t *testing.T) {
 		t.Errorf("%d tasks started", n)
 	}
 }
+
+func TestFindPacks(t *testing.T) {
+	packs := []library.PackInfo{
+		{Dir: "/a", Overview: app.OverviewResult{Name: "Cobblestone Frontier", Minecraft: "1.21.1"}},
+		{Dir: "/b", Overview: app.OverviewResult{Name: "Skyward", Minecraft: "1.20.1"}},
+	}
+	for query, want := range map[string]int{"": 2, "  ": 2, "FRONT": 1, "1.2": 2, "skyward 1.20": 1, "skyward 1.21": 0} {
+		if got := findPacks(packs, query); len(got) != want {
+			t.Errorf("%q finds %d packs, want %d", query, len(got), want)
+		}
+	}
+}
+
+func TestLibrarySearch(t *testing.T) {
+	w := newSweep(t, scene{name: "", fixture: "library", open: nil}, 1)
+	if err := w.tt.Focus("Search packs"); err != nil {
+		t.Fatal(err)
+	}
+	w.tt.Type("no such pack")
+	w.wait("Show all packs")
+	w.click("Show all packs")
+	if _, ok := w.tt.AccessByRole(ui.RoleButton, "Open Skyward Reborn"); !ok {
+		t.Error("the packs did not come back")
+	}
+}

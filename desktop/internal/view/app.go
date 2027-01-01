@@ -45,6 +45,10 @@ type App struct {
 
 	// packOrder is how the table of packs is sorted.
 	packOrder *ui.Signal[ui.SortOrder]
+	// packQuery is what the library is searched for, and nonePack whether that
+	// finds nothing.
+	packQuery *ui.Signal[string]
+	nonePack  *ui.Memo[bool]
 
 	// running are the folders of the packs whose game runs.
 	running *ui.Set[string]
@@ -78,6 +82,7 @@ func New(lib *library.Model, eng engine.Engine, taskMgr *tasks.Manager) *App {
 		gamesRefresh: ui.NewSignal(0),
 
 		packOrder: ui.NewSignal(ui.SortOrder{Column: "Name"}),
+		packQuery: ui.NewSignal(""),
 
 		detailsWidth:  ui.NewSignal[float32](detailsWidth),
 		detailsHeight: ui.NewSignal[float32](detailsHeight),
@@ -170,15 +175,22 @@ func (a *App) View() {
 	})
 	a.watchGames(transitions, game)
 
-	root := s.Of(s.Width(s.Fill), s.Height(s.Fill))
-	ui.Row().Style(root).Children(func() {
+	// The window has the light of the pack that is open.
+	light := func() string {
+		if dir := nav.Get(); isPack(dir) {
+			_ = a.Library.Packs.Get()
+			if p, ok := a.packByDir(dir); ok {
+				return p.DisplayName()
+			}
+		}
+		return ""
+	}
+	kit.Backdrop(ui.Row(), light).Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
 		a.sidebar(nav, taskRev)
-		ui.Divider()
-		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(s.Palette.Background)).Children(func() {
-			// A pack has a banner of its own in place of the bar.
+		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.MinWidth(0)).Children(func() {
+			// A pack has a header of its own in place of the bar.
 			ui.Show(func() bool { return !isPack(nav.Get()) }, func() {
 				a.topBar(nav, taskRev)
-				ui.Divider()
 				a.problemBanner()
 			})
 			// The room below the top bar, and no more, however much a screen has to
@@ -242,9 +254,11 @@ func (a *App) PollGameStatus(win *mygo.Window) {
 }
 
 func (a *App) sidebar(nav *ui.Signal[string], taskRev *ui.Signal[int]) {
+	chosen := func(id string) func() bool { return func() bool { return nav.Get() == id } }
+	focused := ui.NewSignal(false)
 	ui.Sidebar(nav, func() {
 		ui.SidebarSection("Library", nil, func() {
-			ui.SidebarItem("all", kit.IconPacks, "All packs")
+			kit.SidebarIcon(ui.SidebarItem("all", nil, "All packs"), kit.IconPacks, chosen("all"), focused.Get)
 			running := func() int {
 				_ = taskRev.Get()
 				if a.Tasks == nil {
@@ -252,33 +266,30 @@ func (a *App) sidebar(nav *ui.Signal[string], taskRev *ui.Signal[int]) {
 				}
 				return a.Tasks.RunningCount()
 			}
-			ui.SidebarItem("activity", kit.IconActivity, "Activity").Children(func() {
+			kit.SidebarIcon(ui.SidebarItem("activity", nil, "Activity"), kit.IconActivity, chosen("activity"), focused.Get).Children(func() {
 				ui.Show(func() bool { return running() > 0 }, func() {
 					ui.Badge(func() string { return fmt.Sprint(running()) }).
-						Style(s.Background(s.Palette.Accent), s.TextColor(s.Palette.AccentText))
+						Style(s.Background(s.Palette.Text), s.TextColor(s.Palette.Background))
 				})
 			})
 		})
 		ui.SidebarSection("Packs", nil, func() {
 			ui.For(a.Library.Packs, func(p library.PackInfo) string { return p.Dir }, func(p library.PackInfo) {
-				kit.SidebarTile(ui.SidebarItem(p.Dir, nil, p.DisplayName()), p.DisplayName()).Children(func() {
-					// On the accent of the chosen item only the color of its text can
-					// be read.
-					plain := func() bool { return nav.Get() != p.Dir }
+				kit.SidebarTile(ui.SidebarItem(p.Dir, nil, p.DisplayName()), p.DisplayName(), chosen(p.Dir), focused.Get).Children(func() {
 					ui.Show(func() bool { return a.running.Has(p.Dir) }, func() {
-						ui.Icon(kit.IconPlay).Label("Running").Tooltip("Running").Style(s.Shrink(0), s.When(plain, s.TextColor(s.Palette.Success)))
+						ui.Icon(kit.IconPlay).Label("Running").Tooltip("Running").Style(s.Shrink(0), s.TextColor(s.Palette.Success))
 					}, func() {
 						ui.Show(func() bool { return a.crashed(p.Dir) }, func() {
-							ui.Icon(kit.IconWarning).Label("Crashed").Tooltip("The last game crashed").Style(s.Shrink(0), s.When(plain, s.TextColor(s.Palette.Danger)))
+							ui.Icon(kit.IconWarning).Label("Crashed").Tooltip("The last game crashed").Style(s.Shrink(0), s.TextColor(s.Palette.Danger))
 						})
 					})
 					if p.Err != nil {
-						ui.Icon(kit.IconWarning).Label("Error").Style(s.Shrink(0), s.When(plain, s.TextColor(s.Palette.Danger)))
+						ui.Icon(kit.IconWarning).Label("Error").Style(s.Shrink(0), s.TextColor(s.Palette.Danger))
 					}
 				})
 			})
 		})
-	}).Label("Library").Style(s.Width(240), s.MinWidth(200), s.Height(s.Fill))
+	}).Label("Library").OnFocus(focused.Set).FocusRing(false).Style(s.Width(232), s.MinWidth(200), s.Height(s.Fill), s.Background(s.Transparent))
 }
 
 // isPack reports whether nav is the folder of a pack, and not a screen by name.
@@ -287,8 +298,8 @@ func isPack(nav string) bool {
 }
 
 func (a *App) topBar(nav *ui.Signal[string], taskRev *ui.Signal[int]) {
-	ui.Row().Style(s.Width(s.Fill), s.Padding(12, 16), s.Gap(12), s.Align(s.Center), s.Wrap(true)).Children(func() {
-		ui.Column().Style(s.Gap(2), s.Grow(1), s.MinWidth(0)).Children(func() {
+	ui.Row().Style(s.Width(s.Fill), s.Padding(16, 16, 14, 16), s.Gap(12), s.Align(s.Center), s.Wrap(true)).Children(func() {
+		ui.Column().Style(s.Gap(2), s.Grow(1), s.Shrink(0), s.NoWrap(true)).Children(func() {
 			ui.Text(func() string {
 				n := nav.Get()
 				switch n {
