@@ -104,6 +104,8 @@ Controls have 8px corners, cards and panels 12px. Meshes are cut by the corners 
 - **Chosen row:** pressed surface, in lists and in the table. Set it, for the toolkit's own is the accent.
 - **Dialog field:** `kit.Field`, whose help and error grow with the text of the user.
 - **Notice:** `kit.ErrorBlock`, with its button inside the block.
+- **Brand:** the cube of `assets/icon.svg` in its own colors, 20px with the name at the top of the sidebar, and 64px on the
+  first screen of a new user. Nowhere else in the window.
 - **Sidebar item:** a 16px mesh or icon and a label. Chosen: pressed surface. With the keyboard: a focus ring as well.
 - **Pack header:** name in Display, versions, state, white Play, and a dark translucent More.
 

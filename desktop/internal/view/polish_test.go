@@ -99,3 +99,16 @@ func TestTasksLine(t *testing.T) {
 		}
 	}
 }
+
+// The logo is in its own colors, which an icon would not keep.
+func TestNewUserSeesTheLogo(t *testing.T) {
+	w := newSweep(t, scene{name: "", fixture: "empty", open: nil}, 1)
+	w.wait("packdex")
+	w.settle()
+	title := w.bounds(ui.RoleHeading, "Add your first pack")
+	// The left face of the cube, above the title.
+	got := w.tt.Image().RGBAAt(int(title.X+title.W/2)-10, int(title.Y)-8-64+39)
+	if got.R != 0x47 || got.G != 0xd6 || got.B != 0xc0 {
+		t.Errorf("color over the title = %v, want the cube", got)
+	}
+}

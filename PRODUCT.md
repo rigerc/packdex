@@ -61,7 +61,8 @@ The user chose the category's familiar look for the desktop app (a dark pack lib
 backgrounds, to sit beside Raycast and Linear in finish. It must not look like a web dashboard, a hype-driven game launcher
 or a Minecraft pastiche, and must not show less at once.
 
-The name is packdex and the app icon is `desktop/resources/icon.png`; whether either is fixed is undecided.
+The name is packdex; whether it is fixed is undecided. The logo is the cube in `assets/icon.svg`, for the app and the
+documentation alike. `just icon` makes the copies of it after a change.
 
 packdex is independent: never suggest that ModDex, Modrinth, CurseForge, NeoForged, FabricMC or QuiltMC makes or endorses
 it. Ratings shown are reviews from ModDex and are credited to it.
@@ -70,7 +71,7 @@ it. Ratings shown are reviews from ModDex and are credited to it.
 
 - Fake packs and named app states for realistic content: `desktop/internal/fixture/`, run with `scripts/ui-harness.sh`.
 - Example pack files: `spec/examples/`.
-- App icon: `desktop/resources/icon.png`. Documentation: `README.md`, `docs/src/content/docs/`.
+- Logo: `assets/icon.svg`. Documentation: `README.md`, `docs/src/content/docs/`.
 
 There are no testimonials, user counts, press or case studies on record; do not invent any. How often size pairing is
 right has not been measured, and exports have not been checked by launching them in Prism, the Modrinth App or the

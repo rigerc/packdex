@@ -21,6 +21,10 @@ for example `sudo make PREFIX=/usr/local install`. With
 also be overridden, e.g. `sudo just PREFIX=/usr/local install`). Both install
 commands build missing or out-of-date binaries before copying them.
 
+On Linux, both also add the desktop app to the application menu: an entry in
+`PREFIX/share/applications` and its icon in `PREFIX/share/icons`. `make uninstall`
+and `just uninstall` remove these with the programs.
+
 On Windows, without Make:
 
 ```sh

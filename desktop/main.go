@@ -13,6 +13,7 @@ import (
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 
+	"github.com/rigerc/packdex/desktop/internal/brand"
 	"github.com/rigerc/packdex/desktop/internal/engine"
 	"github.com/rigerc/packdex/desktop/internal/library"
 	"github.com/rigerc/packdex/desktop/internal/tasks"
@@ -83,6 +84,11 @@ func main() {
 			StateKey:  "main",
 			Content:   ui.View(v.View),
 		})
+
+		// A build without mygo's packaging has no icon of its own.
+		if err := a.window.SetIcon(brand.PNG); err != nil {
+			log.Printf("packdex desktop: window icon: %v", err)
+		}
 
 		v.Window = a.window
 		a.library.Start(func(fn func()) {

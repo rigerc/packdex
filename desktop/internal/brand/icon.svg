@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img" aria-labelledby="title desc">
+  <title id="title">packdex icon</title>
+  <desc id="desc">A bright isometric cube with a small sparkle on a deep purple tile.</desc>
+  <rect width="128" height="128" rx="30" fill="#272038"/>
+  <g stroke-linejoin="round">
+    <path d="M64 24 103 46 64 68 25 46Z" fill="#A78BFA"/>
+    <path d="M25 46 64 68v42L25 88Z" fill="#47D6C0"/>
+    <path d="M64 68 103 46v42l-39 22Z" fill="#FFB84D"/>
+    <path d="m64 36 13 7-13 8-13-8Z" fill="#E7DFFF"/>
+  </g>
+  <path d="M104 20v7h7v5h-7v7h-5v-7h-7v-5h7v-7Z" fill="#FF7C86"/>
+</svg>
