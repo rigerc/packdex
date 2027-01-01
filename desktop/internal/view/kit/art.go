@@ -122,13 +122,13 @@ func Hero(name string) ui.Element {
 	}))
 }
 
-// HeroPlay is the main button of a banner.
-func HeroPlay(label string) ui.Element {
+// HeroPlay is the main button of a banner, which plays or stops.
+func HeroPlay(icon *ui.SVG, label string) ui.Element {
 	return ui.Button("").Label(label).Style(
 		s.Background(s.Hex("#ffffff")), s.TextColor(s.Hex(night)), s.BorderWidth(0), s.FontWeight(s.Semibold), s.Padding(8, 18),
 		s.Hover(s.Background(s.Hex("#dfe7ff"))), s.Pressed(s.Background(s.Hex("#c5d3ff"))),
 	).Children(func() {
-		ui.Icon(IconPlay)
+		ui.Icon(icon)
 		ui.Text(label).Style(s.NoWrap(true))
 	})
 }

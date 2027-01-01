@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/egoist/mygo"
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
@@ -18,11 +19,70 @@ import (
 	"github.com/rigerc/packdex/desktop/internal/view/kit"
 )
 
-type gameScreenInfo struct {
+// gameInfo is the state of the game of a pack, with the end of its log.
+type gameInfo struct {
 	Dir     string
 	Status  app.GameStatusResult
 	LogTail string
 	Err     error
+}
+
+// logTailBytes is how much of the end of a log shows.
+const logTailBytes = 64 * 1024
+
+// readGame looks at the game of the pack in dir, which may be "" for none.
+func (a *App) readGame(dir string) gameInfo {
+	info := gameInfo{Dir: dir}
+	if dir == "" || a.Engine == nil {
+		return info
+	}
+	info.Status, info.Err = a.Engine.GameStatus(dir)
+	if info.Err == nil && info.Status.Log != "" {
+		// Before the first game there is no log, which is nothing to report.
+		if tail, err := readLogTail(info.Status.Log, logTailBytes); err == nil {
+			info.LogTail = cleanLog(tail)
+		}
+	}
+	return info
+}
+
+// watchGames keeps which games run up to date: after a task, when the packs
+// change, and when shown or gamesRefresh says so.
+func (a *App) watchGames(transitions *ui.Memo[int], shown *ui.Async[gameInfo]) {
+	all := ui.NewAsync(func() [3]int {
+		return [3]int{a.gamesRefresh.Get(), transitions.Get(), a.Library.Revision.Get()}
+	}, func(ctx context.Context, _ [3]int) (map[string]bool, error) {
+		running := map[string]bool{}
+		for _, p := range a.Library.PacksSnapshot() {
+			if ctx.Err() != nil || a.Engine == nil {
+				break
+			}
+			// One that cannot be asked is not known to run; its own screen says why.
+			if st, err := a.Engine.GameStatus(p.Dir); err == nil && st.Running {
+				running[p.Dir] = true
+			}
+		}
+		return running, nil
+	})
+	ui.WatchFunc(all.Get, func(running, _ map[string]bool) {
+		for _, dir := range a.running.Keys() {
+			if !running[dir] {
+				a.running.Delete(dir)
+			}
+		}
+		for dir := range running {
+			a.running.Add(dir)
+		}
+	}, nil)
+	ui.WatchFunc(shown.Get, func(now, _ gameInfo) {
+		switch {
+		case now.Dir == "" || now.Err != nil:
+		case now.Status.Running:
+			a.running.Add(now.Dir)
+		default:
+			a.running.Delete(now.Dir)
+		}
+	}, nil)
 }
 
 func readLogTail(path string, maxBytes int64) (string, error) {
@@ -44,7 +104,7 @@ func readLogTail(path string, maxBytes int64) (string, error) {
 	text := string(b)
 	if start > 0 {
 		_, text, _ = strings.Cut(text, "\n") // the first line is cut off
-		text = "...(truncated)...\n" + text
+		text = "…\n" + text
 	}
 	return text, nil
 }
@@ -61,139 +121,170 @@ func cleanLog(text string) string {
 	return strings.Join(lines, "\n")
 }
 
-func (a *App) gameScreen(dir string, taskRev *ui.Signal[int], infoAsync *ui.Async[gameScreenInfo], _ *ui.Signal[string]) {
-	ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(16), s.Gap(12)).Children(func() {
-		dir = strings.TrimSpace(dir)
-		if dir == "" {
-			a.gameEmptyState()
-			return
-		}
+// ofGame reports whether a task is about the game, and not about the files of the
+// pack.
+func ofGame(k tasks.Kind) bool {
+	return k == tasks.KindPlay || k == tasks.KindPrepare || k == tasks.KindStop
+}
 
-		display := filepath.Base(dir)
-		if p, ok := a.packByDir(dir); ok {
-			display = p.DisplayName()
-		}
+// starting reports whether a task starts or stops the game of a pack, and
+// follows it.
+func (a *App) starting(dir string) bool {
+	_ = a.TaskRev.Get()
+	if a.Tasks == nil {
+		return false
+	}
+	t, ok := a.Tasks.ActiveForPack(dir)
+	return ok && ofGame(t.Kind)
+}
 
-		ui.Row().Style(s.Width(s.Fill), s.Gap(8), s.Align(s.Center)).Children(func() {
-			ui.Column().Style(s.Gap(2), s.Width(s.Fill), s.MinWidth(0)).Children(func() {
-				ui.Text(display).Style(kit.Size(kit.Heading), s.FontWeight(s.Bold))
-				ui.Text(dir).Style(kit.Size(kit.Caption), s.TextColor(s.Palette.TextMuted), s.SingleLine(true))
-			})
-			ui.Button("Refresh").OnClick(func() {
-				if a.GameRefresh != nil {
-					a.GameRefresh.Update(func(v int) int { return v + 1 })
-				}
-			})
-			ui.Button("Open folder").OnClick(func() { a.openGameFolder(dir) })
-			ui.Button("Stop").OnClick(func() { a.stopGame(dir, display) })
-		})
-
-		ui.Divider()
-
-		ui.ScrollView().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
-			ui.Column().Style(s.Width(s.Fill), s.Gap(12)).Children(func() {
-				a.gameTaskCard(dir, taskRev)
-				a.gameStatusCard(infoAsync)
-				a.gameLogCard(infoAsync)
+// gamePane shows the game of a pack: what is being done to start it, how it is or
+// how it ended, and its log.
+func (a *App) gamePane(dir string, game *ui.Async[gameInfo]) {
+	ui.ScrollView().Style(s.Width(s.Fill), s.Height(s.Fill), s.MinHeight(0)).Label("Game").Children(func() {
+		ui.Column().Style(s.Width(s.Fill), s.Padding(16), s.Gap(12)).Children(func() {
+			a.gameTask(dir)
+			ui.Loading(func() { kit.Busy("Looking at the game…") }, func() {
+				info := ui.NewMemoFunc(game.Get, nil)
+				ui.Show(func() bool { return info.Get().Dir == dir }, func() {
+					ui.Dynamic(func() { a.gameState(info.Get()) })
+					a.gameLog(info.Get)
+				}, func() { kit.Busy("Looking at the game…") })
 			})
 		})
 	})
 }
 
-func (a *App) gameEmptyState() {
-	kit.Empty(kit.IconGame, "No game selected", "Play or prepare a pack to see its game here.", nil)
-}
-
-func (a *App) gameTaskCard(dir string, taskRev *ui.Signal[int]) {
+// gameTask shows the newest task of the pack while it has something to say that
+// the state of the game does not.
+func (a *App) gameTask(dir string) {
 	task := ui.NewMemoFunc(func() tasks.View {
-		_ = taskRev.Get()
+		_ = a.TaskRev.Get()
 		if a.Tasks == nil {
 			return tasks.View{}
 		}
 		v, _ := a.Tasks.LatestForPack(dir)
 		return v
 	}, nil)
-	active := func() (tasks.View, bool) {
-		_ = taskRev.Get()
-		if a.Tasks == nil {
-			return tasks.View{}, false
-		}
-		return a.Tasks.ActiveForPack(dir)
+	shows := func() bool {
+		t := task.Get()
+		return t.ID != 0 && ofGame(t.Kind) && (t.Kind != tasks.KindPlay || t.Status != tasks.StatusSucceeded)
 	}
-	card(func() {
-		ui.Row().Style(s.Width(s.Fill), s.Gap(8), s.Align(s.Center)).Children(func() {
-			ui.Text("Task").Style(s.FontWeight(s.Bold))
-			ui.Spacer()
-			ui.Show(func() bool { _, ok := active(); return ok }, func() {
-				ui.Button("Cancel task").OnClick(func() {
-					if t, ok := a.Tasks.ActiveForPack(dir); ok {
-						a.Tasks.Cancel(t.ID)
-					}
+	ui.Show(shows, func() {
+		card(func() {
+			ui.Row().Style(s.Width(s.Fill), s.Gap(8), s.Align(s.Center)).Children(func() {
+				ui.Text(func() string { return task.Get().Kind.Label() }).Style(s.FontWeight(s.Semibold))
+				taskStatus(task.Get)
+				ui.Spacer()
+				ui.Show(func() bool { return !task.Get().Status.IsTerminal() }, func() {
+					ui.Button("Cancel").OnClick(func() { a.cancelStart(dir) })
 				})
 			})
-		})
-		ui.Show(func() bool { return task.Get().ID != 0 }, func() {
-			ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
-				ui.Text(func() string { return task.Get().Kind.Label() })
-				taskStatus(task.Get)
-			})
 			taskDetails(task.Get, 10)
-		}, func() {
-			ui.Text("No task for this pack yet.").Style(s.TextColor(s.Palette.TextMuted))
 		})
 	})
 }
 
-func (a *App) gameStatusCard(infoAsync *ui.Async[gameScreenInfo]) {
-	small := s.Of(kit.Size(kit.Caption), s.TextColor(s.Palette.TextMuted))
+// cancelStart ends what a pack is doing to start its game. A play may have
+// started the game just now, so it is stopped too.
+func (a *App) cancelStart(dir string) {
+	t, ok := a.Tasks.ActiveForPack(dir)
+	switch {
+	case !ok:
+	case t.Kind == tasks.KindPlay:
+		a.stopGame(dir, t.PackName)
+	default:
+		a.Tasks.Cancel(t.ID)
+	}
+}
+
+// gameState says how the game is, or how the last one ended and why.
+func (a *App) gameState(info gameInfo) {
+	st := info.Status
+	switch {
+	case info.Err != nil:
+		kit.ErrorBlock(func() kit.Problem { return kit.ProblemOf(info.Err) })
+	case st.Running:
+		card(func() {
+			ui.Row().Style(s.Width(s.Fill), s.Gap(8), s.Align(s.Center), s.Wrap(true)).Children(func() {
+				kit.Status(kit.Active, "Running")
+				ui.Text("The game is running").Style(kit.Size(kit.Section), s.FontWeight(s.Semibold))
+			})
+			if !st.Started.IsZero() {
+				ui.Text("Since " + st.Started.Local().Format(timeLayout)).Style(kit.Muted)
+			}
+		})
+	case st.Last != nil && st.Last.Failed || st.CrashReport != "" || len(st.Reasons) > 0:
+		a.gameFailed(st)
+	case st.Last != nil:
+		text, _ := lastGame(st.Last)
+		card(func() {
+			ui.Text("Not running").Style(kit.Size(kit.Section), s.FontWeight(s.Semibold))
+			ui.Text(text).Style(kit.Muted)
+		})
+	default:
+		card(func() {
+			ui.Text("Not running").Style(kit.Size(kit.Section), s.FontWeight(s.Semibold))
+			ui.Text("Play starts the game. The first time, it downloads Minecraft and the mods.").Style(kit.Muted)
+		})
+	}
+}
+
+// gameFailed says why the last game did not end well, before anything else.
+func (a *App) gameFailed(st app.GameStatusResult) {
 	card(func() {
-		ui.Text("Game status").Style(s.FontWeight(s.Bold))
-		ui.Loading(func() {
-			ui.Text("Loading status…").Style(s.TextColor(s.Palette.TextMuted))
-		}, func() {
-			ui.Dynamic(func() {
-				info := infoAsync.Get()
-				if info.Err != nil {
-					kit.ErrorBlock(func() kit.Problem { return kit.ProblemOf(info.Err) })
-					return
-				}
-				st := info.Status
-				ui.Column().Style(s.Gap(4)).Children(func() {
-					if st.Running {
-						ui.Text("Running").Style(s.TextColor(s.Palette.Success))
-						if st.PID > 0 {
-							ui.Text(fmt.Sprintf("PID: %d", st.PID)).Style(small)
-						}
-						if !st.Started.IsZero() {
-							ui.Text("Started: " + st.Started.Local().Format("2006-01-02 15:04:05")).Style(small)
-						}
-					} else {
-						ui.Text("Not running").Style(s.TextColor(s.Palette.TextMuted))
-					}
-					if text, failed := lastGame(st.Last); text != "" {
-						color := s.Palette.TextMuted
-						if failed {
-							color = s.Palette.Danger
-						}
-						ui.Text(text).Style(s.TextColor(color))
-					}
-					if strings.TrimSpace(st.Log) != "" {
-						ui.Text("Log: " + st.Log).Style(small)
-					}
-					if strings.TrimSpace(st.CrashReport) != "" {
-						ui.Text("Crash report: "+st.CrashReport).Style(kit.Size(kit.Caption), s.TextColor(s.Palette.Danger))
-					}
-					if len(st.Reasons) > 0 {
-						ui.Text("Reasons:").Style(kit.Size(kit.Caption), s.FontWeight(s.Bold))
-						for _, r := range st.Reasons {
-							ui.Text("• "+r).Style(kit.Size(kit.Caption), s.TextColor(s.Palette.Danger))
-						}
-					}
-				})
+		ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
+			ui.Icon(kit.IconWarning).Style(s.Width(20), s.Height(20), s.TextColor(s.Palette.Danger))
+			ui.Text("The last game did not end well").Style(kit.Size(kit.Section), s.FontWeight(s.Semibold)).Role(ui.RoleHeading)
+		})
+		for _, r := range st.Reasons {
+			ui.Text(r).Style(s.Width(s.Fill), s.FontWeight(s.Semibold), s.TextColor(s.Palette.Danger)).Selectable()
+		}
+		if len(st.Reasons) > 0 {
+			ui.Text("Put that right in the content of the pack, and play again.")
+		} else {
+			ui.Text("packdex found no reason. The end of the log may have it.")
+		}
+		if text, _ := lastGame(st.Last); text != "" {
+			ui.Text(text).Style(kit.Size(kit.Caption), kit.Muted)
+		}
+		if st.CrashReport != "" {
+			ui.Row().Children(func() {
+				ui.Button("Open crash report").OnClick(func() { a.openPath(st.CrashReport) }).Tooltip(st.CrashReport)
+			})
+		}
+	})
+}
+
+func (a *App) openPath(path string) {
+	if err := mygo.Shell.OpenPath(path); err != nil {
+		a.showError(err)
+	}
+}
+
+// gameLog shows the end of the log, once there is one.
+func (a *App) gameLog(info func() gameInfo) {
+	text := ui.NewMemo(func() string { return info().LogTail })
+	// The scroll view stays while its text changes, and so its position. It
+	// follows the end until the user scrolls away from it.
+	ui.Show(func() bool { return text.Get() != "" }, func() {
+		card(func() {
+			ui.Row().Style(s.Width(s.Fill), s.Gap(8), s.Align(s.Center)).Children(func() {
+				ui.Text("Log").Style(s.FontWeight(s.Semibold))
+				ui.Spacer()
+				ui.Button("Open log").OnClick(func() { a.openPath(info().Status.Log) })
+			})
+			ui.ScrollView().FollowEnd().Style(
+				s.Width(s.Fill), s.MaxHeight(room(430, 140, 480)), s.Padding(10), s.Background(s.Palette.Surface), s.Radius(6),
+			).Label("Game log").Children(func() {
+				ui.Text(text).Style(s.Font("monospace"), kit.Size(kit.Caption)).Selectable()
 			})
 		})
 	})
 }
+
+// timeLayout is how the app writes a moment.
+const timeLayout = "2006-01-02 15:04"
 
 // lastGame says how the last game ended, and whether that was bad.
 func lastGame(last *app.GameEnd) (text string, failed bool) {
@@ -202,13 +293,13 @@ func lastGame(last *app.GameEnd) (text string, failed bool) {
 	}
 	at := ""
 	if !last.Ended.IsZero() {
-		at = " at " + last.Ended.Local().Format("2006-01-02 15:04:05")
+		at = " at " + last.Ended.Local().Format(timeLayout)
 	}
 	switch {
 	case last.Stopped:
 		return "The last game was stopped" + at, false
 	case last.Failed && last.ExitCode != nil && *last.ExitCode != 0:
-		return fmt.Sprintf("The last game failed%s with exit code %d; its log is below", at, *last.ExitCode), true
+		return fmt.Sprintf("The last game failed%s with exit code %d", at, *last.ExitCode), true
 	case last.Failed:
 		return "The last game crashed" + at, true
 	case last.ExitCode != nil:
@@ -216,26 +307,6 @@ func lastGame(last *app.GameEnd) (text string, failed bool) {
 	default:
 		return "The last game ended while packdex was closed", false
 	}
-}
-
-func (a *App) gameLogCard(infoAsync *ui.Async[gameScreenInfo]) {
-	card(func() {
-		ui.Text("Log tail").Style(s.FontWeight(s.Bold))
-		ui.Loading(func() {
-			ui.Text("Loading log…").Style(s.TextColor(s.Palette.TextMuted))
-		}, func() {
-			text := func() string { return infoAsync.Get().LogTail }
-			// The scroll view stays while its text changes, and so its position. It
-			// follows the end until the user scrolls away from it.
-			ui.Show(func() bool { return text() != "" }, func() {
-				ui.ScrollView().FollowEnd().Style(s.Width(s.Fill), s.MaxHeight(room(320, 140, 360))).Label("Game log").Children(func() {
-					ui.Text(text).Style(kit.Size(kit.Caption), s.TextColor(s.Palette.TextMuted))
-				})
-			}, func() {
-				ui.Text("No log output yet.").Style(s.TextColor(s.Palette.TextMuted))
-			})
-		})
-	})
 }
 
 // stopGame ends what goes on for a pack: a play that still prepares is cancelled,

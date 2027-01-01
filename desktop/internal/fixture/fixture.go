@@ -144,10 +144,20 @@ func States() []State {
 		{Name: "busy", About: "a pack that is being updated, another that waits, and a download", packs: libraryPacks, screen: first, begin: beginBusy},
 		{Name: "failed-task", About: "a change that failed, with its reasons", packs: libraryPacks, screen: first, begin: beginFailed},
 		{Name: "crashed-game", About: "a game that crashed, with its log", packs: crashedPacks, screen: first},
+		{Name: "running-game", About: "a game that runs", packs: libraryPacks, screen: first, setup: startFirst},
 		{Name: "slow", About: "the platforms take three seconds to answer", packs: libraryPacks, screen: first, setup: func(w *world) { w.delay = slowAnswer }},
 		{Name: "offline", About: "the platforms cannot be reached", packs: libraryPacks, screen: first, setup: func(w *world) {
 			w.fail = &model.Error{Code: model.CodeNetwork, Message: "modrinth cannot be reached", Hint: "Check the connection and try again."}
 		}},
+	}
+}
+
+// startFirst has the game of the first pack run.
+func startFirst(w *world) {
+	for dir := range w.packs {
+		if strings.HasSuffix(dir, "frontier") {
+			w.running[dir] = true
+		}
 	}
 }
 

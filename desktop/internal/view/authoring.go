@@ -6,6 +6,8 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -349,11 +351,11 @@ func (au *authoring) removeDialog() {
 	ui.DialogFor(au.removeKey, func(key string, panel ui.Element) {
 		panel.Style(s.Width(440))
 		ui.Column().Style(s.Gap(12)).Children(func() {
-			ui.Text("Remove "+key+"?").Style(kit.Size(kit.Heading), s.FontWeight(s.Bold))
+			kit.DialogTitle("Remove " + key + "?")
 			ui.Text("It leaves packdex.toml, with the dependencies that nothing else needs. The game folder is not touched until the next install.").Style(s.TextColor(s.Palette.TextMuted))
 			ui.Row().Style(s.Gap(8), s.Justify(s.End)).Children(func() {
 				ui.Button("Cancel").OnClick(func() { au.removeKey.Set("") })
-				ui.PrimaryButton("Remove").OnClick(func() {
+				kit.DangerButton("Remove").OnClick(func() {
 					au.removeKey.Set("")
 					au.submitRemove(key)
 				})
@@ -373,6 +375,23 @@ func sideChoice(side model.Side) string {
 		return sideChoices[0]
 	}
 	return string(side)
+}
+
+// sideChoiceLabel is a choice of a side as the user reads it.
+func sideChoiceLabel(choice string) string {
+	if side := sideOfChoice(choice); side != "" {
+		return sideLabel(side)
+	}
+	return sentence(choice)
+}
+
+// sentence is text with a capital first letter.
+func sentence(text string) string {
+	r, size := utf8.DecodeRuneInString(text)
+	if size == 0 {
+		return text
+	}
+	return string(unicode.ToUpper(r)) + text[size:]
 }
 
 func channelChoice(c model.Channel) string {
@@ -422,11 +441,11 @@ func (au *authoring) editDialog() {
 		channel := ui.NewSignal(channelChoice(e.Channel))
 		optional := ui.NewSignal(e.Optional)
 		ui.Column().Style(s.Gap(12)).Children(func() {
-			ui.Text("Settings of "+valueOr(e.Name, key)).Style(kit.Size(kit.Heading), s.FontWeight(s.Bold))
-			ui.Select(side, sideChoices).Label("Side")
-			ui.Text("Where the mod is installed. Detected from the jar unless it is set here.").Style(kit.Size(kit.Caption), s.TextColor(s.Palette.TextMuted))
-			ui.Select(channel, channelChoices).Label("Release channel")
-			ui.Text("Beta and alpha files are chosen only when it says so. A new channel resolves the entry again.").Style(kit.Size(kit.Caption), s.TextColor(s.Palette.TextMuted))
+			kit.DialogTitle("Settings of " + valueOr(e.Name, key))
+			ui.Field("Side", func() { ui.SelectNamed(side, sideChoices, sideChoiceLabel) }).
+				Description("Where it is installed. Detected from the file unless it is set here.")
+			ui.Field("Release channel", func() { ui.SelectNamed(channel, channelChoices, sentence) }).
+				Description("Beta and alpha files are chosen only when it says so. A new channel looks for a file again.")
 			ui.Checkbox(optional, "Optional: players can switch it off")
 			ui.Row().Style(s.Gap(8), s.Justify(s.End)).Children(func() {
 				ui.Button("Cancel").OnClick(func() { au.editKey.Set("") })
@@ -449,27 +468,28 @@ func (au *authoring) settingsDialog() {
 		ov := au.overview()
 		name, version, summary := ui.NewSignal(ov.Name), ui.NewSignal(ov.Version), ui.NewSignal(ov.Summary)
 		problem := ui.NewSignal("")
+		save := func() {
+			q, msg := packRequest(ov, name.Get(), version.Get(), summary.Get())
+			if msg != "" {
+				problem.Set(msg)
+				return
+			}
+			au.settingsOpen.Set(false)
+			if q.Name != nil || q.Version != nil || q.Summary != nil {
+				au.submitEditPack(q)
+			}
+		}
 		ui.Column().Style(s.Gap(12)).Children(func() {
-			ui.Text("Pack settings").Style(kit.Size(kit.Heading), s.FontWeight(s.Bold))
-			ui.TextInput(name).Label("Name").Placeholder("Name")
-			ui.TextInput(version).Label("Version").Placeholder("Version")
-			ui.TextInput(summary).Label("Summary").Placeholder("A line about the pack")
+			kit.DialogTitle("Pack settings")
+			ui.Field("Name", func() { ui.TextInput(name).OnSubmit(save).AutoFocus() })
+			ui.Field("Version", func() { ui.TextInput(version).OnSubmit(save) })
+			ui.Field("Summary", func() { ui.TextInput(summary).OnSubmit(save).Placeholder("A line about the pack") })
 			ui.Show(func() bool { return problem.Get() != "" }, func() {
 				ui.Text(problem.Get).Style(s.TextColor(s.Palette.Danger))
 			})
 			ui.Row().Style(s.Gap(8), s.Justify(s.End)).Children(func() {
 				ui.Button("Cancel").OnClick(func() { au.settingsOpen.Set(false) })
-				ui.PrimaryButton("Save").OnClick(func() {
-					q, msg := packRequest(ov, name.Get(), version.Get(), summary.Get())
-					if msg != "" {
-						problem.Set(msg)
-						return
-					}
-					au.settingsOpen.Set(false)
-					if q.Name != nil || q.Version != nil || q.Summary != nil {
-						au.submitEditPack(q)
-					}
-				})
+				ui.PrimaryButton("Save").OnClick(save)
 			})
 		})
 	})

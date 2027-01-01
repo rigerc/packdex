@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -57,7 +58,7 @@ func (s *screen) click(label string) {
 	s.tt.Frame()
 }
 
-// open shows the screen of a pack, or "all", "activity" or "game".
+// open shows the screen of a pack, or "all" or "activity".
 func (s *screen) open(nav string) {
 	s.Helper()
 	s.app.Nav.Set(nav)
@@ -147,7 +148,7 @@ func TestProblemShowsOnEveryScreen(t *testing.T) {
 	s.open(s.dirs[0])
 	waitForText(t, s.tt, "About this pack")
 	s.click("Play")
-	for _, nav := range []string{s.dirs[0], "activity", "game", "all"} {
+	for _, nav := range []string{s.dirs[0], "activity", "all"} {
 		s.open(nav)
 		if !s.tt.HasText("config is broken") || !s.tt.HasText("fix it like this") {
 			t.Errorf("%s does not show the problem: %q", nav, s.tt.Texts())
@@ -188,7 +189,7 @@ func TestStopCancelsAPackThatPrepares(t *testing.T) {
 	waitForText(t, s.tt, "About this pack")
 	s.click("Play")
 	<-started
-	s.click("Stop")
+	s.click("Cancel")
 	s.eventually("the end of both", func() bool { return !s.tasks.HasRunning() })
 	got := s.tasks.Snapshots()
 	if len(got) != 2 || got[0].Kind != tasks.KindStop || got[0].Status != tasks.StatusSucceeded || got[1].Status != tasks.StatusCancelled {
@@ -199,8 +200,11 @@ func TestStopCancelsAPackThatPrepares(t *testing.T) {
 // Progress comes ten times a second, and must not take the button away from
 // under the pointer.
 func TestCancelWorksDuringProgress(t *testing.T) {
-	for nav, label := range map[string]string{"activity": "Cancel", "game": "Cancel task"} {
-		t.Run(nav, func(t *testing.T) {
+	for name, nav := range map[string]func(s *screen) string{
+		"activity": func(*screen) string { return "activity" },
+		"game":     func(s *screen) string { return s.dirs[0] },
+	} {
+		t.Run(name, func(t *testing.T) {
 			s := newScreen(t, 1, 1100, 720)
 			report := make(chan app.Event)
 			s.engine.PlayFn = func(ctx context.Context, q app.PlayRequest) (app.PlayResult, []model.Warning, error) {
@@ -222,20 +226,24 @@ func TestCancelWorksDuringProgress(t *testing.T) {
 			s.open(s.dirs[0])
 			waitForText(t, s.tt, "About this pack")
 			s.click("Play")
-			s.open(nav)
+			s.open(nav(s))
 			event(app.Event{Message: "getting files"})
 			event(app.Event{Done: 41, Total: 96, Bytes: 12_000_000, TotalBytes: 50_000_000})
 			if !s.tt.HasText("41 of 96 files · 12.0 of 50.0 MB") {
 				t.Errorf("no progress: %q", s.tt.Texts())
 			}
-			at, ok := s.tt.Find(label)
+			at, ok := s.tt.Find("Cancel")
 			if !ok {
-				t.Fatalf("no %q: %q", label, s.tt.Texts())
+				t.Fatalf("no Cancel: %q", s.tt.Texts())
 			}
 			s.tt.Press(middle(at), 0)
 			event(app.Event{Done: 42, Total: 96, Bytes: 13_000_000, TotalBytes: 50_000_000})
 			s.tt.Release(middle(at))
-			s.eventually("the cancel", func() bool { return s.tasks.Snapshots()[0].Status == tasks.StatusCancelled })
+			s.eventually("the cancel", func() bool {
+				return slices.ContainsFunc(s.tasks.Snapshots(), func(v tasks.View) bool {
+					return v.Kind == tasks.KindPlay && v.Status == tasks.StatusCancelled
+				})
+			})
 		})
 	}
 }
@@ -256,7 +264,7 @@ func TestGameLogKeepsItsPlace(t *testing.T) {
 	}
 	s.open(s.dirs[0])
 	waitForText(t, s.tt, "About this pack")
-	s.click("Open game")
+	s.click("Game")
 	find := func() ui.Rect {
 		for _, x := range s.tt.Texts() {
 			if strings.HasPrefix(x, "line 000\nline 001") {
@@ -270,8 +278,8 @@ func TestGameLogKeepsItsPlace(t *testing.T) {
 	if !s.tt.HasText("The last game failed with exit code 1") {
 		t.Errorf("the failure is not shown: %q", s.tt.Texts())
 	}
-	title, _ := s.tt.Find("Log tail")
-	if r := find(); r.Y+r.H > title.Y+420 {
+	title, _ := s.tt.Find("Log")
+	if r := find(); r.Y+r.H > title.Y+540 {
 		t.Errorf("the log does not show its end: %+v below %+v", r, title)
 	}
 	s.tt.Scroll(ui.Point{X: title.X + 40, Y: title.Y + 100}, 0, -500)

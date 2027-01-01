@@ -92,16 +92,18 @@ func scenes() []scene {
 		{"pack, busy", "busy", nil},
 		{"pack, a task failed", "failed-task", nil},
 		{"activity, nothing", "pack", func(w *sweep) { w.v.Nav.Set("activity") }},
-		{"activity, busy", "busy", func(w *sweep) { w.v.Nav.Set("activity"); w.wait("running") }},
-		{"activity, a task failed", "failed-task", func(w *sweep) { w.v.Nav.Set("activity"); w.wait("failed") }},
-		{"game, none", "pack", func(w *sweep) { w.v.Nav.Set("game") }},
-		{"game, crashed", "crashed-game", dialog("Open game", "Flywheel")},
+		{"activity, busy", "busy", func(w *sweep) { w.v.Nav.Set("activity"); w.wait("Running") }},
+		{"activity, a task failed", "failed-task", func(w *sweep) { w.v.Nav.Set("activity"); w.wait("Failed") }},
+		{"game, never played", "pack", dialog("Game", "Not running")},
+		{"game, crashed", "crashed-game", dialog("Game", "Flywheel")},
+		{"game, running", "running-game", dialog("Game", "The game is running")},
+		{"all packs, one plays", "running-game", func(w *sweep) { w.v.Nav.Set("all"); w.wait("Running") }},
 		{"add", "pack", dialog("Add…", "98.0M downloads")},
 		{"add, chosen", "pack", func(w *sweep) {
 			w.click("Add…")
 			w.wait("98.0M downloads")
 			w.click("Create")
-			w.wait("No changes")
+			w.wait("This changes nothing.")
 		}},
 		{"add, offline", "offline", dialog("Add…", "modrinth cannot be reached")},
 		{"update", "pack", dialog("Update all…", "These move")},
@@ -122,7 +124,7 @@ func scenes() []scene {
 		}},
 		{"world", "pack", func(w *sweep) {
 			w.choose("More", "Play in a world…")
-			w.wait("Enter the world folder name")
+			w.wait("The name of its folder in saves")
 		}},
 	}
 }
@@ -148,7 +150,7 @@ func newSweep(t *testing.T, sc scene, scale float32) *sweep {
 	v.Nav.Set(a.Screen)
 	a.Begin()
 	switch sc.fixture {
-	case "pack", "crashed-game", "offline":
+	case "pack", "crashed-game", "running-game", "offline":
 		w.wait("Sodium")
 	case "busy":
 		w.wait("Cancel") // of the change that waits for the one before it

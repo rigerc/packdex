@@ -11,6 +11,7 @@ type Tone int
 // The tones, from nothing to do to something broken.
 const (
 	Neutral Tone = iota
+	Active       // it goes on now
 	Good
 	Attention
 	Bad
@@ -21,6 +22,8 @@ const (
 func toneColors(t Tone) (text, ground s.Color) {
 	pair := func(light, dark string) s.Color { return s.LightDark(s.Hex(light), s.Hex(dark)) }
 	switch t {
+	case Active:
+		return pair("#1f3fb5", "#c9d5ff"), pair("#dfe7ff", "#24388a")
 	case Good:
 		return pair("#0b6231", "#8ff0b8"), pair("#dcf3e5", "#123a2b")
 	case Attention:

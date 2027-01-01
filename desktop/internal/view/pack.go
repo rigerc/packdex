@@ -7,7 +7,6 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/egoist/mygo"
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
@@ -22,7 +21,7 @@ import (
 // The size of the details of an entry until the user drags the divider, and the
 // room that each side of it keeps.
 const (
-	detailsWidth, detailsHeight       = 300, 180
+	detailsWidth, detailsHeight       = 300, 160
 	minDetailsWidth, minDetailsHeight = 240, 64
 	minListWidth, minListHeight       = 320, 80
 )
@@ -49,18 +48,29 @@ type content struct {
 	list *ui.Async[library.PackListResult]
 	why  *ui.Async[whyData]
 
+	tab      *ui.Signal[int] // tabContent or tabGame
 	query    *ui.Signal[string]
 	typ      *ui.Signal[int]    // an index of entryTypes
 	order    *ui.Signal[string] // one of entryOrders
 	selected *ui.Signal[string] // the key of an entry, or ""
 }
 
-// contentScreen shows a pack: its banner, its entries, and the details of one.
-func (a *App) contentScreen(l *launch) {
+// The tabs of a pack.
+const (
+	tabContent = iota
+	tabGame
+)
+
+// contentScreen shows a pack: its banner, and its entries or its game.
+func (a *App) contentScreen(l *launch, game *ui.Async[gameInfo]) {
 	dir, rev := l.nav.Get(), a.Library.Revision
+	first := tabContent
+	if l.gamePack.Peek() == dir {
+		first = tabGame
+	}
 	c := &content{
 		a: a, au: nil, dir: dir, list: nil, why: nil,
-		query: ui.NewSignal(""), typ: ui.NewSignal(0), order: ui.NewSignal(entryOrders[0]), selected: ui.NewSignal(""),
+		tab: ui.NewSignal(first), query: ui.NewSignal(""), typ: ui.NewSignal(0), order: ui.NewSignal(entryOrders[0]), selected: ui.NewSignal(""),
 	}
 	c.list = ui.NewAsync(func() string {
 		return dir + "\x00" + fmt.Sprint(rev.Get())
@@ -80,6 +90,20 @@ func (a *App) contentScreen(l *launch) {
 		return findEntry(c.list.Peek().List.Entries, key)
 	})
 
+	// Play turns to the game from anywhere, and the tabs do by hand.
+	ui.Watch(c.tab.Get, func(now, _ int) {
+		if now == tabGame {
+			l.gamePack.Set(dir)
+		} else if l.gamePack.Peek() == dir {
+			l.gamePack.Set("")
+		}
+	})
+	ui.Watch(l.gamePack.Get, func(now, _ string) {
+		if now == dir {
+			c.tab.Set(tabGame)
+		}
+	})
+
 	ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.MinHeight(0)).Children(func() {
 		c.banner(l)
 		a.problemBanner()
@@ -88,16 +112,26 @@ func (a *App) contentScreen(l *launch) {
 			_ = a.Library.Packs.Get()
 			p, _ := a.packByDir(dir)
 			return p.Err == nil
-		}, c.toolbar)
-		c.au.taskStrip()
+		}, c.tabs)
 		ui.Divider()
 		c.au.dialogs()
+		ui.Show(func() bool { return c.tab.Get() == tabGame }, func() { a.gamePane(dir, game) }, c.contentPane)
+	})
+}
+
+// contentPane is what the pack has, with the controls that narrow it.
+func (c *content) contentPane() {
+	ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.MinHeight(0)).Children(func() {
+		c.au.taskStrip()
 		ui.Loading(func() {
 			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Align(s.Center), s.Justify(s.Center), s.Gap(8)).Children(func() {
 				ui.Spinner().Label("Loading the pack")
 				ui.Text("Loading the pack…").Style(kit.Muted)
 			})
 		}, func() {
+			// Outside of what is made anew with the list, so that a change of the
+			// pack does not take the focus from the field.
+			ui.Show(func() bool { return len(c.list.Get().List.Entries) > 0 }, c.filters)
 			ui.Dynamic(c.body)
 		})
 	})
@@ -112,7 +146,7 @@ func (c *content) banner(l *launch) {
 		if !ok {
 			p = library.PackInfo{Dir: c.dir}
 		}
-		name := p.DisplayName()
+		name, running := p.DisplayName(), a.running.Has(c.dir)
 		kit.Hero(name).Style(s.Width(s.Fill), s.Padding(14, 16), s.Gap(14), s.Align(s.Center), s.Shrink(0)).Children(func() {
 			kit.Tile(name, 52)
 			ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(3)).Children(func() {
@@ -127,12 +161,12 @@ func (c *content) banner(l *launch) {
 				})
 			})
 			ui.Row().Style(s.Gap(8), s.Align(s.Center), s.Shrink(0)).Children(func() {
-				kit.HeroButton("Open game").OnClick(func() {
-					l.gamePack.Set(c.dir)
-					l.nav.Set("game")
-				}).Children(func() { ui.Text("Game").Style(s.NoWrap(true)) })
-				if p.Err == nil {
-					kit.HeroPlay("Play").OnClick(func() { a.requestPlay(l, c.dir, name, tasks.KindPlay, "", ownLauncher) })
+				switch {
+				case running:
+					kit.HeroPlay(kit.IconStop, "Stop game").OnClick(func() { a.stopGame(c.dir, name) })
+				case p.Err == nil:
+					kit.HeroPlay(kit.IconPlay, "Play").Disabled(func() bool { return a.starting(c.dir) }).
+						OnClick(func() { a.requestPlay(l, c.dir, name, tasks.KindPlay, "", ownLauncher) })
 				}
 				kit.HeroButton("More").Tooltip("More").Children(func() { ui.Icon(kit.IconMore) }).
 					Menu(func(m *ui.Menu) { c.packItems(m, l, p) })
@@ -150,11 +184,7 @@ func (c *content) packItems(m *ui.Menu, l *launch, p library.PackInfo) {
 		m.Item("Pack settings…").OnClick(func() { c.au.settingsOpen.Set(true) })
 		m.Separator()
 	}
-	m.Item("Open pack folder").OnClick(func() {
-		if err := mygo.Shell.OpenPath(c.dir); err != nil {
-			c.a.showError(err)
-		}
-	})
+	m.Item("Open pack folder").OnClick(func() { c.a.openPath(c.dir) })
 }
 
 // versionsLine says which version of the pack is for which game.
@@ -176,12 +206,25 @@ func versionsLine(ov app.OverviewResult) string {
 // of them.
 var entryTypes = []model.Type{"", model.TypeMod, model.TypeResourcePack, model.TypeShader}
 
-func (c *content) toolbar() {
-	ui.Row().Style(s.Width(s.Fill), s.Padding(10, 16), s.Gap(8), s.Align(s.Center), s.Wrap(true), s.Shrink(0)).Children(func() {
+// tabs choose between the content and the game, beside what changes the content.
+func (c *content) tabs() {
+	ui.Row().Style(s.Width(s.Fill), s.Padding(8, 16), s.Gap(8), s.Align(s.Center), s.Wrap(true), s.Shrink(0)).Children(func() {
+		ui.Segmented(c.tab, "Content", "Game").Label("Show").Style(s.Shrink(0))
+		ui.Spacer()
+		ui.Show(func() bool { return c.tab.Get() == tabContent }, func() {
+			ui.Row().Style(s.Gap(8), s.Shrink(0)).Children(func() {
+				ui.Button("Update all…").OnClick(func() { c.au.updateEntry("") })
+				ui.PrimaryButton("Add…").OnClick(func() { c.au.addOpen.Set(true) })
+			})
+		})
+	})
+}
+
+// filters narrow the list, and sort it.
+func (c *content) filters() {
+	ui.Row().Style(s.Width(s.Fill), s.Padding(10, 16, 4, 16), s.Gap(8), s.Align(s.Center), s.Wrap(true), s.Shrink(0)).Children(func() {
 		ui.Segmented(c.typ, "All", "Mods", "Resource packs", "Shaders").Label("Type").Style(s.Shrink(0))
 		ui.SearchField(c.query).Placeholder("Filter").Label("Filter entries").Style(s.Grow(1), s.Width(100), s.MinWidth(100))
-		ui.Button("Update all…").OnClick(func() { c.au.updateEntry("") })
-		ui.PrimaryButton("Add…").OnClick(func() { c.au.addOpen.Set(true) })
 	})
 }
 
@@ -387,7 +430,7 @@ func (c *content) entryDetails(e app.ListEntry) {
 		fact("Runs on", sideLabel(e.Side))
 		fact("Source", valueOrDash(sourceLabel(e.Source)))
 		if e.Channel != "" {
-			fact("Release channel", string(e.Channel))
+			fact("Release channel", sentence(string(e.Channel)))
 		}
 		if e.Optional {
 			fact("Optional", "Players can switch it off")

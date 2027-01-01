@@ -9,6 +9,7 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	"github.com/rigerc/packdex/internal/app"
+	"github.com/rigerc/packdex/internal/loader"
 	"github.com/rigerc/packdex/internal/model"
 
 	"github.com/rigerc/packdex/desktop/internal/view/kit"
@@ -74,12 +75,24 @@ func count(n int64) string {
 	}
 }
 
+// withCount is the label of a button that acts on n things.
+func withCount(verb string, n int) string {
+	if n == 0 {
+		return verb
+	}
+	return fmt.Sprintf("%s %d", verb, n)
+}
+
 // hitLine is the second line of a search result: where it is from and how
 // popular it is.
 func hitLine(h app.SearchHit) string {
 	parts := []string{}
 	if len(h.From) > 0 {
-		parts = append(parts, strings.Join(h.From, ", "))
+		from := make([]string, 0, len(h.From))
+		for _, f := range h.From {
+			from = append(from, sourceLabel(model.Source(f)))
+		}
+		parts = append(parts, strings.Join(from, ", "))
 	}
 	if h.Downloads > 0 {
 		parts = append(parts, count(h.Downloads)+" downloads")
@@ -162,10 +175,10 @@ func (au *authoring) addDialog() {
 		}
 
 		ui.Column().Style(s.Gap(10), s.Width(s.Fill)).Children(func() {
-			ui.Text("Add to "+au.name).Style(kit.Size(kit.Heading), s.FontWeight(s.Bold))
+			kit.DialogTitle("Add to " + au.name)
 			ui.Row().Style(s.Gap(8), s.Align(s.End), s.Width(s.Fill)).Children(func() {
 				ui.SearchField(query).Placeholder("Search Modrinth and CurseForge").OnSubmit(look).Label("Search").Style(s.Width(s.Fill))
-				ui.Select(kind, addTypes).Label("Type")
+				ui.SelectNamed(kind, addTypes, addTypeLabel).Label("Type")
 				ui.Button("Search").OnClick(look)
 			})
 			ui.Text(func() string {
@@ -173,12 +186,12 @@ func (au *authoring) addDialog() {
 				return "Results fit Minecraft " + ov.Minecraft + valueOr(loaderSuffix(ov, kind.Get()), "")
 			}).Style(kit.Size(kit.Caption), s.TextColor(s.Palette.TextMuted))
 
-			ui.Loading(func() { ui.Text("Searching…").Style(s.TextColor(s.Palette.TextMuted)) }, func() {
+			ui.Loading(func() { kit.Busy("Searching…") }, func() {
 				ui.Dynamic(func() {
 					p := page.Get()
 					switch {
 					case p.Key != search.Get():
-						ui.Text("Searching…").Style(s.TextColor(s.Palette.TextMuted))
+						kit.Busy("Searching…")
 					case p.Err != nil:
 						kit.ErrorBlock(func() kit.Problem { return kit.ProblemOf(p.Err) })
 					case len(hits.Get()) == 0:
@@ -187,13 +200,9 @@ func (au *authoring) addDialog() {
 				})
 			})
 			ui.List(hits.Get, hitRef, func(h app.SearchHit, r ui.ListRow) {
-				ui.Row().Style(s.Width(s.Fill), s.Padding(6, 8), s.Gap(10), s.Align(s.Start)).Children(func() {
-					ui.Text(func() string {
-						if r.Selected() {
-							return "[x]"
-						}
-						return "[ ]"
-					})
+				ui.Row().Style(s.Width(s.Fill), s.Padding(8), s.Gap(10), s.Align(s.Center)).Children(func() {
+					kit.Check(r.Selected)
+					kit.Letter(valueOr(h.Name, h.Slug), 34)
 					ui.Column().Style(s.Width(s.Fill), s.Gap(2)).Children(func() {
 						ui.Text(valueOr(h.Name, h.Slug)).Style(s.FontWeight(s.Bold))
 						ui.Text(hitLine(h)).Style(kit.Size(kit.Caption), s.TextColor(s.Palette.TextMuted))
@@ -205,7 +214,7 @@ func (au *authoring) addDialog() {
 						}
 					})
 				})
-			}).SelectMany(chosen).Toggles().Label("Search results").RowLabel(func(h app.SearchHit) string { return valueOr(h.Name, h.Slug) }).
+			}).SelectMany(chosen).Toggles().SelectionColor(s.Palette.SurfaceHover).Label("Search results").RowLabel(func(h app.SearchHit) string { return valueOr(h.Name, h.Slug) }).
 				Style(s.Width(s.Fill), s.Height(room(400, 140, 300)))
 			ui.Show(more.Get, func() {
 				ui.Button("More results").OnClick(func() {
@@ -220,7 +229,7 @@ func (au *authoring) addDialog() {
 
 			ui.Row().Style(s.Gap(8), s.Justify(s.End), s.Align(s.Center)).Children(func() {
 				ui.Button("Cancel").OnClick(func() { au.addOpen.Set(false) })
-				ui.PrimaryButton(func() string { return fmt.Sprintf("Add %d", chosen.Len()) }).Disabled(func() bool { return !canAdd() }).OnClick(func() {
+				ui.PrimaryButton(func() string { return withCount("Add", chosen.Len()) }).Disabled(func() bool { return !canAdd() }).OnClick(func() {
 					if !canAdd() {
 						return
 					}
@@ -238,8 +247,11 @@ func loaderSuffix(ov app.OverviewResult, kind string) string {
 	if kind != addTypes[0] || ov.Loader.Name == "" {
 		return ""
 	}
-	return " and " + ov.Loader.Name
+	return " and " + loader.Display(ov.Loader.Name)
 }
+
+// addTypeLabel is a choice of addTypes as the user reads it.
+func addTypeLabel(choice string) string { return typeLabel(typeOfChoice(choice)) + "s" }
 
 // addPreviewPane shows what adding the chosen projects would do.
 func (au *authoring) addPreviewPane(chosen *ui.Set[string], key *ui.Memo[previewKey], preview *ui.Async[addPreview]) {
@@ -247,13 +259,13 @@ func (au *authoring) addPreviewPane(chosen *ui.Set[string], key *ui.Memo[preview
 		ui.Show(func() bool { return chosen.Len() == 0 }, func() {
 			ui.Text("Choose projects to see what adding them changes. Click a result to choose it.").Style(s.TextColor(s.Palette.TextMuted))
 		}, func() {
-			ui.Text("What adding them does").Style(s.FontWeight(s.Bold))
-			ui.Loading(func() { ui.Text("Checking…").Style(s.TextColor(s.Palette.TextMuted)) }, func() {
+			ui.Text("What this adds").Style(s.FontWeight(s.Bold))
+			ui.Loading(func() { kit.Busy("Checking…") }, func() {
 				ui.Dynamic(func() {
 					p := preview.Get()
 					switch {
 					case p.Key != key.Get():
-						ui.Text("Checking…").Style(s.TextColor(s.Palette.TextMuted))
+						kit.Busy("Checking…")
 					case p.Err != nil:
 						kit.ErrorBlock(func() kit.Problem { return kit.ProblemOf(p.Err) })
 					default:

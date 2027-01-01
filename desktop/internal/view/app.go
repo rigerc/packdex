@@ -45,10 +45,18 @@ type App struct {
 	// packOrder is how the table of packs is sorted.
 	packOrder *ui.Signal[ui.SortOrder]
 
+	// running are the folders of the packs whose game runs.
+	running *ui.Set[string]
+
 	// Set by View() for polling.
 	Nav         *ui.Signal[string]
 	GameRefresh *ui.Signal[int]
 	TaskRev     *ui.Signal[int]
+	// shownGame is the folder of the pack whose game shows, or "". It follows
+	// what it reads.
+	shownGame func() string
+	// gamesRefresh looks again at which games run.
+	gamesRefresh *ui.Signal[int]
 }
 
 // New creates a desktop view app.
@@ -58,6 +66,9 @@ func New(lib *library.Model, eng engine.Engine, taskMgr *tasks.Manager) *App {
 		Engine:  eng,
 		Tasks:   taskMgr,
 		problem: ui.NewSignal(kit.Problem{}),
+
+		running:      ui.NewSet[string](),
+		gamesRefresh: ui.NewSignal(0),
 
 		packOrder: ui.NewSignal(ui.SortOrder{Column: "Name"}),
 
@@ -80,7 +91,7 @@ func New(lib *library.Model, eng engine.Engine, taskMgr *tasks.Manager) *App {
 }
 
 // launch is what starting a game goes through: where it is started from, the
-// questions it may ask first, and the pack that the Game screen shows.
+// questions it may ask first, and the pack that shows its game.
 type launch struct {
 	nav, chosenPack, gamePack *ui.Signal[string]
 
@@ -121,26 +132,16 @@ func (a *App) View() {
 	a.GameRefresh = gameRefresh
 	a.TaskRev = taskRev
 
-	gameInfoAsync := ui.NewAsync(func() [2]string {
-		return [2]string{l.gamePack.Get(), fmt.Sprint(gameRefresh.Get())}
-	}, func(_ context.Context, key [2]string) (gameScreenInfo, error) {
-		dir := strings.TrimSpace(key[0])
-		if dir == "" || a.Engine == nil {
-			return gameScreenInfo{}, nil
+	// The pack whose game shows, or "".
+	a.shownGame = func() string {
+		if dir := nav.Get(); isPack(dir) && l.gamePack.Get() == dir {
+			return dir
 		}
-		st, err := a.Engine.GameStatus(dir)
-		if err != nil {
-			return gameScreenInfo{Err: err, Dir: dir}, nil
-		}
-		info := gameScreenInfo{Status: st, Dir: dir}
-		if strings.TrimSpace(st.Log) != "" {
-			tail, tailErr := readLogTail(st.Log, 64*1024)
-			if tailErr == nil {
-				info.LogTail = cleanLog(tail)
-			}
-		}
-		return info, nil
-	})
+		return ""
+	}
+	game := ui.NewAsync(func() [2]string {
+		return [2]string{a.shownGame(), fmt.Sprint(gameRefresh.Get())}
+	}, func(_ context.Context, key [2]string) (gameInfo, error) { return a.readGame(key[0]), nil })
 
 	if a.Tasks != nil {
 		a.Tasks.SetOnChange(func() {
@@ -149,23 +150,18 @@ func (a *App) View() {
 			})
 		})
 	}
-	ui.Watch(nav.Get, func(n, _ string) {
-		if n == "game" {
-			gameRefresh.Update(func(v int) int { return v + 1 })
-		}
-	})
 	// Progress alone, many times a second, says nothing new about the game.
-	ui.Watch(func() int {
+	transitions := ui.NewMemo(func() int {
 		_ = taskRev.Get()
 		if a.Tasks == nil {
 			return 0
 		}
 		return a.Tasks.Transitions()
-	}, func(_, _ int) {
-		if nav.Peek() == "game" {
-			gameRefresh.Update(func(v int) int { return v + 1 })
-		}
 	})
+	ui.Watch(transitions.Get, func(_, _ int) {
+		gameRefresh.Update(func(v int) int { return v + 1 })
+	})
+	a.watchGames(transitions, game)
 
 	root := s.Of(s.Width(s.Fill), s.Height(s.Fill))
 	ui.Row().Style(root).Children(func() {
@@ -187,10 +183,8 @@ func (a *App) View() {
 						a.allPacksScreen(l)
 					case "activity":
 						a.activityScreen(taskRev)
-					case "game":
-						a.gameScreen(l.gamePack.Get(), taskRev, gameInfoAsync, nav)
 					default:
-						a.contentScreen(l)
+						a.contentScreen(l, game)
 					}
 				})
 			})
@@ -207,19 +201,34 @@ func (a *App) post(fn func()) {
 	}
 }
 
-// PollGameStatus periodically refreshes game status while the Game screen is visible.
-// It blocks and should be run in a goroutine.
+// How often the game that shows is looked at, and how many of these looks there
+// are to one at the games of all packs.
+const (
+	gamePoll      = 2 * time.Second
+	gamesPollEach = 5
+)
+
+// PollGameStatus looks again and again at whether games run: often at the one
+// that shows, and now and then at all of them. It blocks and should be run in a
+// goroutine.
 func (a *App) PollGameStatus(win *mygo.Window) {
-	ticker := time.NewTicker(2 * time.Second)
+	ticker := time.NewTicker(gamePoll)
 	defer ticker.Stop()
-	for range ticker.C {
+	for n := 1; ; n++ {
+		<-ticker.C
 		if win == nil {
 			continue
 		}
 		// The view sets the signals, so they are only read on its thread.
 		win.Update(func() {
-			if a.Nav != nil && a.GameRefresh != nil && a.Nav.Peek() == "game" {
+			if a.GameRefresh == nil {
+				return
+			}
+			if ui.Untrack(a.shownGame) != "" {
 				a.GameRefresh.Update(func(v int) int { return v + 1 })
+			}
+			if n%gamesPollEach == 0 {
+				a.gamesRefresh.Update(func(v int) int { return v + 1 })
 			}
 		})
 	}
@@ -242,11 +251,13 @@ func (a *App) sidebar(nav *ui.Signal[string], taskRev *ui.Signal[int]) {
 						Style(s.Background(s.Palette.Accent), s.TextColor(s.Palette.AccentText))
 				})
 			})
-			ui.SidebarItem("game", kit.IconGame, "Game")
 		})
 		ui.SidebarSection("Packs", nil, func() {
 			ui.For(a.Library.Packs, func(p library.PackInfo) string { return p.Dir }, func(p library.PackInfo) {
 				kit.SidebarTile(ui.SidebarItem(p.Dir, nil, p.DisplayName()), p.DisplayName()).Children(func() {
+					ui.Show(func() bool { return a.running.Has(p.Dir) }, func() {
+						ui.Icon(kit.IconPlay).Label("Running").Tooltip("Running").Style(s.TextColor(s.Palette.Success), s.Shrink(0))
+					})
 					if p.Err != nil {
 						ui.Icon(kit.IconWarning).Label("Error").Style(s.TextColor(s.Palette.Danger), s.Shrink(0))
 					}
@@ -258,7 +269,7 @@ func (a *App) sidebar(nav *ui.Signal[string], taskRev *ui.Signal[int]) {
 
 // isPack reports whether nav is the folder of a pack, and not a screen by name.
 func isPack(nav string) bool {
-	return nav != "" && nav != "all" && nav != "activity" && nav != "game"
+	return nav != "" && nav != "all" && nav != "activity"
 }
 
 func (a *App) topBar(nav *ui.Signal[string], taskRev *ui.Signal[int]) {
@@ -271,8 +282,6 @@ func (a *App) topBar(nav *ui.Signal[string], taskRev *ui.Signal[int]) {
 					return "All packs"
 				case "activity":
 					return "Activity"
-				case "game":
-					return "Game"
 				default:
 					return ""
 				}
@@ -300,8 +309,6 @@ func (a *App) topBar(nav *ui.Signal[string], taskRev *ui.Signal[int]) {
 						return "1 task"
 					}
 					return fmt.Sprintf("%d tasks", total)
-				case "game":
-					return "Prepare, play, and inspect the running game"
 				default:
 					return ""
 				}
@@ -467,7 +474,7 @@ func (a *App) submitPlayTask(l *launch, dir, name string, kind tasks.Kind, world
 		return tasks.Result{Play: &res}, nil
 	})
 	l.gamePack.Set(dir)
-	l.nav.Set("game")
+	l.nav.Set(dir)
 }
 
 func (a *App) confirmEULA(_ context.Context, url string) (bool, error) {
@@ -489,76 +496,72 @@ func (a *App) confirmEULA(_ context.Context, url string) (bool, error) {
 }
 
 func (a *App) namePromptDialog(l *launch) {
+	save := func() {
+		name := strings.TrimSpace(l.nameValue.Get())
+		if err := model.CheckPlayerName(name); err != nil {
+			l.nameErr.Set(err.Error())
+			return
+		}
+		if a.Engine != nil {
+			if _, err := a.Engine.ConfigSet(context.Background(), "player_name", name); err != nil {
+				l.nameErr.Set(err.Error())
+				return
+			}
+		}
+		l.nameErr.Set("")
+		l.nameOpen.Set(false)
+		p := l.pending.Get()
+		l.pending.Set(pendingPlay{})
+		if strings.TrimSpace(p.dir) != "" {
+			a.submitPlayTask(l, p.dir, p.name, p.kind, p.world, p.launcher, name)
+		}
+	}
 	ui.Dialog(l.nameOpen, func(panel ui.Element) {
 		panel.Style(s.Width(440))
 		ui.Column().Style(s.Gap(12)).Children(func() {
-			ui.Text("Player name").Style(kit.Size(kit.Heading), s.FontWeight(s.Bold))
-			ui.Text("Choose a name for offline play. Use 3-16 letters, numbers, or underscores.").Style(s.TextColor(s.Palette.TextMuted))
-			ui.Text("Offline mode uses this name without a Microsoft account. Public servers that require accounts will not work.").Style(kit.Size(kit.Caption), s.TextColor(s.Palette.TextMuted))
-			ui.TextInput(l.nameValue).Placeholder("Player name").Label("Name")
-			ui.Show(func() bool { return strings.TrimSpace(l.nameErr.Get()) != "" }, func() {
-				ui.Text(l.nameErr.Get).Style(s.TextColor(s.Palette.Danger))
-			})
+			kit.DialogTitle("Player name")
+			ui.Text("The game starts offline with this name, without a Microsoft account. Public servers that ask for an account do not let it in.").Style(kit.Muted)
+			ui.Field("Name", func() { ui.TextInput(l.nameValue).OnSubmit(save).AutoFocus() }).
+				Description("3 to 16 letters, numbers or underscores").Error(l.nameErr)
 			ui.Row().Style(s.Gap(8), s.Justify(s.End)).Children(func() {
 				ui.Button("Cancel").OnClick(func() {
 					l.nameErr.Set("")
 					l.nameOpen.Set(false)
 				})
-				ui.Button("Save and play").OnClick(func() {
-					name := strings.TrimSpace(l.nameValue.Get())
-					if err := model.CheckPlayerName(name); err != nil {
-						l.nameErr.Set(err.Error())
-						return
-					}
-					if a.Engine != nil {
-						if _, err := a.Engine.ConfigSet(context.Background(), "player_name", name); err != nil {
-							l.nameErr.Set(err.Error())
-							return
-						}
-					}
-					l.nameErr.Set("")
-					l.nameOpen.Set(false)
-					p := l.pending.Get()
-					l.pending.Set(pendingPlay{})
-					if strings.TrimSpace(p.dir) != "" {
-						a.submitPlayTask(l, p.dir, p.name, p.kind, p.world, p.launcher, name)
-					}
-				})
+				ui.PrimaryButton("Save and play").OnClick(save)
 			})
 		})
 	})
 }
 
 func (a *App) worldPromptDialog(l *launch) {
+	play := func() {
+		world := strings.TrimSpace(l.worldValue.Get())
+		if world == "" {
+			l.worldErr.Set("Enter the name of a world.")
+			return
+		}
+		dir := l.worldPack.Get()
+		display := filepath.Base(dir)
+		if p, ok := a.packByDir(dir); ok {
+			display = p.DisplayName()
+		}
+		l.worldErr.Set("")
+		l.worldOpen.Set(false)
+		a.requestPlay(l, dir, display, tasks.KindPlay, world, ownLauncher)
+	}
 	ui.Dialog(l.worldOpen, func(panel ui.Element) {
 		panel.Style(s.Width(440))
 		ui.Column().Style(s.Gap(12)).Children(func() {
-			ui.Text("Play in a world").Style(kit.Size(kit.Heading), s.FontWeight(s.Bold))
-			ui.Text("Enter the world folder name to open.").Style(s.TextColor(s.Palette.TextMuted))
-			ui.TextInput(l.worldValue).Placeholder("World name").Label("World")
-			ui.Show(func() bool { return strings.TrimSpace(l.worldErr.Get()) != "" }, func() {
-				ui.Text(l.worldErr.Get).Style(s.TextColor(s.Palette.Danger))
-			})
+			kit.DialogTitle("Play in a world")
+			ui.Field("World", func() { ui.TextInput(l.worldValue).OnSubmit(play).AutoFocus() }).
+				Description("The name of its folder in saves. The game opens it at once.").Error(l.worldErr)
 			ui.Row().Style(s.Gap(8), s.Justify(s.End)).Children(func() {
 				ui.Button("Cancel").OnClick(func() {
 					l.worldErr.Set("")
 					l.worldOpen.Set(false)
 				})
-				ui.Button("Play").OnClick(func() {
-					world := strings.TrimSpace(l.worldValue.Get())
-					if world == "" {
-						l.worldErr.Set("World name is required")
-						return
-					}
-					dir := l.worldPack.Get()
-					display := filepath.Base(dir)
-					if p, ok := a.packByDir(dir); ok {
-						display = p.DisplayName()
-					}
-					l.worldErr.Set("")
-					l.worldOpen.Set(false)
-					a.requestPlay(l, dir, display, tasks.KindPlay, world, ownLauncher)
-				})
+				ui.PrimaryButton("Play").OnClick(play)
 			})
 		})
 	})

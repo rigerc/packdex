@@ -44,8 +44,10 @@ func TestTextCanBeRead(t *testing.T) {
 			check("warning on the "+name, theme.Warning, ground)
 			check("success on the "+name, theme.Success, ground)
 		}
+		ink, ground := dangerColors()
+		check("a button that takes away", ink, ground)
 		check("a primary button", theme.AccentText, theme.Accent)
-		for tone, name := range map[Tone]string{Neutral: "neutral", Good: "good", Attention: "attention", Bad: "bad"} {
+		for tone, name := range map[Tone]string{Neutral: "neutral", Active: "active", Good: "good", Attention: "attention", Bad: "bad"} {
 			ink, ground := toneColors(tone)
 			check("a badge, "+name, ink, ground)
 		}

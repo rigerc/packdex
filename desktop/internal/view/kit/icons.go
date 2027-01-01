@@ -24,6 +24,12 @@ var warningSVG []byte
 //go:embed icons/play.svg
 var playSVG []byte
 
+//go:embed icons/stop.svg
+var stopSVG []byte
+
+//go:embed icons/check.svg
+var checkSVG []byte
+
 //go:embed icons/more.svg
 var moreSVG []byte
 
@@ -35,5 +41,7 @@ var (
 	IconFolder   = ui.MustParseSVG(folderSVG)
 	IconWarning  = ui.MustParseSVG(warningSVG)
 	IconPlay     = ui.MustParseSVG(playSVG)
+	IconStop     = ui.MustParseSVG(stopSVG)
+	IconCheck    = ui.MustParseSVG(checkSVG)
 	IconMore     = ui.MustParseSVG(moreSVG)
 )

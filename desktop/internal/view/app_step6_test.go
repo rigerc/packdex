@@ -3,6 +3,7 @@ package view
 import (
 	"context"
 	"path/filepath"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -20,7 +21,9 @@ func TestViewPlayTriggersTaskAndShowsGame(t *testing.T) {
 	eng, packDir := a.Engine, a.Dirs[0]
 
 	playCalled := make(chan app.PlayRequest, 1)
+	var started atomic.Bool
 	eng.PlayFn = func(_ context.Context, req app.PlayRequest) (app.PlayResult, []model.Warning, error) {
+		started.Store(true)
 		playCalled <- req
 		return app.PlayResult{
 			Launcher: string(model.LauncherPackdex), Path: filepath.Join(packDir, "run", "client"), Minecraft: "1.21.1",
@@ -28,7 +31,7 @@ func TestViewPlayTriggersTaskAndShowsGame(t *testing.T) {
 		}, nil, nil
 	}
 	eng.GameStatusFn = func(dir string) (app.GameStatusResult, error) {
-		return app.GameStatusResult{Dir: filepath.Join(dir, "run", "client"), Running: true, PID: 1234, Log: filepath.Join(dir, "run", "client", "latest.log")}, nil
+		return app.GameStatusResult{Dir: filepath.Join(dir, "run", "client"), Running: started.Load(), PID: 1234, Log: filepath.Join(dir, "run", "client", "latest.log")}, nil
 	}
 
 	taskMgr := a.Tasks
@@ -52,7 +55,7 @@ func TestViewPlayTriggersTaskAndShowsGame(t *testing.T) {
 	}
 	tt.Frame()
 
-	waitForText(t, tt, "Game status")
+	waitForText(t, tt, "Game")
 
 	select {
 	case req := <-playCalled:
@@ -121,7 +124,7 @@ func TestViewActivityShowsTasks(t *testing.T) {
 		v.TaskRev.Update(func(x int) int { return x + 1 })
 	}
 	tt.Frame()
-	waitForText(t, tt, "succeeded")
+	waitForText(t, tt, "Done")
 }
 
 func TestViewGameScreenShowsStatus(t *testing.T) {
@@ -141,11 +144,11 @@ func TestViewGameScreenShowsStatus(t *testing.T) {
 	}
 	tt.Frame()
 	waitForText(t, tt, "About this pack")
-	if err := tt.Click("Open game"); err != nil {
+	if err := tt.Click("Game"); err != nil {
 		t.Fatalf("click game: %v", err)
 	}
 	tt.Frame()
-	waitForText(t, tt, "Game status")
-	waitForText(t, tt, "Not running")
+	waitForText(t, tt, "Game")
+	waitForText(t, tt, "The last game did not end well")
 	waitForText(t, tt, "mod jei failed")
 }

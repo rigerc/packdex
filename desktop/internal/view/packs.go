@@ -126,7 +126,7 @@ func (a *App) packCard(l *launch, p library.PackInfo) {
 			})
 		})
 		ui.Row().Style(s.Width(s.Fill), s.Padding(0, 10, 10, 12), s.Gap(6), s.Align(s.Center)).Children(func() {
-			packStatus(p)
+			a.packStatus(p)
 			ui.Spacer()
 			a.packButtons(l, p)
 		})
@@ -139,11 +139,17 @@ func (a *App) packButtons(l *launch, p library.PackInfo) {
 		ui.Button("Show error").OnClick(func() { l.open(p) })
 		return
 	}
-	ui.Button("").Label("Play").OnClick(func() {
-		a.requestPlay(l, p.Dir, p.DisplayName(), tasks.KindPlay, "", "")
-	}).Children(func() {
-		ui.Icon(kit.IconPlay).Style(s.TextColor(s.Palette.Accent))
-		ui.Text("Play").Style(s.NoWrap(true))
+	button := func(icon *ui.SVG, label string, do func()) ui.Element {
+		return ui.Button("").Label(label).OnClick(do).Children(func() {
+			ui.Icon(icon).Style(s.TextColor(s.Palette.Accent))
+			ui.Text(label).Style(s.NoWrap(true))
+		})
+	}
+	ui.Show(func() bool { return a.running.Has(p.Dir) }, func() {
+		button(kit.IconStop, "Stop", func() { a.stopGame(p.Dir, p.DisplayName()) })
+	}, func() {
+		button(kit.IconPlay, "Play", func() { a.requestPlay(l, p.Dir, p.DisplayName(), tasks.KindPlay, "", "") }).
+			Disabled(func() bool { return a.starting(p.Dir) })
 	})
 	ui.Button("").Label("More").Tooltip("More").Children(func() { ui.Icon(kit.IconMore) }).
 		Menu(func(m *ui.Menu) { a.packMenu(m, l, p) })
@@ -190,7 +196,10 @@ func packState(p library.PackInfo) (kit.Tone, string) {
 	}
 }
 
-func packStatus(p library.PackInfo) { kit.Status(packState(p)) }
+// packStatus shows the state of a pack, or that its game runs.
+func (a *App) packStatus(p library.PackInfo) {
+	ui.Show(func() bool { return a.running.Has(p.Dir) }, func() { kit.Status(kit.Active, "Running") }, func() { kit.Status(packState(p)) })
+}
 
 // packsTable shows the packs as a table, sorted by the column that the user
 // chooses.
@@ -260,7 +269,7 @@ func (a *App) packColumns(l *launch, fit packsFit) []packColumn {
 	minecraft := textColumn("Minecraft", 100, 0, func(p library.PackInfo) string { return valueOrDash(p.Overview.Minecraft) })
 	status := packColumn{
 		TableColumn: ui.TableColumn{Title: "Status", Width: 140, Sortable: true},
-		cell:        packStatus,
+		cell:        a.packStatus,
 		compare: func(x, y library.PackInfo) int {
 			toneX, textX := packState(x)
 			toneY, textY := packState(y)
@@ -356,6 +365,9 @@ func leadingDigits(text string) (digits, rest string) {
 	rest = strings.TrimLeft(text, "0123456789")
 	return text[:len(text)-len(rest)], rest
 }
+
+// loaderName is the name of a loader as it writes it itself.
+func loaderName(name string) string { return loader.Display(name) }
 
 func loaderLabel(ov app.OverviewResult) string {
 	if ov.Loader.Name == "" {

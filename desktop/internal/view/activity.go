@@ -22,21 +22,6 @@ func (a *App) activityScreen(taskRev *ui.Signal[int]) {
 		return a.Tasks.IDs()
 	}
 	ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(16), s.Gap(12)).Children(func() {
-		ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(8)).Children(func() {
-			ui.Text("Running and finished tasks").Style(s.TextColor(s.Palette.TextMuted))
-			ui.Spacer()
-			ui.Text(func() string {
-				_ = taskRev.Get()
-				if a.Tasks == nil {
-					return ""
-				}
-				n := a.Tasks.RunningCount()
-				if n == 0 {
-					return "No running tasks"
-				}
-				return fmt.Sprintf("%d running", n)
-			}).Style(kit.Size(kit.Caption), s.TextColor(s.Palette.TextMuted))
-		})
 		ui.Show(func() bool { return len(ids()) > 0 }, func() {
 			ui.ScrollView().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
 				ui.Column().Style(s.Width(s.Fill), s.Gap(8)).Children(func() {
@@ -51,11 +36,11 @@ func (a *App) activityScreen(taskRev *ui.Signal[int]) {
 	})
 }
 
-// card is the frame of a task or of a part of the Game screen.
+// card is the frame of a task, or of a part of the game of a pack.
 func card(content func()) {
 	ui.Column().Style(
-		s.Width(s.Fill), s.Padding(12), s.Gap(6), s.Background(s.Palette.Surface),
-		s.BorderWidth(1), s.BorderColor(s.Palette.Border), s.Radius(6),
+		s.Width(s.Fill), s.Padding(14), s.Gap(8), s.Background(s.Palette.Background),
+		s.BorderWidth(1), s.BorderColor(s.Palette.Border), s.Radius(10), s.Shrink(0),
 	).Children(content)
 }
 
@@ -67,8 +52,10 @@ func (a *App) taskRow(id int64, taskRev *ui.Signal[int]) {
 	}, nil)
 	card(func() {
 		ui.Row().Style(s.Width(s.Fill), s.Gap(8), s.Align(s.Center)).Children(func() {
-			ui.Text(func() string { return task.Get().Kind.Label() }).Style(s.FontWeight(s.Bold))
-			ui.Text(func() string { return task.Get().PackName }).Style(s.TextColor(s.Palette.TextMuted))
+			name := task.Peek().PackName
+			kit.Tile(name, 26)
+			ui.Text(task.Peek().Kind.Label()).Style(s.FontWeight(s.Semibold), s.NoWrap(true))
+			ui.Text(name).Style(kit.Muted, s.SingleLine(true))
 			ui.Spacer()
 			taskStatus(task.Get)
 			ui.Show(func() bool { return !task.Get().Status.IsTerminal() }, func() {
@@ -79,9 +66,27 @@ func (a *App) taskRow(id int64, taskRev *ui.Signal[int]) {
 	})
 }
 
+// taskStatus is the state of a task as a badge.
 func taskStatus(task func() tasks.View) {
-	ui.Text(func() string { return string(task().Status) }).
-		Style(s.TextColor(func() s.Color { return taskStatusColor(task().Status) }))
+	status := ui.NewMemo(func() tasks.Status { return task().Status })
+	ui.Dynamic(func() { kit.Status(taskState(status.Get())) })
+}
+
+func taskState(status tasks.Status) (kit.Tone, string) {
+	switch status {
+	case tasks.StatusWaiting:
+		return kit.Neutral, "Waiting"
+	case tasks.StatusRunning:
+		return kit.Active, "Running"
+	case tasks.StatusSucceeded:
+		return kit.Good, "Done"
+	case tasks.StatusFailed:
+		return kit.Bad, "Failed"
+	case tasks.StatusCancelled:
+		return kit.Neutral, "Cancelled"
+	default:
+		return kit.Neutral, string(status)
+	}
 }
 
 // taskDetails shows what a task does, how far it is, why it failed, and its last
@@ -140,19 +145,4 @@ func progressText(e app.Event) string {
 		text += fmt.Sprintf(" · %.1f of %.1f MB", float64(e.Bytes)/mb, float64(e.TotalBytes)/mb)
 	}
 	return text
-}
-
-func taskStatusColor(status tasks.Status) s.Color {
-	switch status {
-	case tasks.StatusRunning:
-		return s.Palette.Accent
-	case tasks.StatusSucceeded:
-		return s.Palette.Success
-	case tasks.StatusFailed:
-		return s.Palette.Danger
-	case tasks.StatusCancelled:
-		return s.Palette.Warning
-	default:
-		return s.Palette.TextMuted
-	}
 }
