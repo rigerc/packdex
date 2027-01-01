@@ -2,7 +2,9 @@ package view
 
 import (
 	"context"
+	"fmt"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -149,7 +151,7 @@ func TestAddModsSearchesPreviewsAndAdds(t *testing.T) {
 
 	f.click("Add 1")
 	task := f.finished()
-	if task.Kind != tasks.KindAdd || task.Status != tasks.StatusSucceeded || task.Result.Summary != "2 added" {
+	if task.Kind != tasks.KindAdd || task.Status != tasks.StatusSucceeded || task.Result.Summary != "2 added; installed" {
 		t.Fatalf("task = %+v", task)
 	}
 	calls = f.wantCalls("Add", 2)
@@ -228,7 +230,7 @@ func TestUpdateShowsTheChangesBeforeMakingThem(t *testing.T) {
 	}
 	f.click("Update 1")
 	task := f.finished()
-	if task.Kind != tasks.KindUpdate || task.Status != tasks.StatusSucceeded || task.Result.Summary != "1 updated" {
+	if task.Kind != tasks.KindUpdate || task.Status != tasks.StatusSucceeded || task.Result.Summary != "1 updated; installed" {
 		t.Fatalf("task = %+v", task)
 	}
 	calls = f.wantCalls("Update", 2)
@@ -267,7 +269,7 @@ func TestEntryActionsPinUnpinPairAndRemove(t *testing.T) {
 	f.click("Sodium")
 	waitForText(t, f.tt, "All details")
 	f.choose("More for this entry", "Pin to this version")
-	if task := f.finished(); task.Status != tasks.StatusSucceeded || task.Result.Summary != "sodium is held at 0.6.0" {
+	if task := f.finished(); task.Status != tasks.StatusSucceeded || task.Result.Summary != "sodium is held at 0.6.0; installed" {
 		t.Fatalf("pin task = %+v", task)
 	}
 	f.wantCalls("Pin", 1)
@@ -288,7 +290,7 @@ func TestEntryActionsPinUnpinPairAndRemove(t *testing.T) {
 	}
 	f.click("Remove")
 	task := f.finished()
-	if task.Kind != tasks.KindRemove || task.Result.Summary != "1 removed" {
+	if task.Kind != tasks.KindRemove || task.Result.Summary != "1 removed; installed" {
 		t.Fatalf("remove task = %+v", task)
 	}
 	if got := f.wantCalls("Remove", 1)[0]; got != "Remove "+f.dir+" sodium" {
@@ -455,7 +457,7 @@ func TestNewVersionsApplyAfterAChosenMinecraft(t *testing.T) {
 	waitForText(t, f.tt, "Minecraft 1.21.1 → 1.21.4")
 	f.click("Apply")
 	task := f.finished()
-	if task.Kind != tasks.KindVersions || task.Status != tasks.StatusSucceeded || task.Result.Summary != "1 updated" {
+	if task.Kind != tasks.KindVersions || task.Status != tasks.StatusSucceeded || task.Result.Summary != "1 updated; installed" {
 		t.Fatalf("task = %+v", task)
 	}
 	calls := f.eng.CallsOf("UpdateVersions")
@@ -607,7 +609,7 @@ func TestBulkSelectionUpdateSelected(t *testing.T) {
 	}
 	f.click("Update 2")
 	task := f.finished()
-	if task.Kind != tasks.KindUpdate || task.Status != tasks.StatusSucceeded || task.Result.Summary != "2 updated" {
+	if task.Kind != tasks.KindUpdate || task.Status != tasks.StatusSucceeded || task.Result.Summary != "2 updated; installed" {
 		t.Fatalf("task = %+v", task)
 	}
 }
@@ -630,10 +632,10 @@ func TestBulkSelectionRemoveSelectedSkipsDependencies(t *testing.T) {
 
 	f.click("Remove selected")
 	waitForText(t, f.tt, "Remove Sodium?")
-	waitForText(t, f.tt, "It leaves packdex.toml")
+	waitForText(t, f.tt, "removes it from the game folder after confirmation")
 	f.click("Remove")
 	task := f.finished()
-	if task.Kind != tasks.KindRemove || task.Status != tasks.StatusSucceeded || task.Result.Summary != "1 removed" {
+	if task.Kind != tasks.KindRemove || task.Status != tasks.StatusSucceeded || task.Result.Summary != "1 removed; installed" {
 		t.Fatalf("task = %+v", task)
 	}
 	if got := f.wantCalls("Remove", 1)[0]; got != "Remove "+f.dir+" sodium" {
@@ -749,4 +751,64 @@ func TestPlayFailureStillRefreshesPack(t *testing.T) {
 	v.Library.RefreshPackSync(dir)
 	tt.Frame()
 	waitForText(t, tt, "Renamed Pack")
+}
+
+func TestUpdateInstallsAfterConfirmation(t *testing.T) {
+	f := newAuthoringFixture(t)
+	f.eng.UpdateFn = func(_ context.Context, _ string, _ []string, _, _ bool) (app.UpdateResult, []model.Warning, error) {
+		return app.UpdateResult{Changes: []app.Change{{Action: app.ActionUpdated, Key: "sodium", From: "0.6.0", To: "0.6.1"}}}, nil, nil
+	}
+	installed := make(chan app.InstallRequest, 1)
+	f.eng.InstallFn = func(_ context.Context, dir string, o app.InstallRequest) (app.InstallResult, []model.Warning, error) {
+		if dir != f.dir {
+			t.Fatalf("install dir=%q", dir)
+		}
+		installed <- o
+		return app.InstallResult{Changed: true}, nil, nil
+	}
+
+	f.click("Update all…")
+	waitForText(t, f.tt, "Update 1")
+	f.click("Update 1")
+	select {
+	case req := <-installed:
+		if req.Side != model.SideClient {
+			t.Fatalf("install side=%q", req.Side)
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatal("install was not called")
+	}
+	if got := f.eng.CallsOf("Install"); len(got) != 1 {
+		t.Fatalf("install calls=%v all=%v", got, f.eng.Calls)
+	}
+}
+
+func TestInstallFailureAfterSaveIsReported(t *testing.T) {
+	f := newAuthoringFixture(t)
+	f.eng.UpdateFn = func(_ context.Context, _ string, _ []string, _, _ bool) (app.UpdateResult, []model.Warning, error) {
+		return app.UpdateResult{Changes: []app.Change{{Action: app.ActionUpdated, Key: "sodium", From: "0.6.0", To: "0.7.0"}}}, nil, nil
+	}
+	f.eng.InstallFn = func(context.Context, string, app.InstallRequest) (app.InstallResult, []model.Warning, error) {
+		return app.InstallResult{}, nil, fmt.Errorf("disk full")
+	}
+	refreshed := make(chan struct{}, 4)
+	f.view.refreshPackFn = func(string) { refreshed <- struct{}{} }
+
+	f.click("Sodium")
+	f.click("Update…")
+	waitForText(t, f.tt, "Update Sodium")
+	waitForText(t, f.tt, "Update 1")
+	f.click("Update 1")
+	select {
+	case <-refreshed:
+	case <-time.After(3 * time.Second):
+		t.Fatalf("expected refresh after install failure; tasks=%+v", f.mgr.Snapshots())
+	}
+	task := f.finished()
+	if task.Status != tasks.StatusFailed {
+		t.Fatalf("task=%+v", task)
+	}
+	if !strings.Contains(task.Err, "pack files changed, but install failed") {
+		t.Fatalf("err=%q", task.Err)
+	}
 }

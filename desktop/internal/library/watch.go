@@ -14,8 +14,15 @@ type WatchEvent struct {
 	Dir string
 }
 
+// WatchStatus reports whether directory watching is active.
+type WatchStatus struct {
+	Watching int
+	Failed   int
+	Err      error
+}
+
 type directoryWatcher interface {
-	Start(dirs []string, onEvent func(WatchEvent))
+	Start(dirs []string, onEvent func(WatchEvent)) WatchStatus
 	Stop()
 }
 
@@ -28,10 +35,10 @@ type Watcher struct {
 
 // Start begins watching dirs. onEvent is called from a background goroutine;
 // callers must marshal to the main thread if needed.
-func (w *Watcher) Start(dirs []string, onEvent func(WatchEvent)) {
+func (w *Watcher) Start(dirs []string, onEvent func(WatchEvent)) WatchStatus {
 	w.Stop()
 	if len(dirs) == 0 || onEvent == nil {
-		return
+		return WatchStatus{}
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})
@@ -51,12 +58,18 @@ func (w *Watcher) Start(dirs []string, onEvent func(WatchEvent)) {
 		uniq = append(uniq, d)
 	}
 
-	var wg sync.WaitGroup
+	var (
+		wg     sync.WaitGroup
+		status WatchStatus
+	)
 	for _, dir := range uniq {
 		watcher, err := mygo.WatchFiles(ctx, dir, mygo.FileWatchOptions{})
 		if err != nil {
+			status.Failed++
+			status.Err = err
 			continue
 		}
+		status.Watching++
 		wg.Add(1)
 		go func(dir string, watcher *mygo.FileWatcher) {
 			defer wg.Done()
@@ -78,6 +91,7 @@ func (w *Watcher) Start(dirs []string, onEvent func(WatchEvent)) {
 		wg.Wait()
 		close(done)
 	}()
+	return status
 }
 
 // Stop stops all watchers and waits for them to exit.

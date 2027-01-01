@@ -25,9 +25,8 @@ import (
 // versions), and is then made by a task of the pack, so that two changes of one
 // pack never run together.
 type authoring struct {
-	a    *App
-	dir  string
-	name string
+	a   *App
+	dir string
 
 	// entry finds an entry of the pack that the screen lists.
 	entry       func(key string) (app.ListEntry, bool)
@@ -45,16 +44,19 @@ type authoring struct {
 }
 
 func (a *App) newAuthoring(dir string, entry func(string) (app.ListEntry, bool)) *authoring {
-	name := filepath.Base(dir)
-	if p, ok := a.packByDir(dir); ok {
-		name = p.DisplayName()
-	}
 	return &authoring{
-		a: a, dir: dir, name: name, entry: entry,
+		a: a, dir: dir, entry: entry,
 		addOpen: ui.NewSignal(false), updateOpen: ui.NewSignal(false), updateKeys: ui.NewSignal(""),
 		versionsOpen: ui.NewSignal(false), settingsOpen: ui.NewSignal(false),
 		removeOpen: ui.NewSignal(false), removeKeys: ui.NewSignal(""), editKey: ui.NewSignal(""), dismissed: ui.NewSignal(int64(0)),
 	}
+}
+
+func (au *authoring) name() string {
+	if p, ok := au.a.packByDir(au.dir); ok {
+		return p.DisplayName()
+	}
+	return filepath.Base(au.dir)
 }
 
 // dialogs makes the dialogs. They only open when a button asks.
@@ -86,16 +88,33 @@ func (au *authoring) run(kind tasks.Kind, work func(ctx context.Context, task *t
 	}
 	a, dir := au.a, au.dir
 	a.problem.Set(kit.Problem{})
-	a.Tasks.Submit(kind, dir, au.name, func(ctx context.Context, task *tasks.Task) (tasks.Result, error) {
+	a.Tasks.Submit(kind, dir, au.name(), func(ctx context.Context, task *tasks.Task) (tasks.Result, error) {
 		res, err := work(ctx, task)
 		for _, c := range res.Changes {
 			task.Log(kit.ChangeLine(c))
 		}
-		if kind.ChangesPack() {
+		mutated := kind.ChangesPack()
+		if mutated {
 			a.refreshPack(dir)
 		}
 		if err != nil {
 			return res, err
+		}
+		if mutated && res.Install {
+			task.Log("Installing changes to the game folder")
+			ires, warnings, ierr := a.Engine.Install(ctx, dir, app.InstallRequest{Side: model.SideClient, Progress: task.Progress()})
+			logWarnings(task, warnings)
+			a.refreshPack(dir)
+			if ierr != nil {
+				task.SetMessage(res.Summary)
+				return res, fmt.Errorf("pack files changed, but install failed: %w", ierr)
+			}
+			if len(ires.Actions) > 0 {
+				task.Log(fmt.Sprintf("Installed %d file changes", len(ires.Actions)))
+			} else {
+				task.Log("Game folder already up to date")
+			}
+			res.Summary = strings.TrimSpace(res.Summary + "; installed")
 		}
 		task.SetMessage(res.Summary)
 		return res, nil
@@ -116,7 +135,7 @@ func (au *authoring) submitAdd(refs []string, typ model.Type) {
 		if err != nil {
 			return tasks.Result{}, err
 		}
-		return tasks.Result{Changes: res.Changes, Summary: kit.Summary(res.Changes)}, nil
+		return tasks.Result{Changes: res.Changes, Summary: kit.Summary(res.Changes), Install: len(res.Changes) > 0}, nil
 	})
 }
 
@@ -131,7 +150,7 @@ func (au *authoring) submitRemove(keys []string) {
 		for _, k := range res.Kept {
 			task.Log(fmt.Sprintf("%s stays: %s needs it", k.Key, strings.Join(k.NeededBy, ", ")))
 		}
-		return tasks.Result{Changes: res.Changes, Summary: kit.Summary(res.Changes)}, nil
+		return tasks.Result{Changes: res.Changes, Summary: kit.Summary(res.Changes), Install: len(res.Changes) > 0}, nil
 	})
 }
 
@@ -146,7 +165,7 @@ func (au *authoring) submitUpdate(keys []string) {
 		if err != nil {
 			return tasks.Result{}, err
 		}
-		return tasks.Result{Changes: res.Changes, Summary: kit.Summary(res.Changes)}, nil
+		return tasks.Result{Changes: res.Changes, Summary: kit.Summary(res.Changes), Install: len(res.Changes) > 0}, nil
 	})
 }
 
@@ -163,7 +182,7 @@ func (au *authoring) submitVersions(q app.VersionsRequest) {
 		if len(res.Dropped) > 0 {
 			summary += "; dropped " + strings.Join(res.Dropped, ", ")
 		}
-		return tasks.Result{Changes: res.Changes, Summary: summary}, nil
+		return tasks.Result{Changes: res.Changes, Summary: summary, Install: len(res.Changes) > 0 || len(res.Dropped) > 0}, nil
 	})
 }
 
@@ -178,7 +197,7 @@ func (au *authoring) submitPin(key string, unpin bool) {
 		if unpin {
 			summary = key + " can be updated again"
 		}
-		return tasks.Result{Changes: res.Changes, Summary: summary}, nil
+		return tasks.Result{Changes: res.Changes, Summary: summary, Install: true}, nil
 	})
 }
 
@@ -191,10 +210,12 @@ func (au *authoring) submitPair(key string) {
 			return tasks.Result{}, err
 		}
 		summary := "pairing of " + key + " unchanged"
+		changed := false
 		for _, p := range res.Entries {
 			summary = fmt.Sprintf("%s: pairing %s", p.Key, p.To)
+			changed = changed || p.From != p.To
 		}
-		return tasks.Result{Summary: summary}, nil
+		return tasks.Result{Summary: summary, Install: changed}, nil
 	})
 }
 
@@ -210,7 +231,7 @@ func (au *authoring) submitEditEntry(q app.EditEntryRequest) {
 		if !res.Changed {
 			summary = "settings of " + q.Key + " were as they are"
 		}
-		return tasks.Result{Changes: res.Changes, Summary: summary}, nil
+		return tasks.Result{Changes: res.Changes, Summary: summary, Install: res.Changed}, nil
 	})
 }
 
@@ -420,9 +441,9 @@ func removeTitle(nameOf func(string) string, keys []string) string {
 
 func removeBody(keys []string) string {
 	if len(keys) == 1 {
-		return "It leaves packdex.toml, with the dependencies that nothing else needs. The game folder is not touched until the next install."
+		return "It leaves packdex.toml and removes it from the game folder after confirmation, with the dependencies that nothing else needs."
 	}
-	return "They leave packdex.toml, with the dependencies that nothing else needs. The game folder is not touched until the next install."
+	return "They leave packdex.toml and are removed from the game folder after confirmation, with the dependencies that nothing else needs."
 }
 
 func removeButton(keys []string) string {

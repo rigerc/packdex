@@ -49,6 +49,7 @@ type Fake struct {
 	PairFn           func(ctx context.Context, dir, key, fileID string) (app.PairResult, []model.Warning, error)
 	EditEntryFn      func(ctx context.Context, q app.EditEntryRequest) (app.EditEntryResult, []model.Warning, error)
 	EditPackFn       func(q app.EditPackRequest) (app.EditPackResult, error)
+	InstallFn        func(ctx context.Context, dir string, o app.InstallRequest) (app.InstallResult, []model.Warning, error)
 
 	// Calls lists the calls of the methods above, in order, as "Name dir key…".
 	Calls []string
@@ -303,6 +304,15 @@ func (f *Fake) Why(dir, key string) (app.WhyResult, []model.Warning, error) {
 	}
 	w := f.warnings["why:"+k]
 	return r, w, nil
+}
+
+// Install applies the configured install result.
+func (f *Fake) Install(ctx context.Context, dir string, o app.InstallRequest) (app.InstallResult, []model.Warning, error) {
+	f.record(fmt.Sprintf("Install %s side=%s dry=%v", dir, o.Side, o.DryRun))
+	if f.InstallFn != nil {
+		return f.InstallFn(ctx, dir, o)
+	}
+	return app.InstallResult{}, nil, nil
 }
 
 // Play returns the configured play result.

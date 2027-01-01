@@ -264,6 +264,17 @@ func (a *App) EditPack(q app.EditPackRequest) (app.EditPackResult, error) {
 	return d.EditPack(q)
 }
 
+// Install applies the lock to the pack's game folder.
+func (a *App) Install(ctx context.Context, dir string, o app.InstallRequest) (app.InstallResult, []model.Warning, error) {
+	o.WorkDir = dir
+	d, warnings, err := a.online(ctx)
+	if err != nil {
+		return app.InstallResult{}, warnings, err
+	}
+	res, more, err := d.Install(ctx, o)
+	return res, append(warnings, more...), err
+}
+
 // Play installs/prepares or starts the game through internal/app.
 func (a *App) Play(ctx context.Context, req app.PlayRequest) (app.PlayResult, []model.Warning, error) {
 	cfg, warnings, err := a.configWithCredentials(ctx)

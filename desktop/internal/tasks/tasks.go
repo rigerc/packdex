@@ -60,6 +60,9 @@ type Result struct {
 	Changes []app.Change
 	// Summary is a line about what the task did.
 	Summary string
+	// Install reports whether the pack's game folder should be installed after
+	// this task changed pack files.
+	Install bool
 }
 
 // View is a read-only snapshot of a task for the UI.

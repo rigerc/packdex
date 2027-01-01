@@ -35,10 +35,10 @@ func (au *authoring) updateDialog() {
 			res, warnings, err := au.a.Engine.Update(ctx, au.dir, keys, true, false)
 			return updateCheck{Result: res, Warnings: warnings, Err: err}, nil
 		})
-		title := au.name
+		title := au.name()
 		switch len(keys) {
 		case 0:
-			title = au.name
+			title = au.name()
 		case 1:
 			title = au.nameOf(keys[0])
 		default:
@@ -200,7 +200,7 @@ func (au *authoring) versionsDialog() {
 		}
 
 		ui.Column().Style(s.Gap(10), s.Width(s.Fill)).Children(func() {
-			kit.DialogTitle("New versions for " + au.name)
+			kit.DialogTitle("New versions for " + au.name())
 			ui.Text(fmt.Sprintf("Now Minecraft %s with %s. Every entry is resolved again for the new versions, and nothing is written until you apply.", ov.Minecraft, loaderLabel(ov))).
 				Style(kit.Size(kit.Caption), s.TextColor(s.Palette.TextMuted))
 			ui.Loading(func() { kit.Busy("Reading the versions…") }, func() {

@@ -198,7 +198,7 @@ func (au *authoring) addDialog() {
 		}
 
 		ui.Column().Style(s.Gap(10), s.Width(s.Fill)).Children(func() {
-			kit.DialogTitle("Add to " + au.name)
+			kit.DialogTitle("Add to " + au.name())
 			ui.Row().Style(s.Gap(8), s.Align(s.End), s.Width(s.Fill)).Children(func() {
 				ui.SearchField(query).Placeholder("Search projects").OnSubmit(look).Label("Search").Style(s.Width(s.Fill))
 				ui.SelectNamed(kind, addTypes, addTypeLabel).Label("Type")
