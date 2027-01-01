@@ -54,9 +54,10 @@ type SearchHit struct {
 
 // SearchResult is the data of packdex search.
 type SearchResult struct {
-	Minecraft string      `json:"minecraft,omitempty"`
-	Loader    string      `json:"loader,omitempty"`
-	Hits      []SearchHit `json:"hits"`
+	Minecraft string          `json:"minecraft,omitempty"`
+	Loader    string          `json:"loader,omitempty"`
+	Hits      []SearchHit     `json:"hits"`
+	Warnings  []model.Warning `json:"warnings,omitempty"`
 }
 
 func ratingOf(r *catalog.Rating) *Rating {
@@ -96,6 +97,9 @@ func (d *Deps) Search(ctx context.Context, dir string, o SearchOptions) (SearchR
 	hits, err := d.Catalog.Search(ctx, q)
 	if err != nil {
 		return out, err
+	}
+	if d.Catalog != nil {
+		out.Warnings = append(out.Warnings, d.Catalog.Warnings()...)
 	}
 	hits = hits[min(max(o.Offset, 0), len(hits)):]
 	if limit > 0 && len(hits) > limit {

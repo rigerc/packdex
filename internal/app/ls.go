@@ -18,13 +18,15 @@ type ListRequest struct {
 
 // ListEntry is one row of ls.
 type ListEntry struct {
-	Key     string        `json:"key"`
-	Type    model.Type    `json:"type"`
-	Name    string        `json:"name,omitempty"`
-	Version string        `json:"version,omitempty"`
-	Side    model.Side    `json:"side,omitempty"`
-	Source  model.Source  `json:"source,omitempty"`
-	Pairing model.Pairing `json:"pairing,omitempty"`
+	Key          string        `json:"key"`
+	Type         model.Type    `json:"type"`
+	Name         string        `json:"name,omitempty"`
+	Version      string        `json:"version,omitempty"`
+	Side         model.Side    `json:"side,omitempty"`
+	Source       model.Source  `json:"source,omitempty"`
+	Pairing      model.Pairing `json:"pairing,omitempty"`
+	ModrinthID   string        `json:"modrinth_id,omitempty"`
+	CurseForgeID string        `json:"curseforge_id,omitempty"`
 	// Dependency marks an entry that is only there because others need it.
 	Dependency bool `json:"dependency"`
 	// Minecraft is set when the file is for another version than the pack.
@@ -68,7 +70,8 @@ func (d *Deps) List(q ListRequest) (ListResult, []model.Warning, error) {
 		rule, _, _ := p.Manifest.Find(key)
 		rows[key] = ListEntry{
 			Key: key, Type: e.Type, Name: e.Name, Version: e.Version, Side: e.EffectiveSide(p.Manifest, key),
-			Source: e.Source, Pairing: e.Pairing, Dependency: e.Request == nil, Minecraft: e.Minecraft, Optional: rule.Optional,
+			Source: e.Source, Pairing: e.Pairing, ModrinthID: listModrinthID(e, rule), CurseForgeID: listCurseForgeID(e, rule),
+			Dependency: e.Request == nil, Minecraft: e.Minecraft, Optional: rule.Optional,
 			Pin: pinOf(rule), Channel: rule.Channel, Locked: true,
 		}
 	}
@@ -77,6 +80,7 @@ func (d *Deps) List(q ListRequest) (ListResult, []model.Warning, error) {
 			if _, ok := rows[key]; !ok {
 				rows[key] = ListEntry{
 					Key: key, Type: t, Name: "", Version: "", Side: rule.Side, Source: rule.Source, Pairing: "",
+					ModrinthID: rule.Modrinth, CurseForgeID: rule.CurseForge,
 					Dependency: false, Minecraft: "", Optional: rule.Optional, Pin: pinOf(rule), Channel: rule.Channel, Locked: false,
 				}
 			}
@@ -99,4 +103,18 @@ func pinOf(rule manifest.Entry) string {
 		return rule.Pin
 	}
 	return rule.Tag
+}
+
+func listModrinthID(e lock.Entry, rule manifest.Entry) string {
+	if f, ok := e.Files[model.Modrinth]; ok && f.ProjectID != "" {
+		return f.ProjectID
+	}
+	return rule.Modrinth
+}
+
+func listCurseForgeID(e lock.Entry, rule manifest.Entry) string {
+	if f, ok := e.Files[model.CurseForge]; ok && f.ProjectID != "" {
+		return f.ProjectID
+	}
+	return rule.CurseForge
 }

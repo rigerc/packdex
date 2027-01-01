@@ -89,6 +89,9 @@ func (a *App) contentScreen(l *launch, game *ui.Async[gameInfo]) {
 	c.au = a.newAuthoring(dir, func(key string) (app.ListEntry, bool) {
 		return findEntry(c.list.Peek().List.Entries, key)
 	})
+	c.au.entries = func() []app.ListEntry {
+		return c.list.Peek().List.Entries
+	}
 	c.au.afterRemove = func(keys []string) {
 		for _, k := range keys {
 			c.chosen.Delete(k)

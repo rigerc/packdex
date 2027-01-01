@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/rigerc/packdex/internal/app"
+	"github.com/rigerc/packdex/internal/httpx"
 	"github.com/rigerc/packdex/internal/model"
 )
 
@@ -128,5 +129,110 @@ func TestChoicesReadAsSentences(t *testing.T) {
 	}
 	if sentence("") != "" || sentence("élan") != "Élan" {
 		t.Error("sentence")
+	}
+}
+
+func TestMergeSearchHitsDedupesAndMerges(t *testing.T) {
+	existing := []app.SearchHit{
+		{Name: "Sodium", Slug: "sodium", Type: model.TypeMod, ModrinthID: "mr1", From: []string{"modrinth"}, Downloads: 100},
+	}
+	incoming := []app.SearchHit{
+		{Name: "Sodium", Slug: "sodium", Type: model.TypeMod, CurseForgeID: "cf1", From: []string{"curseforge"}, Downloads: 200, Summary: "Fast"},
+		{Name: "Iris", Slug: "iris", Type: model.TypeMod, ModrinthID: "mr2", From: []string{"modrinth"}},
+	}
+	got := mergeSearchHits(existing, incoming)
+	if len(got) != 2 {
+		t.Fatalf("len = %d, want 2: %+v", len(got), got)
+	}
+	if got[0].ModrinthID != "mr1" || got[0].CurseForgeID != "cf1" || got[0].Downloads != 200 || got[0].Summary != "Fast" {
+		t.Errorf("merged = %+v", got[0])
+	}
+	if !slices.Equal(got[0].From, []string{"modrinth", "curseforge"}) {
+		t.Errorf("from = %v", got[0].From)
+	}
+	if got[1].Slug != "iris" {
+		t.Errorf("second = %+v", got[1])
+	}
+}
+
+func TestMergeSearchHitsSamePageAndConflicts(t *testing.T) {
+	got := mergeSearchHits(nil, []app.SearchHit{
+		{Name: "Sodium", Slug: "sodium", Type: model.TypeMod, ModrinthID: "mr1", From: []string{"modrinth"}},
+		{Name: "Sodium", Slug: "sodium", Type: model.TypeMod, ModrinthID: "mr1", CurseForgeID: "cf1", From: []string{"curseforge"}},
+		{Name: "Other", Slug: "other", Type: model.TypeMod, ModrinthID: "mr2"},
+	})
+	if len(got) != 2 || got[0].CurseForgeID != "cf1" {
+		t.Fatalf("got = %+v", got)
+	}
+	conflict := mergeSearchHits([]app.SearchHit{{Name: "A", Slug: "a", Type: model.TypeMod, ModrinthID: "mr1"}}, []app.SearchHit{{Name: "B", Slug: "a", Type: model.TypeMod, ModrinthID: "mr2"}})
+	if len(conflict) != 2 {
+		t.Fatalf("conflicting IDs merged: %+v", conflict)
+	}
+}
+
+func TestMergeSearchHitsHeuristicNameMatch(t *testing.T) {
+	got := mergeSearchHits(
+		[]app.SearchHit{{Name: "Sodium Extra", Slug: "", Type: model.TypeMod, ModrinthID: "mr1", From: []string{"modrinth"}}},
+		[]app.SearchHit{{Name: "sodium-extra", Slug: "", Type: model.TypeMod, CurseForgeID: "cf1", From: []string{"curseforge"}}},
+	)
+	if len(got) != 1 || got[0].ModrinthID != "mr1" || got[0].CurseForgeID != "cf1" {
+		t.Fatalf("got = %+v", got)
+	}
+	if bad := mergeSearchHits(nil, []app.SearchHit{
+		{Name: "Sodium", Slug: "sodium", Type: model.TypeMod, ModrinthID: "mr1"},
+		{Name: "Sodium", Slug: "sodium", Type: model.TypeResourcePack, CurseForgeID: "cf1"},
+	}); len(bad) != 2 {
+		t.Fatalf("different types merged: %+v", bad)
+	}
+}
+
+func TestInstalledInPackMatchesIDsAndType(t *testing.T) {
+	entries := []app.ListEntry{
+		{Key: "sodium", Type: model.TypeMod, ModrinthID: "mr1", CurseForgeID: "cf1"},
+		{Key: "canvas", Type: model.TypeResourcePack, ModrinthID: "mr-rp"},
+	}
+	for _, c := range []struct {
+		name string
+		hit  app.SearchHit
+		typ  model.Type
+		want bool
+	}{
+		{"modrinth match", app.SearchHit{ModrinthID: "mr1"}, model.TypeMod, true},
+		{"curseforge match", app.SearchHit{CurseForgeID: "cf1"}, model.TypeMod, true},
+		{"other type", app.SearchHit{ModrinthID: "mr-rp"}, model.TypeMod, false},
+		{"same type different project", app.SearchHit{ModrinthID: "mr-x"}, model.TypeMod, false},
+		{"no ids", app.SearchHit{Slug: "sodium"}, model.TypeMod, false},
+	} {
+		if got := installedInPack(c.hit, entries, c.typ); got != c.want {
+			t.Errorf("%s: got %v want %v", c.name, got, c.want)
+		}
+	}
+}
+
+func TestRateLimitHelpers(t *testing.T) {
+	if !isRateLimited(&model.Error{Code: model.CodeRateLimited, Message: "slow down"}) {
+		t.Error("model rate limit not detected")
+	}
+	if !isRateLimited(&httpx.StatusError{Status: 429, Host: "api.modrinth.com"}) {
+		t.Error("429 not detected")
+	}
+	if isRateLimited(&model.Error{Code: model.CodeNetwork, Message: "nope"}) {
+		t.Error("non-rate-limit detected")
+	}
+	if isRateLimited(nil) {
+		t.Error("nil detected")
+	}
+
+	p := searchProblem(&model.Error{Code: model.CodeRateLimited, Message: "CurseForge refuses more requests for now", Hint: "Wait a little, then retry"})
+	if p.Message != "CurseForge refuses more requests for now" || p.Hint != "Wait a little, then retry" {
+		t.Errorf("model rate limit problem = %+v", p)
+	}
+	p = searchProblem(&httpx.StatusError{Status: 429, Host: "api.modrinth.com"})
+	if p.Message != "Rate limited by the mod source." || p.Hint != "Wait a moment, then try again." {
+		t.Errorf("raw 429 problem = %+v", p)
+	}
+	p = searchProblem(&model.Error{Code: model.CodeNetwork, Message: "boom"})
+	if p.Message != "boom" {
+		t.Errorf("non-rate-limit problem = %+v", p)
 	}
 }
