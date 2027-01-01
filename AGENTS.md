@@ -137,6 +137,10 @@ or introduce publishing/deployment automation without a specific requirement.
 The release workflow only builds snapshot archives (`.goreleaser.yaml` has
 publishing off).
 
+## Beads and T3 Code
+
+Beads issues are not GitHub issues. Do not attempt to link Beads issues using T3 Code.
+
 <!-- BEGIN BEADS INTEGRATION v:1 profile:minimal hash:6ffdf896 -->
 ## Beads Issue Tracker
 
