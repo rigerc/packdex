@@ -117,6 +117,10 @@ func TestPackThatCannotBeReadShowsItsError(t *testing.T) {
 	if got := w.v.Nav.Peek(); !strings.HasSuffix(got, "broken") {
 		t.Fatalf("opened %q", got)
 	}
+	w.wait("unknown field")
+	if w.tt.HasText("Add…") || w.tt.HasText("Play") {
+		t.Errorf("it can be changed or played: %q", w.tt.Texts())
+	}
 	if n := len(w.app.Tasks.Snapshots()); n != 0 {
 		t.Errorf("%d tasks started", n)
 	}

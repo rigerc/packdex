@@ -2,6 +2,7 @@ package kit
 
 import (
 	"hash/fnv"
+	"unicode"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -105,5 +106,56 @@ func SidebarTile(item ui.Element, name string) ui.Element {
 	a := artOf(name)
 	return item.Style(s.PaddingLeft(sidebarStart + sidebarTile + 8)).Draw(func(p *ui.Painter, r ui.Rect) {
 		a.paint(p, ui.Rect{X: r.X + sidebarStart, Y: r.Y + (r.H-sidebarTile)/2, W: sidebarTile, H: sidebarTile}, tileRows, 4)
+	})
+}
+
+// night is the ground of the banners, as of the web page of a pack.
+const night = "#0a1a4a"
+
+// Hero is the banner of a pack: a row with light text, from the night into the
+// colors of its art.
+func Hero(name string) ui.Element {
+	shade := artOf(name).family.shade
+	return ui.Row().Style(s.TextColor(s.Hex("#ffffff")), ui.GradientFill(ui.LinearGradient{
+		Angle: 100, Oklab: true,
+		Stops: []ui.GradientStop{{Color: s.Hex(night), At: 0.35}, {Color: shade, At: 1}},
+	}))
+}
+
+// HeroPlay is the main button of a banner.
+func HeroPlay(label string) ui.Element {
+	return ui.Button("").Label(label).Style(
+		s.Background(s.Hex("#ffffff")), s.TextColor(s.Hex(night)), s.BorderWidth(0), s.FontWeight(s.Semibold), s.Padding(8, 18),
+		s.Hover(s.Background(s.Hex("#dfe7ff"))), s.Pressed(s.Background(s.Hex("#c5d3ff"))),
+	).Children(func() {
+		ui.Icon(IconPlay)
+		ui.Text(label).Style(s.NoWrap(true))
+	})
+}
+
+// HeroButton is another button of a banner, without a look that competes. Its
+// label names it; what it shows is for the caller to add.
+func HeroButton(label string) ui.Element {
+	return ui.Button("").Label(label).Style(
+		s.Background(s.RGBA(255, 255, 255, 0.14)), s.TextColor(s.Hex("#ffffff")), s.BorderWidth(0), s.Padding(8, 12),
+		s.Hover(s.Background(s.RGBA(255, 255, 255, 0.24))), s.Pressed(s.Background(s.RGBA(255, 255, 255, 0.32))),
+	)
+}
+
+// Letter stands for a project without a picture: its first letter on a tile.
+func Letter(name string, side float32) ui.Element {
+	first := "?"
+	for _, r := range name {
+		if unicode.IsLetter(r) || unicode.IsDigit(r) {
+			first = string(unicode.ToUpper(r))
+			break
+		}
+	}
+	ink, ground := toneColors(Neutral)
+	return ui.Column().Style(
+		s.Width(side), s.Height(side), s.Shrink(0), s.Radius(side/4), s.Background(ground), s.TextColor(ink),
+		s.Align(s.Center), s.Justify(s.Center),
+	).AccessHidden(true).Children(func() {
+		ui.Text(first).Style(s.FontSize(side*0.45), s.FontWeight(s.Bold))
 	})
 }

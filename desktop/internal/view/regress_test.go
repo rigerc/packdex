@@ -145,7 +145,7 @@ func TestProblemShowsOnEveryScreen(t *testing.T) {
 		return app.ConfigEntry{}, &model.Error{Code: model.CodeUsage, Message: "config is broken", Hint: "fix it like this"}
 	}
 	s.open(s.dirs[0])
-	waitForText(t, s.tt, "Select an entry")
+	waitForText(t, s.tt, "About this pack")
 	s.click("Play")
 	for _, nav := range []string{s.dirs[0], "activity", "game", "all"} {
 		s.open(nav)
@@ -185,7 +185,7 @@ func TestStopCancelsAPackThatPrepares(t *testing.T) {
 		return app.PlayResult{}, nil, ctx.Err()
 	}
 	s.open(s.dirs[0])
-	waitForText(t, s.tt, "Select an entry")
+	waitForText(t, s.tt, "About this pack")
 	s.click("Play")
 	<-started
 	s.click("Stop")
@@ -220,7 +220,7 @@ func TestCancelWorksDuringProgress(t *testing.T) {
 				s.progress()
 			}
 			s.open(s.dirs[0])
-			waitForText(t, s.tt, "Select an entry")
+			waitForText(t, s.tt, "About this pack")
 			s.click("Play")
 			s.open(nav)
 			event(app.Event{Message: "getting files"})
@@ -255,7 +255,7 @@ func TestGameLogKeepsItsPlace(t *testing.T) {
 		return app.GameStatusResult{Dir: dir, Log: log, Last: &app.GameEnd{ExitCode: &code, Failed: true}}, nil
 	}
 	s.open(s.dirs[0])
-	waitForText(t, s.tt, "Select an entry")
+	waitForText(t, s.tt, "About this pack")
 	s.click("Open game")
 	find := func() ui.Rect {
 		for _, x := range s.tt.Texts() {

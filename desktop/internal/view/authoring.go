@@ -231,19 +231,6 @@ func orAll(keys []string) string {
 	return strings.Join(keys, ", ")
 }
 
-// toolbar is the row of buttons that start a change of the whole pack.
-func (au *authoring) toolbar() {
-	ui.Row().Style(s.Width(s.Fill), s.Padding(8, 16), s.Gap(8), s.Align(s.Center), s.Wrap(true)).Children(func() {
-		ui.PrimaryButton("Add mods…").OnClick(func() { au.addOpen.Set(true) })
-		ui.Button("Update all…").OnClick(func() {
-			au.updateKey.Set("")
-			au.updateOpen.Set(true)
-		})
-		ui.Button("New versions…").OnClick(func() { au.versionsOpen.Set(true) })
-		ui.Button("Pack settings…").OnClick(func() { au.settingsOpen.Set(true) })
-	})
-}
-
 // latestChange is the newest task of the pack that changes it.
 func (au *authoring) latestChange() (tasks.View, bool) {
 	if au.a.Tasks == nil {
@@ -270,7 +257,7 @@ func (au *authoring) taskStrip() {
 			return
 		}
 		dismiss := func() { au.dismissed.Set(v.ID) }
-		ui.Row().Style(s.Width(s.Fill), s.Padding(0, 16, 8, 16), s.Gap(8), s.Align(s.Start)).Children(func() {
+		ui.Row().Style(s.Width(s.Fill), s.Padding(0, 16, 10, 16), s.Gap(8), s.Align(s.Center)).Children(func() {
 			switch v.Status {
 			case tasks.StatusWaiting, tasks.StatusRunning:
 				ui.Text(v.Kind.Label()+": "+v.Message).Style(s.Width(s.Fill), s.TextColor(s.Palette.TextMuted))
@@ -305,32 +292,55 @@ func pinnable(e app.ListEntry) bool {
 	return e.Locked && e.Source != model.URL && e.Source != model.Local
 }
 
-// entryActions are the buttons of the details of one entry.
+// updateEntry asks about updating one entry, or the whole pack for "".
+func (au *authoring) updateEntry(key string) {
+	au.updateKey.Set(key)
+	au.updateOpen.Set(true)
+}
+
+// editable reports whether the entry has settings of its own, and can be taken
+// out. What is only a dependency has none in packdex.toml.
+func editable(e app.ListEntry) bool { return !e.Dependency }
+
+// entryActions are the buttons of the details of one entry. What is done less
+// often is in the menu, which the row of the entry has too.
 func (au *authoring) entryActions(e app.ListEntry) {
 	ui.Row().Style(s.Width(s.Fill), s.Gap(8), s.Wrap(true)).Children(func() {
 		if e.Locked {
-			ui.Button("Update…").OnClick(func() {
-				au.updateKey.Set(e.Key)
-				au.updateOpen.Set(true)
-			})
+			ui.Button("Update…").OnClick(func() { au.updateEntry(e.Key) })
 		}
-		if pinnable(e) {
-			if e.Pin != "" {
-				ui.Button("Unpin").OnClick(func() { au.submitPin(e.Key, true) })
-			} else {
-				ui.Button("Pin").OnClick(func() { au.submitPin(e.Key, false) })
-			}
-		}
-		if e.Locked && (e.Source == model.Modrinth || e.Source == model.CurseForge) {
-			ui.Button("Pair").OnClick(func() { au.submitPair(e.Key) })
-		}
-		if !e.Dependency {
+		if editable(e) {
 			ui.Button("Edit…").OnClick(func() { au.editKey.Set(e.Key) })
-			ui.Button("Remove…").OnClick(func() { au.removeKey.Set(e.Key) })
 		}
+		ui.Button("").Label("More for this entry").Tooltip("More").Children(func() { ui.Icon(kit.IconMore) }).
+			Menu(func(m *ui.Menu) { au.entryItems(m, e) })
 	})
 	if e.Dependency {
-		ui.Text("Only a dependency: remove what needs it, or pin it to keep it.").Style(kit.Size(kit.Caption), s.TextColor(s.Palette.TextMuted))
+		ui.Text("Only a dependency: remove what needs it, or pin it to keep it.").Style(kit.Size(kit.Caption), kit.Muted)
+	}
+}
+
+// entryItems are all that can be done with an entry.
+func (au *authoring) entryItems(m *ui.Menu, e app.ListEntry) {
+	if e.Locked {
+		m.Item("Update…").OnClick(func() { au.updateEntry(e.Key) })
+	}
+	if editable(e) {
+		m.Item("Edit…").OnClick(func() { au.editKey.Set(e.Key) })
+	}
+	if pinnable(e) {
+		if e.Pin != "" {
+			m.Item("Unpin").OnClick(func() { au.submitPin(e.Key, true) })
+		} else {
+			m.Item("Pin to this version").OnClick(func() { au.submitPin(e.Key, false) })
+		}
+	}
+	if e.Locked && (e.Source == model.Modrinth || e.Source == model.CurseForge) {
+		m.Item("Pair with the other platform").OnClick(func() { au.submitPair(e.Key) })
+	}
+	if editable(e) {
+		m.Separator()
+		m.Item("Remove…").Danger().OnClick(func() { au.removeKey.Set(e.Key) })
 	}
 }
 

@@ -32,6 +32,11 @@ func TestTextCanBeRead(t *testing.T) {
 				t.Errorf("%s, %s: contrast %.2f, want %.1f", look, what, got, least)
 			}
 		}
+		check("text on a selected row", theme.Text, theme.SurfacePressed)
+		check("muted text on a selected row", theme.TextMuted, theme.SurfacePressed)
+		for _, f := range artFamilies {
+			check("the banner of a pack", s.Hex("#ffffff"), f.shade)
+		}
 		for name, ground := range map[string]s.Color{"background": theme.Background, "surface": theme.Surface} {
 			check("text on the "+name, theme.Text, ground)
 			check("muted text on the "+name, theme.TextMuted, ground)

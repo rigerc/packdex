@@ -51,8 +51,8 @@ They are in `desktop/internal/view`. Use plain Go tests, and a state of
 func TestRemoveTakesTheEntryOut(t *testing.T) {
 	w := newSweep(t, scene{name: "", fixture: "pack", open: nil}, 1) // or libraryOf(t, myPack(...))
 	w.click("Sodium")
-	w.wait("Pinned:")
-	w.click("Remove…")
+	w.wait("All details")
+	w.choose("More for this entry", "Remove…")
 	w.wait("Remove sodium?")
 	w.click("Remove")
 	w.wait("1 removed")

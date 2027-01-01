@@ -44,7 +44,7 @@ func TestViewPlayTriggersTaskAndShowsGame(t *testing.T) {
 		t.Fatalf("click pack: %v", err)
 	}
 	tt.Frame()
-	waitForText(t, tt, "Content")
+	waitForText(t, tt, "About this pack")
 	waitForText(t, tt, "Sodium")
 
 	if err := tt.Click("Play"); err != nil {
@@ -140,7 +140,7 @@ func TestViewGameScreenShowsStatus(t *testing.T) {
 		t.Fatalf("click pack: %v", err)
 	}
 	tt.Frame()
-	waitForText(t, tt, "Content")
+	waitForText(t, tt, "About this pack")
 	if err := tt.Click("Open game"); err != nil {
 		t.Fatalf("click game: %v", err)
 	}

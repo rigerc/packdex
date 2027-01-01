@@ -23,9 +23,7 @@ import (
 // knownLayoutProblems are the findings of the sweep that are not fixed yet, as it
 // prints them, each with the reason it is here. One that the sweep no longer
 // finds fails the test too, so that the list only has what is wrong today.
-var knownLayoutProblems = map[string]string{
-	`pack, a task failed, 860x560, 150%: scroll view "Details" is cut off`: "the header rows of a pack and the error leave no room for both panes; one header row would",
-}
+var knownLayoutProblems = map[string]string{}
 
 // sweepSizes are the sizes of the window: the smallest it has, the one it opens
 // at, and a large one.
@@ -52,10 +50,13 @@ func scenes() []scene {
 	dialog := func(button, text string) func(*sweep) {
 		return func(w *sweep) { w.click(button); w.wait(text) }
 	}
+	choose := func(menu, item, text string) func(*sweep) {
+		return func(w *sweep) { w.choose(menu, item); w.wait(text) }
+	}
 	entry := func(name string, then func(*sweep)) func(*sweep) {
 		return func(w *sweep) {
 			w.click(name)
-			w.wait("Pinned:")
+			w.wait("All details")
 			if then != nil {
 				then(w)
 			}
@@ -79,6 +80,7 @@ func scenes() []scene {
 		{"pack", "pack", nil},
 		{"pack, an entry", "pack", entry("Sodium", nil)},
 		{"pack, a dependency", "pack", entry("Balm", nil)},
+		{"pack, all details", "pack", entry("Balm", func(w *sweep) { w.click("All details"); w.wait("On the other platform") })},
 		{"pack, nothing matches", "pack", func(w *sweep) {
 			if err := w.tt.Focus("Filter entries"); err != nil {
 				w.t.Fatal(err)
@@ -94,35 +96,32 @@ func scenes() []scene {
 		{"activity, a task failed", "failed-task", func(w *sweep) { w.v.Nav.Set("activity"); w.wait("failed") }},
 		{"game, none", "pack", func(w *sweep) { w.v.Nav.Set("game") }},
 		{"game, crashed", "crashed-game", dialog("Open game", "Flywheel")},
-		{"add", "pack", dialog("Add mods…", "98.0M downloads")},
+		{"add", "pack", dialog("Add…", "98.0M downloads")},
 		{"add, chosen", "pack", func(w *sweep) {
-			w.click("Add mods…")
+			w.click("Add…")
 			w.wait("98.0M downloads")
 			w.click("Create")
 			w.wait("No changes")
 		}},
-		{"add, offline", "offline", dialog("Add mods…", "modrinth cannot be reached")},
+		{"add, offline", "offline", dialog("Add…", "modrinth cannot be reached")},
 		{"update", "pack", dialog("Update all…", "These move")},
-		{"new versions", "pack", dialog("New versions…", "Check what this does")},
+		{"new versions", "pack", choose("More", "New versions…", "Check what this does")},
 		{"new versions, checked", "pack", func(w *sweep) {
-			w.click("New versions…")
+			w.choose("More", "New versions…")
 			w.wait("Check what this does")
 			w.click("Check what this does")
 			w.wait("already")
 		}},
-		{"pack settings", "pack", dialog("Pack settings…", "Save")},
+		{"pack settings", "pack", choose("More", "Pack settings…", "Save")},
 		{"entry settings", "pack", entry("Sodium", dialog("Edit…", "Settings of"))},
-		{"remove", "pack", entry("Sodium", dialog("Remove…", "Remove sodium?"))},
+		{"remove", "pack", entry("Sodium", choose("More for this entry", "Remove…", "Remove sodium?"))},
 		{"player name", "pack", func(w *sweep) {
 			w.app.Engine.SetConfig("player_name", app.ConfigEntry{Key: "player_name"})
 			w.click("Play")
 			w.wait("Save and play")
 		}},
 		{"world", "pack", func(w *sweep) {
-			w.click("More")
-			if err := w.tt.ChooseMenuItem("Play in a world…"); err != nil {
-				w.t.Fatal(err)
-			}
+			w.choose("More", "Play in a world…")
 			w.wait("Enter the world folder name")
 		}},
 	}
@@ -186,6 +185,16 @@ func (w *sweep) click(label string) {
 	w.settle()
 	if err := w.tt.Click(label); err != nil {
 		w.t.Fatalf("click %q: %v", label, err)
+	}
+	w.settle()
+}
+
+// choose opens the menu of a button, and chooses an item of it.
+func (w *sweep) choose(menu, item string) {
+	w.t.Helper()
+	w.click(menu)
+	if err := w.tt.ChooseMenuItem(item); err != nil {
+		w.t.Fatalf("%v; menu %q", err, w.tt.Menu())
 	}
 	w.settle()
 }

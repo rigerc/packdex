@@ -36,6 +36,8 @@ type App struct {
 	// How much of the pack screen the details take, beside the table and below
 	// it. They outlive the screen, which is made anew for each pack.
 	detailsWidth, detailsHeight *ui.Signal[float32]
+	// moreDetails is whether the details of an entry show all there is.
+	moreDetails *ui.Signal[bool]
 
 	// TextScale is how much larger than usual text is. At 0 the desktop says so.
 	TextScale float32
@@ -61,6 +63,7 @@ func New(lib *library.Model, eng engine.Engine, taskMgr *tasks.Manager) *App {
 
 		detailsWidth:  ui.NewSignal[float32](detailsWidth),
 		detailsHeight: ui.NewSignal[float32](detailsHeight),
+		moreDetails:   ui.NewSignal(false),
 
 		PickFolder: func() (string, error) {
 			paths, err := mygo.Dialog.Open(mygo.OpenDialogOptions{
@@ -75,14 +78,6 @@ func New(lib *library.Model, eng engine.Engine, taskMgr *tasks.Manager) *App {
 		},
 	}
 }
-
-// The size of the details of an entry until the user drags the divider, and the
-// room that each side of it keeps.
-const (
-	detailsWidth, detailsHeight       = 320, 180
-	minDetailsWidth, minDetailsHeight = 260, 64
-	minTableWidth, minTableHeight     = 320, 80
-)
 
 // launch is what starting a game goes through: where it is started from, the
 // questions it may ask first, and the pack that the Game screen shows.
@@ -118,10 +113,6 @@ type pendingPlay struct {
 // once when the window opens.
 func (a *App) View() {
 	nav := ui.NewSignal("all")
-	selectedPack := ui.NewSignal("")
-	query := ui.NewSignal("")
-	typeFilter := ui.NewSignal("all")
-	selectedEntry := ui.NewSignal("")
 	l := newLaunch(nav)
 	taskRev := ui.NewSignal(0)
 	gameRefresh := ui.NewSignal(0)
@@ -176,28 +167,17 @@ func (a *App) View() {
 		}
 	})
 
-	ui.Watch(nav.Get, func(n, _ string) {
-		if n == "all" || n == "activity" || n == "game" || n == "" {
-			selectedPack.Set("")
-			l.chosenPack.Set("")
-			return
-		}
-		selectedPack.Set(n)
-	})
-	ui.Watch(selectedPack.Get, func(_, _ string) {
-		selectedEntry.Set("")
-		query.Set("")
-		typeFilter.Set("all")
-	})
-
 	root := s.Of(s.Width(s.Fill), s.Height(s.Fill))
 	ui.Row().Style(root).Children(func() {
 		a.sidebar(nav, taskRev)
 		ui.Divider()
 		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(s.Palette.Background)).Children(func() {
-			a.topBar(nav, taskRev)
-			ui.Divider()
-			a.problemBanner()
+			// A pack has a banner of its own in place of the bar.
+			ui.Show(func() bool { return !isPack(nav.Get()) }, func() {
+				a.topBar(nav, taskRev)
+				ui.Divider()
+				a.problemBanner()
+			})
 			// The room below the top bar, and no more, however much a screen has to
 			// show: what scrolls in it would hide its end below the window.
 			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.MinHeight(0)).Children(func() {
@@ -210,7 +190,7 @@ func (a *App) View() {
 					case "game":
 						a.gameScreen(l.gamePack.Get(), taskRev, gameInfoAsync, nav)
 					default:
-						a.contentScreen(l, query, typeFilter, selectedEntry)
+						a.contentScreen(l)
 					}
 				})
 			})
@@ -276,6 +256,11 @@ func (a *App) sidebar(nav *ui.Signal[string], taskRev *ui.Signal[int]) {
 	}).Label("Library").Style(s.Width(240), s.MinWidth(200), s.Height(s.Fill))
 }
 
+// isPack reports whether nav is the folder of a pack, and not a screen by name.
+func isPack(nav string) bool {
+	return nav != "" && nav != "all" && nav != "activity" && nav != "game"
+}
+
 func (a *App) topBar(nav *ui.Signal[string], taskRev *ui.Signal[int]) {
 	ui.Row().Style(s.Width(s.Fill), s.Padding(12, 16), s.Gap(12), s.Align(s.Center), s.Wrap(true)).Children(func() {
 		ui.Column().Style(s.Gap(2), s.Grow(1), s.MinWidth(0)).Children(func() {
@@ -289,12 +274,7 @@ func (a *App) topBar(nav *ui.Signal[string], taskRev *ui.Signal[int]) {
 				case "game":
 					return "Game"
 				default:
-					for _, p := range a.Library.Packs.Get() {
-						if p.Dir == n {
-							return p.DisplayName()
-						}
-					}
-					return filepath.Base(n)
+					return ""
 				}
 			}).Style(kit.Size(kit.Title), s.FontWeight(s.Bold))
 			ui.Text(func() string {
@@ -323,7 +303,7 @@ func (a *App) topBar(nav *ui.Signal[string], taskRev *ui.Signal[int]) {
 				case "game":
 					return "Prepare, play, and inspect the running game"
 				default:
-					return n
+					return ""
 				}
 			}).Style(kit.Size(kit.Caption), s.TextColor(s.Palette.TextMuted))
 		})
@@ -378,13 +358,6 @@ func (a *App) packByDir(dir string) (library.PackInfo, bool) {
 		}
 	}
 	return library.PackInfo{}, false
-}
-
-func (a *App) playMenu(l *launch, dir, name string) {
-	ui.Button("Play").OnClick(func() {
-		a.requestPlay(l, dir, name, tasks.KindPlay, "", ownLauncher)
-	})
-	ui.MenuButton("More", func(m *ui.Menu) { a.playItems(m, l, dir, name) })
 }
 
 // playItems are the other ways to start a pack.
@@ -607,326 +580,4 @@ func (a *App) openGameFolder(dir string) {
 	if err := mygo.Shell.OpenPath(status.Dir); err != nil {
 		a.showError(err)
 	}
-}
-
-func (a *App) contentScreen(l *launch, query, typeFilter, selectedEntry *ui.Signal[string]) {
-	dir := l.nav.Get()
-	rev := a.Library.Revision
-	list := ui.NewAsync(func() string {
-		return dir + "\x00" + fmt.Sprint(rev.Get())
-	}, func(_ context.Context, _ string) (library.PackListResult, error) {
-		r := a.Library.LoadList(dir, false)
-		return r, nil
-	})
-
-	why := ui.NewAsync(func() [3]string {
-		return [3]string{dir, selectedEntry.Get(), fmt.Sprint(rev.Get())}
-	}, func(_ context.Context, k [3]string) (whyData, error) {
-		key := k[1]
-		if key == "" {
-			return whyData{}, nil
-		}
-		wr, ww, err := a.Library.LoadWhy(k[0], key)
-		return whyData{Key: key, Result: wr, Warnings: ww, Err: err, Loaded: true}, nil
-	})
-
-	au := a.newAuthoring(dir, func(key string) (app.ListEntry, bool) {
-		return findEntry(list.Peek().List.Entries, key)
-	})
-
-	ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.MinHeight(0)).Children(func() {
-		a.contentHeader(l, dir, query, typeFilter)
-		au.toolbar()
-		au.taskStrip()
-		ui.Divider()
-		au.dialogs()
-		ui.Loading(func() {
-			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
-				ui.Text("Loading content…").Style(s.TextColor(s.Palette.TextMuted))
-			})
-		}, func() {
-			ui.Dynamic(func() {
-				res := list.Get()
-				if res.Err != nil {
-					ui.Column().Style(s.Padding(16), s.Gap(8)).Children(func() {
-						kit.ErrorBlock(func() kit.Problem { return kit.ProblemOf(res.Err) })
-					})
-					return
-				}
-				// No taller than the room there is, however long the table in it.
-				ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.MinHeight(0)).Children(func() {
-					if len(res.Warnings) > 0 {
-						ui.Column().Style(s.Padding(12, 16, 0, 16), s.Gap(4)).Children(func() {
-							for _, w := range res.Warnings {
-								msg := w.Message
-								ui.Text(msg).Style(s.TextColor(s.Palette.Warning))
-							}
-						})
-					}
-
-					entries := func() []app.ListEntry {
-						r := list.Get()
-						return filterEntries(r.List.Entries, query.Get(), typeFilter.Get())
-					}
-
-					c := ui.Current()
-					wide := ui.NewMemo(func() bool { return c.Size().Get().Width >= 1040 })
-					ui.Dynamic(func() {
-						table := func() {
-							ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(16), s.Gap(8)).Children(func() {
-								a.entriesTable(entries, selectedEntry)
-							})
-						}
-						details := func() { a.detailsPane(au, list, selectedEntry, why) }
-						if wide.Get() {
-							ui.Split(a.detailsWidth, table, details).Second().Label("Width of the details").
-								Limits(ui.SplitLimits{FirstMin: minTableWidth, SecondMin: minDetailsWidth}).
-								Style(s.Width(s.Fill), s.Height(s.Fill), s.MinHeight(0))
-							return
-						}
-						ui.SplitVertical(a.detailsHeight, table, details).Second().Label("Height of the details").
-							Limits(ui.SplitLimits{FirstMin: minTableHeight, SecondMin: minDetailsHeight}).
-							Style(s.Width(s.Fill), s.Height(s.Fill), s.MinHeight(0))
-					})
-				})
-			})
-		})
-	})
-}
-
-func (a *App) contentHeader(l *launch, dir string, query, typeFilter *ui.Signal[string]) {
-	display := filepath.Base(dir)
-	if p, ok := a.packByDir(dir); ok {
-		display = p.DisplayName()
-	}
-	ui.Row().Style(s.Width(s.Fill), s.Padding(12, 16), s.Gap(12), s.Align(s.Center), s.Wrap(true)).Children(func() {
-		ui.Column().Style(s.Gap(2)).Children(func() {
-			ui.Text("Content").Style(kit.Size(kit.Section), s.FontWeight(s.Bold))
-			ui.Text(display).Style(kit.Size(kit.Caption), s.TextColor(s.Palette.TextMuted))
-		})
-		ui.Spacer()
-		a.playMenu(l, dir, display)
-		ui.Button("Open game").OnClick(func() {
-			l.gamePack.Set(dir)
-			l.nav.Set("game")
-		})
-		ui.Select(typeFilter, []string{"all", "mods", "resourcepacks", "shaders"}).Label("Type")
-		ui.SearchField(query).Placeholder("Filter entries").Style(s.Width(260))
-	})
-}
-
-type whyData struct {
-	Key      string
-	Result   app.WhyResult
-	Warnings []model.Warning
-	Err      error
-	Loaded   bool
-}
-
-func (a *App) entriesTable(entries func() []app.ListEntry, selectedEntry *ui.Signal[string]) {
-	cols := []ui.TableColumn{
-		{Title: "Name", MinWidth: 180, Sortable: true},
-		{Title: "Key", MinWidth: 140, Sortable: true},
-		{Title: "Version", Width: 120, Sortable: true},
-		{Title: "Side", Width: 90, Sortable: true},
-		{Title: "Source", Width: 100, Sortable: true},
-		{Title: "Kind", Width: 100, Sortable: true},
-	}
-	ui.Table(
-		entries,
-		func(e app.ListEntry) string { return e.Key },
-		cols,
-		func(e app.ListEntry, col int) {
-			switch col {
-			case 0:
-				name := e.Name
-				if name == "" {
-					name = e.Key
-				}
-				ui.Text(name)
-			case 1:
-				ui.Text(e.Key)
-			case 2:
-				ui.Text(e.Version)
-			case 3:
-				ui.Text(string(e.Side))
-			case 4:
-				ui.Text(string(e.Source))
-			case 5:
-				ui.Text(kindLabel(e))
-			}
-		},
-	).Select(selectedEntry).RowLabel(func(e app.ListEntry) string {
-		if e.Name != "" {
-			return e.Name
-		}
-		return e.Key
-	}).Label("Content").Style(s.Width(s.Fill), s.Height(s.Fill))
-}
-
-func (a *App) detailsPane(au *authoring, list *ui.Async[library.PackListResult], selectedEntry *ui.Signal[string], why *ui.Async[whyData]) {
-	ui.ScrollView().Style(s.Width(s.Fill), s.Height(s.Fill)).Label("Details").Children(func() {
-		ui.Column().Style(s.Width(s.Fill), s.Padding(16), s.Gap(10)).Children(func() {
-			ui.Text("Details").Style(kit.Size(kit.Section), s.FontWeight(s.Bold))
-			ui.Dynamic(func() {
-				key := selectedEntry.Get()
-				if key == "" {
-					ui.Text("Select an entry to see details.").Style(s.TextColor(s.Palette.TextMuted))
-					return
-				}
-				res := list.Get()
-				entry, ok := findEntry(res.List.Entries, key)
-				if !ok {
-					ui.Text("Selected entry is not in the current list.").Style(s.TextColor(s.Palette.TextMuted))
-					return
-				}
-				a.entryDetails(entry)
-				au.entryActions(entry)
-				ui.Divider()
-				a.whySection(why)
-			})
-		})
-	})
-}
-
-func (a *App) entryDetails(e app.ListEntry) {
-	ui.Column().Style(s.Gap(6)).Children(func() {
-		name := e.Name
-		if name == "" {
-			name = e.Key
-		}
-		ui.Text(name).Style(kit.Size(kit.Section), s.FontWeight(s.Bold))
-		ui.Text(e.Key).Style(kit.Size(kit.Caption), s.TextColor(s.Palette.TextMuted))
-		detailRow("Version", valueOrDash(e.Version))
-		detailRow("Type", string(e.Type))
-		detailRow("Side", valueOrDash(string(e.Side)))
-		detailRow("Source", valueOrDash(string(e.Source)))
-		detailRow("Pairing", valueOrDash(string(e.Pairing)))
-		detailRow("Kind", kindLabel(e))
-		detailRow("Optional", boolLabel(e.Optional))
-		detailRow("Pinned", valueOrDash(e.Pin))
-		detailRow("Channel", valueOrDash(string(e.Channel)))
-		detailRow("Locked", boolLabel(e.Locked))
-		if e.Minecraft != "" {
-			detailRow("Minecraft", e.Minecraft)
-		}
-	})
-}
-
-func (a *App) whySection(why *ui.Async[whyData]) {
-	ui.Column().Style(s.Gap(6)).Children(func() {
-		ui.Text("Why").Style(s.FontWeight(s.Bold))
-		ui.Loading(func() {
-			ui.Text("Loading reason…").Style(s.TextColor(s.Palette.TextMuted))
-		}, func() {
-			ui.Dynamic(func() {
-				data := why.Get()
-				if !data.Loaded || data.Key == "" {
-					ui.Text("No reason loaded.").Style(s.TextColor(s.Palette.TextMuted))
-					return
-				}
-				if data.Err != nil {
-					kit.ErrorBlock(func() kit.Problem { return kit.ProblemOf(data.Err) })
-					return
-				}
-				for _, w := range data.Warnings {
-					msg := w.Message
-					ui.Text(msg).Style(s.TextColor(s.Palette.Warning))
-				}
-				if data.Result.Requested {
-					ui.Text("Requested directly in the manifest.").Style(s.TextColor(s.Palette.TextMuted))
-					return
-				}
-				if len(data.Result.Paths) == 0 {
-					ui.Text("No dependency path found.").Style(s.TextColor(s.Palette.TextMuted))
-					return
-				}
-				ui.For(func() []string {
-					out := make([]string, 0, len(data.Result.Paths))
-					for _, p := range data.Result.Paths {
-						out = append(out, strings.Join(p, " -> "))
-					}
-					return out
-				}, func(s string) string { return s }, func(path string) {
-					ui.Text(path).Style(kit.Size(kit.Caption))
-				})
-			})
-		})
-	})
-}
-
-func detailRow(label, value string) {
-	ui.Row().Style(s.Gap(8), s.Align(s.Start)).Children(func() {
-		ui.Text(label+":").Style(s.Width(90), s.MinWidth(90), s.TextColor(s.Palette.TextMuted))
-		ui.Text(value).Style(s.Width(s.Fill))
-	})
-}
-
-func filterEntries(entries []app.ListEntry, query, typeFilter string) []app.ListEntry {
-	q := strings.ToLower(strings.TrimSpace(query))
-	out := make([]app.ListEntry, 0, len(entries))
-	for _, e := range entries {
-		if !matchTypeFilter(e, typeFilter) {
-			continue
-		}
-		if q != "" {
-			hay := strings.ToLower(e.Key + " " + e.Name + " " + e.Version + " " + string(e.Source))
-			if !strings.Contains(hay, q) {
-				continue
-			}
-		}
-		out = append(out, e)
-	}
-	return out
-}
-
-func matchTypeFilter(e app.ListEntry, filter string) bool {
-	switch filter {
-	case "", "all":
-		return true
-	case "mods":
-		return e.Type == model.TypeMod
-	case "resourcepacks":
-		return e.Type == model.TypeResourcePack
-	case "shaders":
-		return e.Type == model.TypeShader
-	default:
-		return true
-	}
-}
-
-func findEntry(entries []app.ListEntry, key string) (app.ListEntry, bool) {
-	if key == "" {
-		return app.ListEntry{}, false
-	}
-	for _, e := range entries {
-		if e.Key == key {
-			return e, true
-		}
-	}
-	return app.ListEntry{}, false
-}
-
-func kindLabel(e app.ListEntry) string {
-	if !e.Locked {
-		return "unlocked"
-	}
-	if e.Dependency {
-		return "dependency"
-	}
-	return "direct"
-}
-
-func boolLabel(v bool) string {
-	if v {
-		return "yes"
-	}
-	return "no"
-}
-
-func valueOrDash(v string) string {
-	if strings.TrimSpace(v) == "" {
-		return "—"
-	}
-	return v
 }
