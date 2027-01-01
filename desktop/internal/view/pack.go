@@ -247,8 +247,8 @@ func (c *content) tabs() {
 		ui.Spacer()
 		ui.Show(func() bool { return c.tab.Get() == tabContent }, func() {
 			ui.Row().Style(s.Gap(8), s.Shrink(0)).Children(func() {
-				ui.Button("Update all…").OnClick(func() { c.au.updateEntry("") })
-				ui.PrimaryButton("Add…").OnClick(func() { c.au.addOpen.Set(true) })
+				kit.WithIcon(ui.Button(""), kit.IconUpdate, "Update all…").OnClick(func() { c.au.updateEntry("") })
+				kit.WithIcon(ui.PrimaryButton(""), kit.IconPlus, "Add…").OnClick(func() { c.au.addOpen.Set(true) })
 			})
 		})
 	})
@@ -310,7 +310,7 @@ func (c *content) entries() {
 	shown := ui.NewMemoFunc(c.shown, nil)
 	all := len(c.list.Peek().List.Entries) // body makes this anew with the list
 	if all == 0 {
-		kit.Empty(kit.IconPacks, "Nothing in this pack yet", "Add mods, resource packs and shaders from Modrinth and CurseForge.", nil)
+		kit.Empty(kit.IconPackOpen, "Nothing in this pack yet", "Add mods, resource packs and shaders from Modrinth and CurseForge.", nil)
 		return
 	}
 	ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.MinHeight(0)).Children(func() {
