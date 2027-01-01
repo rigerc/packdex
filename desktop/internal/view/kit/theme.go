@@ -12,6 +12,7 @@ const (
 	Section = 1.15
 	Heading = 1.3
 	Title   = 1.55
+	Display = 1.85
 )
 
 // Size is a size of text. Make it while a view is made.
@@ -23,38 +24,44 @@ func Size(rem float32) s.Attr {
 // Muted colors supporting text.
 var Muted = s.TextColor(s.Palette.TextMuted)
 
-// Light is the look of the app by day: white and navy, as the web page that
-// packdex makes of a pack.
+// Ground is under the whole window, below the panels and the cards.
+var Ground = s.LightDark(s.Hex("#eceef2"), s.Hex("#0e0f12"))
+
+// Figures keeps the digits of versions and counts under each other.
+var Figures = s.FontFeatures("tnum")
+
+// Light is the look of the app by day.
 func Light() *ui.Theme {
-	t := ui.LightTheme().WithAccent(s.Hex("#2b4fd8"))
+	t := ui.LightTheme().WithAccent(s.Hex("#0f7a45"))
 	t.Background = s.Hex("#ffffff")
-	t.Surface = s.Hex("#f2f5fc")
-	t.SurfaceHover = s.Hex("#e6ebf9")
-	t.SurfacePressed = s.Hex("#d9e1f5")
-	t.Border = s.Hex("#d3dcf0")
-	t.Text = s.Hex("#0f1a3a")
-	t.TextMuted = s.Hex("#515f85")
-	t.Danger = s.Hex("#c01f2a")
-	t.Warning = s.Hex("#8a5000")
+	t.Surface = s.Hex("#f1f2f5")
+	t.SurfaceHover = s.Hex("#e7e9ee")
+	t.SurfacePressed = s.Hex("#dcdfe6")
+	t.Border = s.Hex("#d8dbe2")
+	t.Text = s.Hex("#15181e")
+	t.TextMuted = s.Hex("#515967")
+	t.Danger = s.Hex("#b81e29")
+	t.Warning = s.Hex("#854d00")
 	t.Success = s.Hex("#0f7a3d")
-	t.Radius = 7
+	t.Radius = 8
 	return t
 }
 
-// Dark is the look of the app by night.
+// Dark is the look of the app by night, and the one it is drawn for.
 func Dark() *ui.Theme {
-	t := ui.DarkTheme().WithAccent(s.Hex("#4668ea"))
-	t.Background = s.Hex("#0c1228")
-	t.Surface = s.Hex("#161f3f")
-	t.SurfaceHover = s.Hex("#1f2a52")
-	t.SurfacePressed = s.Hex("#293665")
-	t.Border = s.Hex("#2f3c6c")
-	t.Text = s.Hex("#eef2ff")
-	t.TextMuted = s.Hex("#a7b3d9")
+	t := ui.DarkTheme().WithAccent(s.Hex("#2fd07a"))
+	t.AccentText = s.Hex("#04210f")
+	t.Background = s.Hex("#17191e")
+	t.Surface = s.Hex("#22252b")
+	t.SurfaceHover = s.Hex("#2b2f37")
+	t.SurfacePressed = s.Hex("#353a44")
+	t.Border = s.Hex("#31353e")
+	t.Text = s.Hex("#e9ebee")
+	t.TextMuted = s.Hex("#a9b0bb")
 	t.Danger = s.Hex("#ff7b80")
 	t.Warning = s.Hex("#ffc04d")
 	t.Success = s.Hex("#52d68a")
-	t.Radius = 7
+	t.Radius = 8
 	return t
 }
 

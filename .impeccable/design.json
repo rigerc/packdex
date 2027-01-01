@@ -1,0 +1,111 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2027-01-01T00:00:00Z",
+  "title": "Design System: packdex",
+  "extensions": {
+    "colorMeta": {
+      "action-green": {
+        "role": "primary",
+        "displayName": "Action green",
+        "canonical": "#2fd07a",
+        "tonalRamp": [
+          "#04210f",
+          "#0a3d20",
+          "#0f5a31",
+          "#0f7a45",
+          "#1fa65f",
+          "#2fd07a",
+          "#86e6b1",
+          "#dcf8e8"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "display": {
+        "displayName": "Display",
+        "purpose": "The name in the header of a pack."
+      }
+    },
+    "shadows": [],
+    "motion": [
+      {
+        "name": "backdrop-fade",
+        "value": "220ms ease-out",
+        "purpose": "The window takes the mesh of the open pack."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "smallest",
+        "value": "860px"
+      },
+      {
+        "name": "details-beside",
+        "value": "1040px"
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "What acts: Play, Add.",
+      "html": "<button class=\"ds-primary\">Play</button>",
+      "css": ".ds-primary{background:#2fd07a;color:#04210f;border:0;border-radius:8px;padding:7px 14px}.ds-primary:hover{background:#4ad98c}.ds-primary:active{background:#24b367}.ds-primary:focus-visible{outline:2px solid #2fd07a;outline-offset:1px}"
+    },
+    {
+      "name": "Button",
+      "kind": "button",
+      "refersTo": "button",
+      "description": "Every other action.",
+      "html": "<button class=\"ds-button\">Folders</button>",
+      "css": ".ds-button{background:#22252b;color:#e9ebee;border:1px solid #31353e;border-radius:8px;padding:7px 14px}.ds-button:hover{background:#2b2f37}.ds-button:active{background:#353a44}.ds-button:focus-visible{outline:2px solid #2fd07a;outline-offset:1px}"
+    },
+    {
+      "name": "Pack card",
+      "kind": "card",
+      "refersTo": "pack-card",
+      "description": "A pack in the library.",
+      "html": "<div class=\"ds-card\"><div class=\"ds-mesh\"></div><p class=\"ds-name\">Cobblestone Frontier</p></div>",
+      "css": ".ds-card{background:#17191e;color:#e9ebee;border:1px solid #31353e;border-radius:12px;overflow:hidden;width:272px}.ds-mesh{height:84px;background:radial-gradient(circle at 95% 5%,#f2c230,transparent 60%),radial-gradient(circle at 30% 0,#d9702e,transparent 60%),#4a3a10}.ds-name{margin:10px 12px;font-weight:600}"
+    }
+  ],
+  "narrative": {
+    "northStar": "The familiar library, lit by its packs",
+    "overview": "**Creative North Star: \"The familiar library, lit by its packs\"**\n\nA dark pack library as people know it, finished to sit beside Raycast and Linear. Neutrals are quiet, so that color can\ndo two jobs: say which pack this is, and say what can be pressed. It is not a web dashboard, a hype launcher or a\nMinecraft pastiche, and it does not trade density for size.",
+    "keyCharacteristics": [
+      "One mesh gradient per pack, always the same for the same name.",
+      "Solid cards and panels over a dim mesh that fills the window.",
+      "One green, for actions.",
+      "Follows the desktop's light or dark, contrast, motion and text size. Dark is the one it is drawn for."
+    ],
+    "rules": [
+      {
+        "name": "The Green Acts Rule",
+        "body": "Green is for what acts, is checked or makes progress. A chosen item has a neutral ground. On a mesh, Play is white, since green can be lost there.",
+        "section": "colors"
+      },
+      {
+        "name": "The Quiet State Rule",
+        "body": "A state that asks nothing of the user, as Ready, Done or Dependency, is plain muted text.",
+        "section": "colors"
+      }
+    ],
+    "dos": [
+      "**Do** keep lists and paragraphs on solid panels; only the sidebar, titles and short lines are right on a mesh.",
+      "**Do** run `TestTextOnMeshes` after changing a mesh: 4.5:1 for text, 3:1 for a long name in a header.",
+      "**Do** add each new screen to `scenes()` in `layout_test.go`."
+    ],
+    "donts": [
+      "**Don't** give a pack another color than its mesh.",
+      "**Don't** use green to decorate or to mark a selection.",
+      "**Don't** use pixel art, block textures or wallpaper."
+    ]
+  },
+  "designMdFingerprint": {
+    "algorithm": "sha256",
+    "normalization": "lf-v1",
+    "digest": "68190160a21f5d0d65b59ed5b269c1e1b32efac3d37ba2056eb8e65c3798f0c8"
+  }
+}

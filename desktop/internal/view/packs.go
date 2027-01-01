@@ -32,12 +32,13 @@ const packRowHeight = 40
 // The size of the card of a pack, at the usual text size.
 const (
 	cardWidth  = 272
-	cardArt    = 72
-	cardHeight = 196
+	cardArt    = 84
+	cardHeight = 192
 )
 
 // allPacksScreen shows every pack of the library, as cards or as a table.
 func (a *App) allPacksScreen(l *launch) {
+	a.nonePack = ui.NewMemo(func() bool { return len(findPacks(a.Library.Packs.Get(), a.packQuery.Get())) == 0 })
 	ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.MinHeight(0)).Children(func() {
 		ui.Show(func() bool { return a.Library.Err.Get() != "" }, func() {
 			ui.Column().Style(s.Width(s.Fill), s.Padding(16, 16, 0, 16)).Children(func() {
@@ -47,6 +48,10 @@ func (a *App) allPacksScreen(l *launch) {
 		ui.Dynamic(func() {
 			switch {
 			case a.hasPacks():
+				if a.nonePack.Get() {
+					a.noPackMatches()
+					return
+				}
 				if a.Library.Table.Get() {
 					a.packsTable(l)
 				} else {
@@ -66,6 +71,37 @@ func (a *App) allPacksScreen(l *launch) {
 	})
 }
 
+// shownPacks are the packs that the search finds.
+func (a *App) shownPacks() *ui.Memo[[]library.PackInfo] {
+	return ui.NewMemoFunc(func() []library.PackInfo {
+		return findPacks(a.Library.Packs.Get(), a.packQuery.Get())
+	}, nil)
+}
+
+// findPacks are the packs that have the words of the query in their name or
+// versions.
+func findPacks(packs []library.PackInfo, query string) []library.PackInfo {
+	words := strings.Fields(strings.ToLower(query))
+	if len(words) == 0 {
+		return packs
+	}
+	var out []library.PackInfo
+	for _, p := range packs {
+		hay := strings.ToLower(p.DisplayName() + " " + p.Overview.Minecraft + " " + loaderLabel(p.Overview))
+		if !slices.ContainsFunc(words, func(w string) bool { return !strings.Contains(hay, w) }) {
+			out = append(out, p)
+		}
+	}
+	return out
+}
+
+func (a *App) noPackMatches() {
+	ui.Column().Style(s.Width(s.Fill), s.Padding(32, 16), s.Gap(10), s.Align(s.Center)).Children(func() {
+		ui.Text(func() string { return "No pack matches “" + strings.TrimSpace(a.packQuery.Get()) + "”." }).Style(kit.Muted)
+		ui.Button("Show all packs").OnClick(func() { a.packQuery.Set("") })
+	})
+}
+
 // hasPacks reports whether there are packs, and follows it.
 func (a *App) hasPacks() bool { return len(a.Library.Packs.Get()) > 0 }
 
@@ -76,8 +112,15 @@ func (a *App) addFolderButton() {
 // libraryActions are the controls beside the title of the library. Without packs
 // the screen itself has the button that adds them.
 func (a *App) libraryActions() {
+	c := ui.Current()
 	ui.Row().Style(s.Gap(8), s.Align(s.Center), s.Shrink(0)).Children(func() {
 		ui.Show(a.hasPacks, func() {
+			ui.SearchField(a.packQuery).Placeholder("Search").Label("Search packs").Style(s.Width(func() float32 {
+				if c.Size().Get().Width < wideContent*textScale(c) {
+					return 124
+				}
+				return 220
+			}))
 			now := 0
 			if a.Library.Table.Peek() {
 				now = 1
@@ -103,10 +146,10 @@ func (a *App) packCards(l *launch) {
 	c := ui.Current()
 	ui.Dynamic(func() {
 		scale := textScale(c)
-		ui.GridView(a.Library.Packs, func(p library.PackInfo) string { return p.Dir }, func(p library.PackInfo, _ ui.ListRow) { a.packCard(l, p) }).
+		ui.GridView(a.shownPacks(), func(p library.PackInfo) string { return p.Dir }, func(p library.PackInfo, _ ui.ListRow) { a.packCard(l, p) }).
 			CellSize(cardWidth*scale, cardArt+(cardHeight-cardArt)*scale).
 			Select(l.chosenPack).OnActivate(l.open).ItemLabel(library.PackInfo.DisplayName).
-			Label("Packs").Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(12), s.Gap(8))
+			Label("Packs").Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(0, 12, 12, 12), s.Gap(8))
 	})
 }
 
@@ -114,7 +157,7 @@ func (a *App) packCard(l *launch, p library.PackInfo) {
 	// A selected cell colors its text for its own ground, not for the card's.
 	ui.Column().Style(
 		s.Width(s.Fill), s.Height(s.Fill), s.Background(s.Palette.Background), s.TextColor(s.Palette.Text),
-		s.BorderWidth(1), s.BorderColor(s.Palette.Border), s.Radius(10), s.Overflow(s.Clip),
+		s.BorderWidth(1), s.BorderColor(s.Palette.Border), s.Radius(12), s.Overflow(s.Clip),
 	).ContextMenu(func(m *ui.Menu) { a.packMenu(m, l, p) }).Children(func() {
 		// The keys open a card through the grid, so Tab need not stop here too.
 		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Cursor(s.CursorPointer), s.Hover(s.Background(s.Palette.Surface))).
@@ -140,8 +183,12 @@ func (a *App) packButtons(l *launch, p library.PackInfo) {
 		return
 	}
 	button := func(icon *ui.SVG, label string, do func()) ui.Element {
-		return ui.Button("").Label(label).OnClick(do).Children(func() {
-			ui.Icon(icon).Style(s.TextColor(s.Palette.Accent))
+		kind := ui.PrimaryButton[string]
+		if icon != kit.IconPlay {
+			kind = ui.Button[string]
+		}
+		return kind("").Label(label).OnClick(do).Children(func() {
+			ui.Icon(icon)
 			ui.Text(label).Style(s.NoWrap(true))
 		})
 	}
@@ -220,8 +267,13 @@ func (a *App) packsTable(l *launch) {
 		width := c.Size().Get().Width / scale
 		return packsFit{all: width >= widePacks, usual: width >= usualPacks, scale: scale}
 	})
-	ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.MinHeight(0), s.Padding(12, 16)).Children(func() {
-		ui.Dynamic(func() { a.packsColumns(l, fit.Get()) })
+	ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.MinHeight(0), s.Padding(0, 16, 16, 16)).Children(func() {
+		ui.Column().Style(
+			s.Width(s.Fill), s.Height(s.Fill), s.MinHeight(0), s.Background(s.Palette.Background),
+			s.BorderWidth(1), s.BorderColor(s.Palette.Border), s.Radius(12), s.Overflow(s.Clip),
+		).Children(func() {
+			ui.Dynamic(func() { a.packsColumns(l, fit.Get()) })
+		})
 	})
 }
 
@@ -259,7 +311,7 @@ func numberColumn(title string, width float32, value func(library.PackInfo) int)
 				ui.Text("—") // not known, which is not none
 				return
 			}
-			ui.Text(strconv.Itoa(value(p)))
+			ui.Text(strconv.Itoa(value(p))).Style(kit.Figures)
 		},
 		compare: func(x, y library.PackInfo) int { return cmp.Compare(value(x), value(y)) },
 	}
@@ -317,8 +369,9 @@ func (a *App) packsColumns(l *launch, fit packsFit) {
 		c.MinWidth *= fit.scale
 		shown = append(shown, c.TableColumn)
 	}
+	found := a.shownPacks()
 	sorted := ui.NewMemoFunc(func() []library.PackInfo {
-		return sortPacks(a.Library.Packs.Get(), columns, a.packOrder.Get())
+		return sortPacks(found.Get(), columns, a.packOrder.Get())
 	}, nil)
 	ui.Table(
 		sorted,

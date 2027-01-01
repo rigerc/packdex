@@ -65,6 +65,7 @@ func scenes() []scene {
 	return []scene{
 		{"no folders", "empty", nil},
 		{"all packs", "library", nil},
+		{"all packs, none found", "library", func(w *sweep) { w.v.packQuery.Set("no such pack"); w.wait("Show all packs") }},
 		{"all packs, as a table", "library", func(w *sweep) { w.click("Table"); w.wait("Status") }},
 		{"all packs, one selected", "library", func(w *sweep) {
 			w.click("Table")
