@@ -226,6 +226,17 @@ func (e *channelOverviewEngine) Overview(dir string) (app.OverviewResult, error)
 	return result, err
 }
 
+func nextPost(t *testing.T, posts <-chan func()) func() {
+	t.Helper()
+	select {
+	case fn := <-posts:
+		return fn
+	case <-time.After(5 * time.Second):
+		t.Fatal("timed out waiting for a posted library update")
+		return nil
+	}
+}
+
 func waitForLibrary(t *testing.T, m *Model, ready func([]PackInfo) bool) {
 	t.Helper()
 	ticker := time.NewTicker(time.Millisecond)
@@ -254,15 +265,13 @@ func TestWatchEventsRefreshPacksAndRescanRoots(t *testing.T) {
 	fake.SetList(packA, app.ListResult{Entries: []app.ListEntry{{Key: "old"}}}, nil)
 	eng := &channelOverviewEngine{Fake: fake, calls: make(chan string, 16)}
 	m := NewModel(eng, newStore(t, root))
-	var postMu sync.Mutex
-	m.SetPost(func(fn func()) {
-		postMu.Lock()
-		defer postMu.Unlock()
-		fn()
-	})
+	posts := make(chan func(), 16)
+	m.SetPost(func(fn func()) { posts <- fn })
 	watcher := &eventWatcher{}
 	m.watcher = watcher
 	m.RefreshAllSync()
+	nextPost(t, posts)()
+	nextPost(t, posts)()
 	if got := <-eng.calls; got != packA {
 		t.Fatalf("initial overview dir = %q, want %q", got, packA)
 	}
@@ -277,9 +286,11 @@ func TestWatchEventsRefreshPacksAndRescanRoots(t *testing.T) {
 	fake.SetOverview(packA, app.OverviewResult{Dir: packA, Name: "edited"})
 	fake.SetList(packA, app.ListResult{Entries: []app.ListEntry{{Key: "new"}}}, nil)
 	watcher.emit(packA)
+	nextPost(t, posts)()
 	if got := <-eng.calls; got != packA {
 		t.Fatalf("pack event overview dir = %q, want %q", got, packA)
 	}
+	nextPost(t, posts)()
 	waitForLibrary(t, m, func(packs []PackInfo) bool {
 		return len(packs) == 1 && packs[0].Overview.Name == "edited"
 	})
@@ -290,28 +301,36 @@ func TestWatchEventsRefreshPacksAndRescanRoots(t *testing.T) {
 	packB := makePack(t, filepath.Join(root, "b"))
 	fake.SetOverview(packB, app.OverviewResult{Dir: packB, Name: "new pack"})
 	watcher.emit(root)
-	seenB := false
-	for !seenB {
+	nextPost(t, posts)()
+	nextPost(t, posts)()
+	seenA, seenB := false, false
+	for !seenA || !seenB {
 		select {
 		case dir := <-eng.calls:
-			seenB = dir == packB
+			seenA = seenA || dir == packA
+			seenB = seenB || dir == packB
 		case <-time.After(5 * time.Second):
-			t.Fatal("root event did not discover the new pack")
+			t.Fatal("root event did not reload all discovered packs")
 		}
 	}
+	nextPost(t, posts)()
 	waitForLibrary(t, m, func(packs []PackInfo) bool {
 		return len(packs) == 2 && slices.ContainsFunc(packs, func(p PackInfo) bool { return p.Dir == packB && p.Loaded })
 	})
 	watcher.emit(filepath.Join(root, "removed"))
-	seenA := false
-	for !seenA {
+	nextPost(t, posts)()
+	nextPost(t, posts)()
+	seenA, seenB = false, false
+	for !seenA || !seenB {
 		select {
 		case dir := <-eng.calls:
-			seenA = dir == packA
+			seenA = seenA || dir == packA
+			seenB = seenB || dir == packB
 		case <-time.After(5 * time.Second):
 			t.Fatal("unknown watch event did not rescan the library")
 		}
 	}
+	nextPost(t, posts)()
 	m.Stop()
 	watcher.emit(root)
 	starts, stops, _ := watcher.snapshot()
