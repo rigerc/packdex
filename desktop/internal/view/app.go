@@ -37,6 +37,12 @@ type App struct {
 	// it. They outlive the screen, which is made anew for each pack.
 	detailsWidth, detailsHeight *ui.Signal[float32]
 
+	// TextScale is how much larger than usual text is. At 0 the desktop says so.
+	TextScale float32
+
+	// packOrder is how the table of packs is sorted.
+	packOrder *ui.Signal[ui.SortOrder]
+
 	// Set by View() for polling.
 	Nav         *ui.Signal[string]
 	GameRefresh *ui.Signal[int]
@@ -50,6 +56,8 @@ func New(lib *library.Model, eng engine.Engine, taskMgr *tasks.Manager) *App {
 		Engine:  eng,
 		Tasks:   taskMgr,
 		problem: ui.NewSignal(kit.Problem{}),
+
+		packOrder: ui.NewSignal(ui.SortOrder{Column: "Name"}),
 
 		detailsWidth:  ui.NewSignal[float32](detailsWidth),
 		detailsHeight: ui.NewSignal[float32](detailsHeight),
@@ -68,16 +76,6 @@ func New(lib *library.Model, eng engine.Engine, taskMgr *tasks.Manager) *App {
 	}
 }
 
-// The widths of the window from which the table of packs has room for its usual
-// columns and for all of them, at the usual text size. Larger text needs more.
-const (
-	usualPacks = 860
-	widePacks  = 1240
-)
-
-// packRowHeight has room for the Play button, at the usual text size.
-const packRowHeight = 32
-
 // The size of the details of an entry until the user drags the divider, and the
 // room that each side of it keeps.
 const (
@@ -85,6 +83,28 @@ const (
 	minDetailsWidth, minDetailsHeight = 260, 64
 	minTableWidth, minTableHeight     = 320, 80
 )
+
+// launch is what starting a game goes through: where it is started from, the
+// questions it may ask first, and the pack that the Game screen shows.
+type launch struct {
+	nav, chosenPack, gamePack *ui.Signal[string]
+
+	nameOpen           *ui.Signal[bool]
+	nameValue, nameErr *ui.Signal[string]
+	pending            *ui.Signal[pendingPlay] // waits for the name
+
+	worldOpen                       *ui.Signal[bool]
+	worldValue, worldErr, worldPack *ui.Signal[string]
+}
+
+func newLaunch(nav *ui.Signal[string]) *launch {
+	return &launch{
+		nav: nav, chosenPack: ui.NewSignal(""), gamePack: ui.NewSignal(""),
+		nameOpen: ui.NewSignal(false), nameValue: ui.NewSignal(""), nameErr: ui.NewSignal(""),
+		pending:   ui.NewSignal(pendingPlay{}),
+		worldOpen: ui.NewSignal(false), worldValue: ui.NewSignal(""), worldErr: ui.NewSignal(""), worldPack: ui.NewSignal(""),
+	}
+}
 
 type pendingPlay struct {
 	kind     tasks.Kind
@@ -102,16 +122,16 @@ func (a *App) View() {
 	query := ui.NewSignal("")
 	typeFilter := ui.NewSignal("all")
 	selectedEntry := ui.NewSignal("")
-	chosenPack := ui.NewSignal("")
-	gamePack := ui.NewSignal("")
+	l := newLaunch(nav)
 	taskRev := ui.NewSignal(0)
 	gameRefresh := ui.NewSignal(0)
 	a.Nav = nav
+	kit.UseThemes(a.TextScale)
 	a.GameRefresh = gameRefresh
 	a.TaskRev = taskRev
 
 	gameInfoAsync := ui.NewAsync(func() [2]string {
-		return [2]string{gamePack.Get(), fmt.Sprint(gameRefresh.Get())}
+		return [2]string{l.gamePack.Get(), fmt.Sprint(gameRefresh.Get())}
 	}, func(_ context.Context, key [2]string) (gameScreenInfo, error) {
 		dir := strings.TrimSpace(key[0])
 		if dir == "" || a.Engine == nil {
@@ -130,16 +150,6 @@ func (a *App) View() {
 		}
 		return info, nil
 	})
-
-	namePromptOpen := ui.NewSignal(false)
-	namePromptValue := ui.NewSignal("")
-	namePromptErr := ui.NewSignal("")
-	pending := ui.NewSignal(pendingPlay{})
-
-	worldPromptOpen := ui.NewSignal(false)
-	worldPromptValue := ui.NewSignal("")
-	worldPromptErr := ui.NewSignal("")
-	worldPromptPack := ui.NewSignal("")
 
 	if a.Tasks != nil {
 		a.Tasks.SetOnChange(func() {
@@ -169,7 +179,7 @@ func (a *App) View() {
 	ui.Watch(nav.Get, func(n, _ string) {
 		if n == "all" || n == "activity" || n == "game" || n == "" {
 			selectedPack.Set("")
-			chosenPack.Set("")
+			l.chosenPack.Set("")
 			return
 		}
 		selectedPack.Set(n)
@@ -194,21 +204,21 @@ func (a *App) View() {
 				ui.Dynamic(func() {
 					switch nav.Get() {
 					case "all", "":
-						a.allPacksScreen(nav, chosenPack, gamePack, namePromptOpen, namePromptValue, namePromptErr, pending, worldPromptOpen, worldPromptValue, worldPromptErr, worldPromptPack)
+						a.allPacksScreen(l)
 					case "activity":
 						a.activityScreen(taskRev)
 					case "game":
-						a.gameScreen(gamePack.Get(), taskRev, gameInfoAsync, nav)
+						a.gameScreen(l.gamePack.Get(), taskRev, gameInfoAsync, nav)
 					default:
-						a.contentScreen(nav, query, typeFilter, selectedEntry, gamePack, namePromptOpen, namePromptValue, namePromptErr, pending, worldPromptOpen, worldPromptValue, worldPromptErr, worldPromptPack)
+						a.contentScreen(l, query, typeFilter, selectedEntry)
 					}
 				})
 			})
 		})
 	})
 
-	a.namePromptDialog(namePromptOpen, namePromptValue, namePromptErr, pending, gamePack, nav)
-	a.worldPromptDialog(worldPromptOpen, worldPromptValue, worldPromptErr, worldPromptPack, gamePack, nav, namePromptOpen, namePromptValue, namePromptErr, pending)
+	a.namePromptDialog(l)
+	a.worldPromptDialog(l)
 }
 
 func (a *App) post(fn func()) {
@@ -238,31 +248,37 @@ func (a *App) PollGameStatus(win *mygo.Window) {
 func (a *App) sidebar(nav *ui.Signal[string], taskRev *ui.Signal[int]) {
 	ui.Sidebar(nav, func() {
 		ui.SidebarSection("Library", nil, func() {
-			ui.SidebarItem("all", nil, "All packs")
-			ui.SidebarItem("activity", nil, func() string {
+			ui.SidebarItem("all", kit.IconPacks, "All packs")
+			running := func() int {
 				_ = taskRev.Get()
 				if a.Tasks == nil {
-					return "Activity"
+					return 0
 				}
-				n := a.Tasks.RunningCount()
-				if n > 0 {
-					return fmt.Sprintf("Activity (%d)", n)
-				}
-				return "Activity"
+				return a.Tasks.RunningCount()
+			}
+			ui.SidebarItem("activity", kit.IconActivity, "Activity").Children(func() {
+				ui.Show(func() bool { return running() > 0 }, func() {
+					ui.Badge(func() string { return fmt.Sprint(running()) }).
+						Style(s.Background(s.Palette.Accent), s.TextColor(s.Palette.AccentText))
+				})
 			})
-			ui.SidebarItem("game", nil, "Game")
+			ui.SidebarItem("game", kit.IconGame, "Game")
 		})
 		ui.SidebarSection("Packs", nil, func() {
 			ui.For(a.Library.Packs, func(p library.PackInfo) string { return p.Dir }, func(p library.PackInfo) {
-				ui.SidebarItem(p.Dir, nil, p.DisplayName())
+				kit.SidebarTile(ui.SidebarItem(p.Dir, nil, p.DisplayName()), p.DisplayName()).Children(func() {
+					if p.Err != nil {
+						ui.Icon(kit.IconWarning).Label("Error").Style(s.TextColor(s.Palette.Danger), s.Shrink(0))
+					}
+				})
 			})
 		})
 	}).Label("Library").Style(s.Width(240), s.MinWidth(200), s.Height(s.Fill))
 }
 
 func (a *App) topBar(nav *ui.Signal[string], taskRev *ui.Signal[int]) {
-	ui.Row().Style(s.Width(s.Fill), s.Padding(12), s.Gap(12), s.Align(s.Center)).Children(func() {
-		ui.Column().Style(s.Gap(2), s.Width(s.Fill)).Children(func() {
+	ui.Row().Style(s.Width(s.Fill), s.Padding(12, 16), s.Gap(12), s.Align(s.Center), s.Wrap(true)).Children(func() {
+		ui.Column().Style(s.Gap(2), s.Grow(1), s.MinWidth(0)).Children(func() {
 			ui.Text(func() string {
 				n := nav.Get()
 				switch n {
@@ -280,7 +296,7 @@ func (a *App) topBar(nav *ui.Signal[string], taskRev *ui.Signal[int]) {
 					}
 					return filepath.Base(n)
 				}
-			}).Style(s.FontSize(20), s.FontWeight(s.Bold))
+			}).Style(kit.Size(kit.Title), s.FontWeight(s.Bold))
 			ui.Text(func() string {
 				n := nav.Get()
 				switch n {
@@ -309,17 +325,9 @@ func (a *App) topBar(nav *ui.Signal[string], taskRev *ui.Signal[int]) {
 				default:
 					return n
 				}
-			}).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
+			}).Style(kit.Size(kit.Caption), s.TextColor(s.Palette.TextMuted))
 		})
-		ui.Show(func() bool {
-			n := nav.Get()
-			return n == "all" || n == ""
-		}, func() {
-			ui.Row().Style(s.Gap(8)).Children(func() {
-				ui.Show(func() bool { return len(a.Library.Roots.Get()) > 0 }, a.foldersMenu)
-				ui.Button("Add folder").OnClick(func() { a.addFolder() })
-			})
-		})
+		ui.Show(func() bool { return nav.Get() == "all" || nav.Get() == "" }, a.libraryActions)
 	})
 }
 
@@ -363,188 +371,6 @@ func (a *App) addFolder() {
 	}
 }
 
-func (a *App) allPacksScreen(nav, chosenPack, gamePack *ui.Signal[string], namePromptOpen *ui.Signal[bool], namePromptValue, namePromptErr *ui.Signal[string], pending *ui.Signal[pendingPlay], worldPromptOpen *ui.Signal[bool], worldPromptValue, worldPromptErr, worldPromptPack *ui.Signal[string]) {
-	ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(16), s.Gap(12)).Children(func() {
-		ui.Show(func() bool { return a.Library.Loading.Get() }, func() {
-			ui.Text("Loading packs…").Style(s.TextColor(s.Palette.TextMuted))
-		})
-		ui.Show(func() bool { return a.Library.Err.Get() != "" }, func() {
-			kit.ErrorBlock(func() kit.Problem { return kit.Problem{Message: a.Library.Err.Get()} })
-		})
-
-		ui.Show(func() bool { return len(a.Library.Roots.Get()) == 0 }, func() {
-			a.emptyState()
-		})
-		ui.Show(func() bool {
-			return len(a.Library.Roots.Get()) > 0 && len(a.Library.Packs.Get()) == 0 && !a.Library.Loading.Get()
-		}, func() {
-			a.noPacksState()
-		})
-		ui.Show(func() bool {
-			return len(a.Library.Roots.Get()) > 0 && (len(a.Library.Packs.Get()) > 0 || a.Library.Loading.Get())
-		}, func() {
-			a.packsTable(nav, chosenPack, gamePack, namePromptOpen, namePromptValue, namePromptErr, pending, worldPromptOpen, worldPromptValue, worldPromptErr, worldPromptPack)
-		})
-	})
-}
-
-func (a *App) emptyState() {
-	ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Align(s.Center), s.Justify(s.Center), s.Gap(12)).Children(func() {
-		ui.Text("No folders added").Style(s.FontSize(22), s.FontWeight(s.Bold))
-		ui.Text("Add a pack folder, a workspace, or a folder containing packs.").Style(s.TextColor(s.Palette.TextMuted))
-		ui.Button("Add folder").OnClick(func() { a.addFolder() })
-	})
-}
-
-func (a *App) noPacksState() {
-	ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Align(s.Center), s.Justify(s.Center), s.Gap(12)).Children(func() {
-		ui.Text("No packs found").Style(s.FontSize(20), s.FontWeight(s.Bold))
-		ui.Text("The added folders do not contain packdex.toml packs yet.").Style(s.TextColor(s.Palette.TextMuted))
-		ui.Text("If you selected a folder, make sure it is a pack, a workspace with packs/, or contains pack folders.").Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
-		ui.Button("Add folder").OnClick(func() { a.addFolder() })
-	})
-}
-
-func (a *App) packsTable(nav, chosenPack, gamePack *ui.Signal[string], namePromptOpen *ui.Signal[bool], namePromptValue, namePromptErr *ui.Signal[string], pending *ui.Signal[pendingPlay], worldPromptOpen *ui.Signal[bool], worldPromptValue, worldPromptErr, worldPromptPack *ui.Signal[string]) {
-	// All columns need more than the window has when it opens; Play must not be
-	// the one that is cut off.
-	c := ui.Current()
-	fit := ui.NewMemo(func() packsFit {
-		scale := textScale(c)
-		switch width := c.Size().Get().Width / scale; {
-		case width >= widePacks:
-			return packsFit{all: true, usual: true, scale: scale}
-		default:
-			return packsFit{all: false, usual: width >= usualPacks, scale: scale}
-		}
-	})
-	play := func(p library.PackInfo) {
-		a.requestPlay(p.Dir, p.DisplayName(), tasks.KindPlay, "", "", gamePack, nav, namePromptOpen, namePromptValue, namePromptErr, pending)
-	}
-	ui.Dynamic(func() { a.packsColumns(fit.Get(), nav, chosenPack, play) })
-
-	ui.Column().Style(s.Width(s.Fill), s.MinHeight(36), s.Justify(s.Center)).Children(func() {
-		ui.Show(func() bool { return chosenPack.Get() == "" }, func() {
-			ui.Text("Double-click a pack or press Enter to open it. Select one for more actions.").Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
-		})
-		a.selectedPackActions(chosenPack, gamePack, nav, namePromptOpen, namePromptValue, namePromptErr, pending, worldPromptOpen, worldPromptValue, worldPromptErr, worldPromptPack)
-	})
-}
-
-// packsFit is which columns the table of packs has room for, and how much wider
-// than usual its text makes them.
-type packsFit struct {
-	all, usual bool
-	scale      float32
-}
-
-// textScale is how much larger than usual the text of the user is. Read where it
-// is followed, as in a memo.
-func textScale(c *ui.Context) float32 { return c.Theme().Rem(1) / ui.LightTheme().Rem(1) }
-
-// packColumn is a column of the table of packs.
-type packColumn struct {
-	ui.TableColumn
-	cell func(library.PackInfo)
-}
-
-func packColumns(fit packsFit, chosenPack *ui.Signal[string], play func(library.PackInfo)) []packColumn {
-	number := func(title string, width float32, value func(library.PackInfo) int) packColumn {
-		return packColumn{
-			ui.TableColumn{Title: title, Width: width, Align: s.End, Sortable: true},
-			func(p library.PackInfo) { ui.Text(fmt.Sprintf("%d", value(p))) },
-		}
-	}
-	name := packColumn{
-		ui.TableColumn{Title: "Name", MinWidth: 140, Sortable: true},
-		func(p library.PackInfo) { ui.Text(p.DisplayName()) },
-	}
-	minecraft := packColumn{
-		ui.TableColumn{Title: "Minecraft", Width: 90, Sortable: true},
-		func(p library.PackInfo) { ui.Text(p.Overview.Minecraft) },
-	}
-	loader := packColumn{
-		ui.TableColumn{Title: "Loader", Width: 150, Sortable: true},
-		func(p library.PackInfo) { ui.Text(loaderLabel(p.Overview)) },
-	}
-	mods := number("Mods", 62, func(p library.PackInfo) int { return p.Overview.Mods })
-	lock := packColumn{
-		ui.TableColumn{Title: "Lock", Width: 80, Sortable: true},
-		func(p library.PackInfo) {
-			ui.Text(lockLabel(p)).Style(s.TextColor(func() s.Color {
-				if chosenPack.Get() == p.Dir {
-					return s.Palette.AccentText // as the rest of the selected row
-				}
-				return lockColor(p)
-			}))
-		},
-	}
-	start := packColumn{
-		ui.TableColumn{Title: "Play", Width: 80},
-		func(p library.PackInfo) {
-			// A selected row colors its text for its own background, not the button's.
-			ui.Button("Play").Style(s.TextColor(s.Palette.Text)).OnClick(func() { play(p) })
-		},
-	}
-	switch {
-	case !fit.usual:
-		return []packColumn{name, minecraft, lock, start}
-	case !fit.all:
-		return []packColumn{name, minecraft, loader, mods, lock, start}
-	}
-	return []packColumn{
-		name, minecraft, loader, mods,
-		number("RP", 60, func(p library.PackInfo) int { return p.Overview.ResourcePacks }),
-		number("Shaders", 80, func(p library.PackInfo) int { return p.Overview.Shaders }),
-		lock,
-		{
-			ui.TableColumn{Title: "Launcher", MinWidth: 120, Sortable: true},
-			func(p library.PackInfo) { ui.Text(launcherLabel(p.Overview)) },
-		},
-		start,
-	}
-}
-
-func (a *App) packsColumns(fit packsFit, nav, chosenPack *ui.Signal[string], play func(library.PackInfo)) {
-	columns := packColumns(fit, chosenPack, play)
-	shown := make([]ui.TableColumn, 0, len(columns))
-	for _, c := range columns {
-		c.Width *= fit.scale
-		c.MinWidth *= fit.scale
-		shown = append(shown, c.TableColumn)
-	}
-	ui.Table(
-		a.Library.Packs,
-		func(p library.PackInfo) string { return p.Dir },
-		shown,
-		func(p library.PackInfo, col int) { columns[col].cell(p) },
-	).Select(chosenPack).RowLabel(func(p library.PackInfo) string { return p.DisplayName() }).OnActivate(func(p library.PackInfo) {
-		nav.Set(p.Dir)
-	}).Label("Packs").RowHeight(packRowHeight*fit.scale).Style(s.Width(s.Fill), s.Height(s.Fill))
-}
-
-func (a *App) selectedPackActions(chosenPack, gamePack, nav *ui.Signal[string], namePromptOpen *ui.Signal[bool], namePromptValue, namePromptErr *ui.Signal[string], pending *ui.Signal[pendingPlay], worldPromptOpen *ui.Signal[bool], worldPromptValue, worldPromptErr, worldPromptPack *ui.Signal[string]) {
-	ui.Dynamic(func() {
-		dir := chosenPack.Get()
-		if dir == "" {
-			return
-		}
-		p, ok := a.packByDir(dir)
-		if !ok {
-			return
-		}
-		if p.Err != nil {
-			kit.ErrorBlock(func() kit.Problem { return kit.ProblemOf(p.Err) })
-		}
-		ui.Row().Style(s.Width(s.Fill), s.Gap(8), s.Align(s.Center)).Children(func() {
-			ui.Text(p.DisplayName()).Style(s.FontWeight(s.Bold))
-			ui.Spacer()
-			ui.Button("Open").OnClick(func() { nav.Set(dir) })
-			a.playMenu(dir, p.DisplayName(), gamePack, nav, namePromptOpen, namePromptValue, namePromptErr, pending, worldPromptOpen, worldPromptValue, worldPromptErr, worldPromptPack)
-		})
-	})
-}
-
 func (a *App) packByDir(dir string) (library.PackInfo, bool) {
 	for _, p := range a.Library.Packs.Peek() {
 		if p.Dir == dir {
@@ -554,41 +380,44 @@ func (a *App) packByDir(dir string) (library.PackInfo, bool) {
 	return library.PackInfo{}, false
 }
 
-func (a *App) playMenu(dir, name string, gamePack, nav *ui.Signal[string], namePromptOpen *ui.Signal[bool], namePromptValue, namePromptErr *ui.Signal[string], pending *ui.Signal[pendingPlay], worldPromptOpen *ui.Signal[bool], worldPromptValue, worldPromptErr, worldPromptPack *ui.Signal[string]) {
+func (a *App) playMenu(l *launch, dir, name string) {
 	ui.Button("Play").OnClick(func() {
-		a.requestPlay(dir, name, tasks.KindPlay, "", string(model.LauncherPackdex), gamePack, nav, namePromptOpen, namePromptValue, namePromptErr, pending)
+		a.requestPlay(l, dir, name, tasks.KindPlay, "", ownLauncher)
 	})
-	ui.MenuButton("More", func(m *ui.Menu) {
-		m.Item("Play in a world...").OnClick(func() {
-			worldPromptPack.Set(dir)
-			worldPromptValue.Set("")
-			worldPromptErr.Set("")
-			worldPromptOpen.Set(true)
-		})
-		m.Item("Prepare for offline").OnClick(func() {
-			a.requestPlay(dir, name, tasks.KindPrepare, "", string(model.LauncherPackdex), gamePack, nav, namePromptOpen, namePromptValue, namePromptErr, pending)
-		})
-		m.Item("Open game folder").OnClick(func() { a.openGameFolder(dir) })
-		p, ok := a.packByDir(dir)
-		if ok && p.Overview.Launcher != nil && strings.TrimSpace(p.Overview.Launcher.Name) != "" {
-			m.Separator()
-			label := "Play in linked launcher (" + p.Overview.Launcher.Name + ")"
-			launcherName := p.Overview.Launcher.Name
-			m.Item(label).OnClick(func() {
-				a.requestPlay(dir, name, tasks.KindPlay, "", launcherName, gamePack, nav, namePromptOpen, namePromptValue, namePromptErr, pending)
-			})
-		}
-	})
+	ui.MenuButton("More", func(m *ui.Menu) { a.playItems(m, l, dir, name) })
 }
 
-func (a *App) requestPlay(dir, name string, kind tasks.Kind, world, launcher string, gamePack, nav *ui.Signal[string], namePromptOpen *ui.Signal[bool], namePromptValue, namePromptErr *ui.Signal[string], pending *ui.Signal[pendingPlay]) {
+// playItems are the other ways to start a pack.
+func (a *App) playItems(m *ui.Menu, l *launch, dir, name string) {
+	m.Item("Play in a world…").OnClick(func() {
+		l.worldPack.Set(dir)
+		l.worldValue.Set("")
+		l.worldErr.Set("")
+		l.worldOpen.Set(true)
+	})
+	m.Item("Prepare for offline").OnClick(func() {
+		a.requestPlay(l, dir, name, tasks.KindPrepare, "", ownLauncher)
+	})
+	m.Item("Open game folder").OnClick(func() { a.openGameFolder(dir) })
+	p, ok := a.packByDir(dir)
+	if ok && p.Overview.Launcher != nil && strings.TrimSpace(p.Overview.Launcher.Name) != "" {
+		m.Separator()
+		label := "Play in linked launcher (" + p.Overview.Launcher.Name + ")"
+		launcherName := p.Overview.Launcher.Name
+		m.Item(label).OnClick(func() {
+			a.requestPlay(l, dir, name, tasks.KindPlay, "", launcherName)
+		})
+	}
+}
+
+func (a *App) requestPlay(l *launch, dir, name string, kind tasks.Kind, world, launcher string) {
 	if a.Engine == nil || a.Tasks == nil {
 		return
 	}
 	if launcher == "" {
-		launcher = string(model.LauncherPackdex)
+		launcher = ownLauncher
 	}
-	own := launcher == string(model.LauncherPackdex)
+	own := launcher == ownLauncher
 	if kind == tasks.KindPlay && own {
 		entry, err := a.Engine.ConfigGet("player_name")
 		if err != nil {
@@ -596,14 +425,14 @@ func (a *App) requestPlay(dir, name string, kind tasks.Kind, world, launcher str
 			return
 		}
 		if strings.TrimSpace(entry.Value) == "" {
-			pending.Set(pendingPlay{kind: kind, dir: dir, name: name, world: world, launcher: launcher})
-			namePromptValue.Set("")
-			namePromptErr.Set("")
-			namePromptOpen.Set(true)
+			l.pending.Set(pendingPlay{kind: kind, dir: dir, name: name, world: world, launcher: launcher})
+			l.nameValue.Set("")
+			l.nameErr.Set("")
+			l.nameOpen.Set(true)
 			return
 		}
 	}
-	a.submitPlayTask(dir, name, kind, world, launcher, "", gamePack, nav)
+	a.submitPlayTask(l, dir, name, kind, world, launcher, "")
 }
 
 func (a *App) showError(err error) {
@@ -613,7 +442,7 @@ func (a *App) showError(err error) {
 	a.problem.Set(kit.ProblemOf(err))
 }
 
-func (a *App) submitPlayTask(dir, name string, kind tasks.Kind, world, launcher, player string, gamePack, nav *ui.Signal[string]) {
+func (a *App) submitPlayTask(l *launch, dir, name string, kind tasks.Kind, world, launcher, player string) {
 	if a.Engine == nil || a.Tasks == nil {
 		return
 	}
@@ -629,7 +458,7 @@ func (a *App) submitPlayTask(dir, name string, kind tasks.Kind, world, launcher,
 			Launcher: launcher,
 			World:    world,
 			Prepare:  kind == tasks.KindPrepare,
-			Detach:   kind == tasks.KindPlay && (launcher == "" || launcher == string(model.LauncherPackdex)),
+			Detach:   kind == tasks.KindPlay && (launcher == "" || launcher == ownLauncher),
 			Player:   player,
 			Environ:  os.Environ(),
 			Progress: task.Progress(),
@@ -637,7 +466,7 @@ func (a *App) submitPlayTask(dir, name string, kind tasks.Kind, world, launcher,
 				return a.confirmEULA(ctx, url)
 			},
 		}
-		if launcher != "" && launcher != string(model.LauncherPackdex) {
+		if launcher != "" && launcher != ownLauncher {
 			req.Detach = false
 			req.Prepare = false
 			req.World = world
@@ -664,8 +493,8 @@ func (a *App) submitPlayTask(dir, name string, kind tasks.Kind, world, launcher,
 		}
 		return tasks.Result{Play: &res}, nil
 	})
-	gamePack.Set(dir)
-	nav.Set("game")
+	l.gamePack.Set(dir)
+	l.nav.Set("game")
 }
 
 func (a *App) confirmEULA(_ context.Context, url string) (bool, error) {
@@ -686,40 +515,40 @@ func (a *App) confirmEULA(_ context.Context, url string) (bool, error) {
 	return res.Button == 0, nil
 }
 
-func (a *App) namePromptDialog(open *ui.Signal[bool], value, errMsg *ui.Signal[string], pending *ui.Signal[pendingPlay], gamePack, nav *ui.Signal[string]) {
-	ui.Dialog(open, func(panel ui.Element) {
+func (a *App) namePromptDialog(l *launch) {
+	ui.Dialog(l.nameOpen, func(panel ui.Element) {
 		panel.Style(s.Width(440))
 		ui.Column().Style(s.Gap(12)).Children(func() {
-			ui.Text("Player name").Style(s.FontSize(18), s.FontWeight(s.Bold))
+			ui.Text("Player name").Style(kit.Size(kit.Heading), s.FontWeight(s.Bold))
 			ui.Text("Choose a name for offline play. Use 3-16 letters, numbers, or underscores.").Style(s.TextColor(s.Palette.TextMuted))
-			ui.Text("Offline mode uses this name without a Microsoft account. Public servers that require accounts will not work.").Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
-			ui.TextInput(value).Placeholder("Player name").Label("Name")
-			ui.Show(func() bool { return strings.TrimSpace(errMsg.Get()) != "" }, func() {
-				ui.Text(errMsg.Get).Style(s.TextColor(s.Palette.Danger))
+			ui.Text("Offline mode uses this name without a Microsoft account. Public servers that require accounts will not work.").Style(kit.Size(kit.Caption), s.TextColor(s.Palette.TextMuted))
+			ui.TextInput(l.nameValue).Placeholder("Player name").Label("Name")
+			ui.Show(func() bool { return strings.TrimSpace(l.nameErr.Get()) != "" }, func() {
+				ui.Text(l.nameErr.Get).Style(s.TextColor(s.Palette.Danger))
 			})
 			ui.Row().Style(s.Gap(8), s.Justify(s.End)).Children(func() {
 				ui.Button("Cancel").OnClick(func() {
-					errMsg.Set("")
-					open.Set(false)
+					l.nameErr.Set("")
+					l.nameOpen.Set(false)
 				})
 				ui.Button("Save and play").OnClick(func() {
-					name := strings.TrimSpace(value.Get())
+					name := strings.TrimSpace(l.nameValue.Get())
 					if err := model.CheckPlayerName(name); err != nil {
-						errMsg.Set(err.Error())
+						l.nameErr.Set(err.Error())
 						return
 					}
 					if a.Engine != nil {
 						if _, err := a.Engine.ConfigSet(context.Background(), "player_name", name); err != nil {
-							errMsg.Set(err.Error())
+							l.nameErr.Set(err.Error())
 							return
 						}
 					}
-					errMsg.Set("")
-					open.Set(false)
-					p := pending.Get()
-					pending.Set(pendingPlay{})
+					l.nameErr.Set("")
+					l.nameOpen.Set(false)
+					p := l.pending.Get()
+					l.pending.Set(pendingPlay{})
 					if strings.TrimSpace(p.dir) != "" {
-						a.submitPlayTask(p.dir, p.name, p.kind, p.world, p.launcher, name, gamePack, nav)
+						a.submitPlayTask(l, p.dir, p.name, p.kind, p.world, p.launcher, name)
 					}
 				})
 			})
@@ -727,35 +556,35 @@ func (a *App) namePromptDialog(open *ui.Signal[bool], value, errMsg *ui.Signal[s
 	})
 }
 
-func (a *App) worldPromptDialog(open *ui.Signal[bool], value, errMsg, packDir *ui.Signal[string], gamePack, nav *ui.Signal[string], namePromptOpen *ui.Signal[bool], namePromptValue, namePromptErr *ui.Signal[string], pending *ui.Signal[pendingPlay]) {
-	ui.Dialog(open, func(panel ui.Element) {
+func (a *App) worldPromptDialog(l *launch) {
+	ui.Dialog(l.worldOpen, func(panel ui.Element) {
 		panel.Style(s.Width(440))
 		ui.Column().Style(s.Gap(12)).Children(func() {
-			ui.Text("Play in a world").Style(s.FontSize(18), s.FontWeight(s.Bold))
+			ui.Text("Play in a world").Style(kit.Size(kit.Heading), s.FontWeight(s.Bold))
 			ui.Text("Enter the world folder name to open.").Style(s.TextColor(s.Palette.TextMuted))
-			ui.TextInput(value).Placeholder("World name").Label("World")
-			ui.Show(func() bool { return strings.TrimSpace(errMsg.Get()) != "" }, func() {
-				ui.Text(errMsg.Get).Style(s.TextColor(s.Palette.Danger))
+			ui.TextInput(l.worldValue).Placeholder("World name").Label("World")
+			ui.Show(func() bool { return strings.TrimSpace(l.worldErr.Get()) != "" }, func() {
+				ui.Text(l.worldErr.Get).Style(s.TextColor(s.Palette.Danger))
 			})
 			ui.Row().Style(s.Gap(8), s.Justify(s.End)).Children(func() {
 				ui.Button("Cancel").OnClick(func() {
-					errMsg.Set("")
-					open.Set(false)
+					l.worldErr.Set("")
+					l.worldOpen.Set(false)
 				})
 				ui.Button("Play").OnClick(func() {
-					world := strings.TrimSpace(value.Get())
+					world := strings.TrimSpace(l.worldValue.Get())
 					if world == "" {
-						errMsg.Set("World name is required")
+						l.worldErr.Set("World name is required")
 						return
 					}
-					dir := packDir.Get()
+					dir := l.worldPack.Get()
 					display := filepath.Base(dir)
 					if p, ok := a.packByDir(dir); ok {
 						display = p.DisplayName()
 					}
-					errMsg.Set("")
-					open.Set(false)
-					a.requestPlay(dir, display, tasks.KindPlay, world, string(model.LauncherPackdex), gamePack, nav, namePromptOpen, namePromptValue, namePromptErr, pending)
+					l.worldErr.Set("")
+					l.worldOpen.Set(false)
+					a.requestPlay(l, dir, display, tasks.KindPlay, world, ownLauncher)
 				})
 			})
 		})
@@ -780,8 +609,8 @@ func (a *App) openGameFolder(dir string) {
 	}
 }
 
-func (a *App) contentScreen(nav *ui.Signal[string], query, typeFilter, selectedEntry *ui.Signal[string], gamePack *ui.Signal[string], namePromptOpen *ui.Signal[bool], namePromptValue, namePromptErr *ui.Signal[string], pending *ui.Signal[pendingPlay], worldPromptOpen *ui.Signal[bool], worldPromptValue, worldPromptErr, worldPromptPack *ui.Signal[string]) {
-	dir := nav.Get()
+func (a *App) contentScreen(l *launch, query, typeFilter, selectedEntry *ui.Signal[string]) {
+	dir := l.nav.Get()
 	rev := a.Library.Revision
 	list := ui.NewAsync(func() string {
 		return dir + "\x00" + fmt.Sprint(rev.Get())
@@ -806,7 +635,7 @@ func (a *App) contentScreen(nav *ui.Signal[string], query, typeFilter, selectedE
 	})
 
 	ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.MinHeight(0)).Children(func() {
-		a.contentHeader(dir, query, typeFilter, gamePack, nav, namePromptOpen, namePromptValue, namePromptErr, pending, worldPromptOpen, worldPromptValue, worldPromptErr, worldPromptPack)
+		a.contentHeader(l, dir, query, typeFilter)
 		au.toolbar()
 		au.taskStrip()
 		ui.Divider()
@@ -865,21 +694,21 @@ func (a *App) contentScreen(nav *ui.Signal[string], query, typeFilter, selectedE
 	})
 }
 
-func (a *App) contentHeader(dir string, query, typeFilter *ui.Signal[string], gamePack, nav *ui.Signal[string], namePromptOpen *ui.Signal[bool], namePromptValue, namePromptErr *ui.Signal[string], pending *ui.Signal[pendingPlay], worldPromptOpen *ui.Signal[bool], worldPromptValue, worldPromptErr, worldPromptPack *ui.Signal[string]) {
+func (a *App) contentHeader(l *launch, dir string, query, typeFilter *ui.Signal[string]) {
 	display := filepath.Base(dir)
 	if p, ok := a.packByDir(dir); ok {
 		display = p.DisplayName()
 	}
 	ui.Row().Style(s.Width(s.Fill), s.Padding(12, 16), s.Gap(12), s.Align(s.Center), s.Wrap(true)).Children(func() {
 		ui.Column().Style(s.Gap(2)).Children(func() {
-			ui.Text("Content").Style(s.FontSize(16), s.FontWeight(s.Bold))
-			ui.Text(display).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
+			ui.Text("Content").Style(kit.Size(kit.Section), s.FontWeight(s.Bold))
+			ui.Text(display).Style(kit.Size(kit.Caption), s.TextColor(s.Palette.TextMuted))
 		})
 		ui.Spacer()
-		a.playMenu(dir, display, gamePack, nav, namePromptOpen, namePromptValue, namePromptErr, pending, worldPromptOpen, worldPromptValue, worldPromptErr, worldPromptPack)
+		a.playMenu(l, dir, display)
 		ui.Button("Open game").OnClick(func() {
-			gamePack.Set(dir)
-			nav.Set("game")
+			l.gamePack.Set(dir)
+			l.nav.Set("game")
 		})
 		ui.Select(typeFilter, []string{"all", "mods", "resourcepacks", "shaders"}).Label("Type")
 		ui.SearchField(query).Placeholder("Filter entries").Style(s.Width(260))
@@ -938,7 +767,7 @@ func (a *App) entriesTable(entries func() []app.ListEntry, selectedEntry *ui.Sig
 func (a *App) detailsPane(au *authoring, list *ui.Async[library.PackListResult], selectedEntry *ui.Signal[string], why *ui.Async[whyData]) {
 	ui.ScrollView().Style(s.Width(s.Fill), s.Height(s.Fill)).Label("Details").Children(func() {
 		ui.Column().Style(s.Width(s.Fill), s.Padding(16), s.Gap(10)).Children(func() {
-			ui.Text("Details").Style(s.FontSize(15), s.FontWeight(s.Bold))
+			ui.Text("Details").Style(kit.Size(kit.Section), s.FontWeight(s.Bold))
 			ui.Dynamic(func() {
 				key := selectedEntry.Get()
 				if key == "" {
@@ -966,8 +795,8 @@ func (a *App) entryDetails(e app.ListEntry) {
 		if name == "" {
 			name = e.Key
 		}
-		ui.Text(name).Style(s.FontSize(16), s.FontWeight(s.Bold))
-		ui.Text(e.Key).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
+		ui.Text(name).Style(kit.Size(kit.Section), s.FontWeight(s.Bold))
+		ui.Text(e.Key).Style(kit.Size(kit.Caption), s.TextColor(s.Palette.TextMuted))
 		detailRow("Version", valueOrDash(e.Version))
 		detailRow("Type", string(e.Type))
 		detailRow("Side", valueOrDash(string(e.Side)))
@@ -1019,7 +848,7 @@ func (a *App) whySection(why *ui.Async[whyData]) {
 					}
 					return out
 				}, func(s string) string { return s }, func(path string) {
-					ui.Text(path).Style(s.FontSize(12))
+					ui.Text(path).Style(kit.Size(kit.Caption))
 				})
 			})
 		})
@@ -1100,47 +929,4 @@ func valueOrDash(v string) string {
 		return "—"
 	}
 	return v
-}
-
-func loaderLabel(ov app.OverviewResult) string {
-	if ov.Loader.Name == "" {
-		return "—"
-	}
-	if ov.Loader.Version == "" {
-		return ov.Loader.Name
-	}
-	return ov.Loader.Name + " " + ov.Loader.Version
-}
-
-func lockLabel(p library.PackInfo) string {
-	if p.Err != nil {
-		return "error"
-	}
-	if !p.Overview.HasLock {
-		return "missing"
-	}
-	if p.Overview.Stale {
-		return "stale"
-	}
-	return "current"
-}
-
-func lockColor(p library.PackInfo) s.Color {
-	if p.Err != nil {
-		return s.Palette.Danger
-	}
-	if !p.Overview.HasLock || p.Overview.Stale {
-		return s.Palette.Warning
-	}
-	return s.Palette.Success
-}
-
-func launcherLabel(ov app.OverviewResult) string {
-	if ov.Launcher == nil || strings.TrimSpace(ov.Launcher.Name) == "" {
-		return "—"
-	}
-	if ov.Launcher.Instance != "" {
-		return ov.Launcher.Name + " · " + ov.Launcher.Instance
-	}
-	return ov.Launcher.Name
 }

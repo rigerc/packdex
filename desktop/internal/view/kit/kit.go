@@ -42,7 +42,7 @@ func ErrorBlock(problem func() Problem) {
 		s.BorderWidth(1), s.BorderColor(s.Palette.Border), s.Radius(6),
 	).Children(func() {
 		part(func(p Problem) string { return p.Message }, s.TextColor(s.Palette.Danger))
-		part(func(p Problem) string { return p.Entries }, s.FontSize(12))
-		part(func(p Problem) string { return p.Hint }, s.FontSize(12), s.TextColor(s.Palette.TextMuted))
+		part(func(p Problem) string { return p.Entries }, Size(Caption))
+		part(func(p Problem) string { return p.Hint }, Size(Caption), s.TextColor(s.Palette.TextMuted))
 	})
 }

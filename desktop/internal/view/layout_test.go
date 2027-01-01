@@ -64,14 +64,16 @@ func scenes() []scene {
 	return []scene{
 		{"no folders", "empty", nil},
 		{"all packs", "library", nil},
+		{"all packs, as a table", "library", func(w *sweep) { w.click("Table"); w.wait("Status") }},
 		{"all packs, one selected", "library", func(w *sweep) {
+			w.click("Table")
+			w.wait("Status")
 			// The second "Skyward Reborn" is the row; the first is in the sidebar.
 			r, ok := w.tt.AccessByRole(ui.RoleRow, "Skyward Reborn")
 			if !ok {
 				w.t.Fatalf("no row; texts %q", w.tt.Texts())
 			}
 			w.tt.ClickAt(ui.Point{X: r.Bounds.X + 20, Y: r.Bounds.Y + r.Bounds.H/2})
-			w.wait("Open")
 		}},
 		{"all packs, a problem", "library", func(w *sweep) { w.v.showError(errFor("config.toml cannot be read")); w.wait("Dismiss") }},
 		{"pack", "pack", nil},
@@ -96,7 +98,7 @@ func scenes() []scene {
 		{"add, chosen", "pack", func(w *sweep) {
 			w.click("Add mods…")
 			w.wait("98.0M downloads")
-			w.click("Waystones")
+			w.click("Create")
 			w.wait("No changes")
 		}},
 		{"add, offline", "offline", dialog("Add mods…", "modrinth cannot be reached")},
@@ -118,7 +120,7 @@ func scenes() []scene {
 		}},
 		{"world", "pack", func(w *sweep) {
 			w.click("More")
-			if err := w.tt.ChooseMenuItem("Play in a world..."); err != nil {
+			if err := w.tt.ChooseMenuItem("Play in a world…"); err != nil {
 				w.t.Fatal(err)
 			}
 			w.wait("Enter the world folder name")

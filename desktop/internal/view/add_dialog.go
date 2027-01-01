@@ -162,7 +162,7 @@ func (au *authoring) addDialog() {
 		}
 
 		ui.Column().Style(s.Gap(10), s.Width(s.Fill)).Children(func() {
-			ui.Text("Add to "+au.name).Style(s.FontSize(18), s.FontWeight(s.Bold))
+			ui.Text("Add to "+au.name).Style(kit.Size(kit.Heading), s.FontWeight(s.Bold))
 			ui.Row().Style(s.Gap(8), s.Align(s.End), s.Width(s.Fill)).Children(func() {
 				ui.SearchField(query).Placeholder("Search Modrinth and CurseForge").OnSubmit(look).Label("Search").Style(s.Width(s.Fill))
 				ui.Select(kind, addTypes).Label("Type")
@@ -171,7 +171,7 @@ func (au *authoring) addDialog() {
 			ui.Text(func() string {
 				ov := au.overview()
 				return "Results fit Minecraft " + ov.Minecraft + valueOr(loaderSuffix(ov, kind.Get()), "")
-			}).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
+			}).Style(kit.Size(kit.Caption), s.TextColor(s.Palette.TextMuted))
 
 			ui.Loading(func() { ui.Text("Searching…").Style(s.TextColor(s.Palette.TextMuted)) }, func() {
 				ui.Dynamic(func() {
@@ -193,15 +193,15 @@ func (au *authoring) addDialog() {
 							return "[x]"
 						}
 						return "[ ]"
-					}).Style(s.FontSize(13))
+					})
 					ui.Column().Style(s.Width(s.Fill), s.Gap(2)).Children(func() {
 						ui.Text(valueOr(h.Name, h.Slug)).Style(s.FontWeight(s.Bold))
-						ui.Text(hitLine(h)).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
+						ui.Text(hitLine(h)).Style(kit.Size(kit.Caption), s.TextColor(s.Palette.TextMuted))
 						if h.Summary != "" {
-							ui.Text(h.Summary).Style(s.FontSize(12))
+							ui.Text(h.Summary).Style(kit.Size(kit.Caption))
 						}
 						if h.Rating != nil {
-							ui.Text(ratingLine(h.Rating)).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
+							ui.Text(ratingLine(h.Rating)).Style(kit.Size(kit.Caption), s.TextColor(s.Palette.TextMuted))
 						}
 					})
 				})
@@ -261,10 +261,10 @@ func (au *authoring) addPreviewPane(chosen *ui.Set[string], key *ui.Memo[preview
 							ui.Column().Style(s.Width(s.Fill), s.Gap(6)).Children(func() {
 								kit.ChangeList(func() []app.Change { return p.Result.Changes })
 								for _, w := range p.Warnings {
-									ui.Text(w.Message).Style(s.FontSize(12), s.TextColor(s.Palette.Warning))
+									ui.Text(w.Message).Style(kit.Size(kit.Caption), s.TextColor(s.Palette.Warning))
 								}
 								for _, sug := range p.Result.Optional {
-									ui.Text(fmt.Sprintf("Also useful: %s, optional for %s", valueOr(sug.Name, sug.Slug), sug.For)).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
+									ui.Text(fmt.Sprintf("Also useful: %s, optional for %s", valueOr(sug.Name, sug.Slug), sug.For)).Style(kit.Size(kit.Caption), s.TextColor(s.Palette.TextMuted))
 								}
 							})
 						})

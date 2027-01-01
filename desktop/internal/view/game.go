@@ -76,8 +76,8 @@ func (a *App) gameScreen(dir string, taskRev *ui.Signal[int], infoAsync *ui.Asyn
 
 		ui.Row().Style(s.Width(s.Fill), s.Gap(8), s.Align(s.Center)).Children(func() {
 			ui.Column().Style(s.Gap(2), s.Width(s.Fill), s.MinWidth(0)).Children(func() {
-				ui.Text(display).Style(s.FontSize(18), s.FontWeight(s.Bold))
-				ui.Text(dir).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted), s.SingleLine(true))
+				ui.Text(display).Style(kit.Size(kit.Heading), s.FontWeight(s.Bold))
+				ui.Text(dir).Style(kit.Size(kit.Caption), s.TextColor(s.Palette.TextMuted), s.SingleLine(true))
 			})
 			ui.Button("Refresh").OnClick(func() {
 				if a.GameRefresh != nil {
@@ -101,10 +101,7 @@ func (a *App) gameScreen(dir string, taskRev *ui.Signal[int], infoAsync *ui.Asyn
 }
 
 func (a *App) gameEmptyState() {
-	ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Align(s.Center), s.Justify(s.Center), s.Gap(8)).Children(func() {
-		ui.Text("No game selected").Style(s.FontSize(20), s.FontWeight(s.Bold))
-		ui.Text("Play or prepare a pack to see its game status here.").Style(s.TextColor(s.Palette.TextMuted))
-	})
+	kit.Empty(kit.IconGame, "No game selected", "Play or prepare a pack to see its game here.", nil)
 }
 
 func (a *App) gameTaskCard(dir string, taskRev *ui.Signal[int]) {
@@ -148,7 +145,7 @@ func (a *App) gameTaskCard(dir string, taskRev *ui.Signal[int]) {
 }
 
 func (a *App) gameStatusCard(infoAsync *ui.Async[gameScreenInfo]) {
-	small := s.Of(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
+	small := s.Of(kit.Size(kit.Caption), s.TextColor(s.Palette.TextMuted))
 	card(func() {
 		ui.Text("Game status").Style(s.FontWeight(s.Bold))
 		ui.Loading(func() {
@@ -184,12 +181,12 @@ func (a *App) gameStatusCard(infoAsync *ui.Async[gameScreenInfo]) {
 						ui.Text("Log: " + st.Log).Style(small)
 					}
 					if strings.TrimSpace(st.CrashReport) != "" {
-						ui.Text("Crash report: "+st.CrashReport).Style(s.FontSize(12), s.TextColor(s.Palette.Danger))
+						ui.Text("Crash report: "+st.CrashReport).Style(kit.Size(kit.Caption), s.TextColor(s.Palette.Danger))
 					}
 					if len(st.Reasons) > 0 {
-						ui.Text("Reasons:").Style(s.FontSize(12), s.FontWeight(s.Bold))
+						ui.Text("Reasons:").Style(kit.Size(kit.Caption), s.FontWeight(s.Bold))
 						for _, r := range st.Reasons {
-							ui.Text("• "+r).Style(s.FontSize(12), s.TextColor(s.Palette.Danger))
+							ui.Text("• "+r).Style(kit.Size(kit.Caption), s.TextColor(s.Palette.Danger))
 						}
 					}
 				})
@@ -231,8 +228,8 @@ func (a *App) gameLogCard(infoAsync *ui.Async[gameScreenInfo]) {
 			// The scroll view stays while its text changes, and so its position. It
 			// follows the end until the user scrolls away from it.
 			ui.Show(func() bool { return text() != "" }, func() {
-				ui.ScrollView().FollowEnd().Style(s.Width(s.Fill), s.MaxHeight(360)).Label("Game log").Children(func() {
-					ui.Text(text).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
+				ui.ScrollView().FollowEnd().Style(s.Width(s.Fill), s.MaxHeight(room(320, 140, 360))).Label("Game log").Children(func() {
+					ui.Text(text).Style(kit.Size(kit.Caption), s.TextColor(s.Palette.TextMuted))
 				})
 			}, func() {
 				ui.Text("No log output yet.").Style(s.TextColor(s.Palette.TextMuted))

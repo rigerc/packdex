@@ -35,7 +35,7 @@ func (a *App) activityScreen(taskRev *ui.Signal[int]) {
 					return "No running tasks"
 				}
 				return fmt.Sprintf("%d running", n)
-			}).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
+			}).Style(kit.Size(kit.Caption), s.TextColor(s.Palette.TextMuted))
 		})
 		ui.Show(func() bool { return len(ids()) > 0 }, func() {
 			ui.ScrollView().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
@@ -46,10 +46,7 @@ func (a *App) activityScreen(taskRev *ui.Signal[int]) {
 				})
 			})
 		}, func() {
-			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Align(s.Center), s.Justify(s.Center), s.Gap(8)).Children(func() {
-				ui.Text("No tasks yet").Style(s.FontSize(20), s.FontWeight(s.Bold))
-				ui.Text("Play or prepare a pack to see task progress here.").Style(s.TextColor(s.Palette.TextMuted))
-			})
+			kit.Empty(kit.IconActivity, "No tasks yet", "Play, prepare or change a pack to see its progress here.", nil)
 		})
 	})
 }
@@ -98,11 +95,11 @@ func taskDetails(task func() tasks.View, lines int) {
 		return ""
 	}
 	ui.Show(func() bool { return message() != "" }, func() {
-		ui.Text(message).Style(s.FontSize(12))
+		ui.Text(message).Style(kit.Size(kit.Caption))
 	})
 	ui.Show(func() bool { return task().Progress.Total > 0 }, func() {
 		ui.ProgressBar(func() float64 { return progressPart(task().Progress) }).Label("Download")
-		ui.Text(func() string { return progressText(task().Progress) }).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
+		ui.Text(func() string { return progressText(task().Progress) }).Style(kit.Size(kit.Caption), s.TextColor(s.Palette.TextMuted))
 	})
 	ui.Show(func() bool { return task().Status == tasks.StatusFailed }, func() {
 		kit.ErrorBlock(func() kit.Problem {
@@ -120,7 +117,7 @@ func taskDetails(task func() tasks.View, lines int) {
 		return strings.Join(said[max(0, len(said)-lines):], "\n")
 	}
 	ui.Show(func() bool { return log() != "" }, func() {
-		ui.Text(log).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
+		ui.Text(log).Style(kit.Size(kit.Caption), s.TextColor(s.Palette.TextMuted))
 	})
 }
 

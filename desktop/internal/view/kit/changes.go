@@ -90,7 +90,7 @@ func ChangeList(changes func() []app.Change) {
 			ui.Text("No changes to the lock.").Style(s.TextColor(s.Palette.TextMuted))
 		})
 		ui.For(changes, func(c app.Change) string { return c.Key + "\x00" + c.Action }, func(c app.Change) {
-			ui.Text(ChangeLine(c)).Style(s.FontSize(13), s.TextColor(ChangeColor(c)))
+			ui.Text(ChangeLine(c)).Style(s.TextColor(ChangeColor(c)))
 		})
 	})
 }

@@ -330,7 +330,7 @@ func (au *authoring) entryActions(e app.ListEntry) {
 		}
 	})
 	if e.Dependency {
-		ui.Text("Only a dependency: remove what needs it, or pin it to keep it.").Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
+		ui.Text("Only a dependency: remove what needs it, or pin it to keep it.").Style(kit.Size(kit.Caption), s.TextColor(s.Palette.TextMuted))
 	}
 }
 
@@ -339,7 +339,7 @@ func (au *authoring) removeDialog() {
 	ui.DialogFor(au.removeKey, func(key string, panel ui.Element) {
 		panel.Style(s.Width(440))
 		ui.Column().Style(s.Gap(12)).Children(func() {
-			ui.Text("Remove "+key+"?").Style(s.FontSize(18), s.FontWeight(s.Bold))
+			ui.Text("Remove "+key+"?").Style(kit.Size(kit.Heading), s.FontWeight(s.Bold))
 			ui.Text("It leaves packdex.toml, with the dependencies that nothing else needs. The game folder is not touched until the next install.").Style(s.TextColor(s.Palette.TextMuted))
 			ui.Row().Style(s.Gap(8), s.Justify(s.End)).Children(func() {
 				ui.Button("Cancel").OnClick(func() { au.removeKey.Set("") })
@@ -412,11 +412,11 @@ func (au *authoring) editDialog() {
 		channel := ui.NewSignal(channelChoice(e.Channel))
 		optional := ui.NewSignal(e.Optional)
 		ui.Column().Style(s.Gap(12)).Children(func() {
-			ui.Text("Settings of "+valueOr(e.Name, key)).Style(s.FontSize(18), s.FontWeight(s.Bold))
+			ui.Text("Settings of "+valueOr(e.Name, key)).Style(kit.Size(kit.Heading), s.FontWeight(s.Bold))
 			ui.Select(side, sideChoices).Label("Side")
-			ui.Text("Where the mod is installed. Detected from the jar unless it is set here.").Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
+			ui.Text("Where the mod is installed. Detected from the jar unless it is set here.").Style(kit.Size(kit.Caption), s.TextColor(s.Palette.TextMuted))
 			ui.Select(channel, channelChoices).Label("Release channel")
-			ui.Text("Beta and alpha files are chosen only when it says so. A new channel resolves the entry again.").Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
+			ui.Text("Beta and alpha files are chosen only when it says so. A new channel resolves the entry again.").Style(kit.Size(kit.Caption), s.TextColor(s.Palette.TextMuted))
 			ui.Checkbox(optional, "Optional: players can switch it off")
 			ui.Row().Style(s.Gap(8), s.Justify(s.End)).Children(func() {
 				ui.Button("Cancel").OnClick(func() { au.editKey.Set("") })
@@ -440,7 +440,7 @@ func (au *authoring) settingsDialog() {
 		name, version, summary := ui.NewSignal(ov.Name), ui.NewSignal(ov.Version), ui.NewSignal(ov.Summary)
 		problem := ui.NewSignal("")
 		ui.Column().Style(s.Gap(12)).Children(func() {
-			ui.Text("Pack settings").Style(s.FontSize(18), s.FontWeight(s.Bold))
+			ui.Text("Pack settings").Style(kit.Size(kit.Heading), s.FontWeight(s.Bold))
 			ui.TextInput(name).Label("Name").Placeholder("Name")
 			ui.TextInput(version).Label("Version").Placeholder("Version")
 			ui.TextInput(summary).Label("Summary").Placeholder("A line about the pack")

@@ -42,7 +42,7 @@ func (au *authoring) updateDialog() {
 		count := func() int { return len(check.Get().Result.Changes) }
 
 		ui.Column().Style(s.Gap(10), s.Width(s.Fill)).Children(func() {
-			ui.Text("Update "+valueOr(key, au.name)).Style(s.FontSize(18), s.FontWeight(s.Bold))
+			ui.Text("Update "+valueOr(key, au.name)).Style(kit.Size(kit.Heading), s.FontWeight(s.Bold))
 			ui.Loading(func() { ui.Text("Looking for updates…").Style(s.TextColor(s.Palette.TextMuted)) }, func() {
 				ui.Dynamic(func() {
 					c := check.Get()
@@ -59,10 +59,10 @@ func (au *authoring) updateDialog() {
 								kit.ChangeList(func() []app.Change { return c.Result.Changes })
 							})
 							for _, sk := range c.Result.Skipped {
-								ui.Text(sk.Key+" stays: "+sk.Reason).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
+								ui.Text(sk.Key+" stays: "+sk.Reason).Style(kit.Size(kit.Caption), s.TextColor(s.Palette.TextMuted))
 							}
 							for _, w := range c.Warnings {
-								ui.Text(w.Message).Style(s.FontSize(12), s.TextColor(s.Palette.Warning))
+								ui.Text(w.Message).Style(kit.Size(kit.Caption), s.TextColor(s.Palette.Warning))
 							}
 						})
 					})
@@ -192,14 +192,14 @@ func (au *authoring) versionsDialog() {
 		}
 
 		ui.Column().Style(s.Gap(10), s.Width(s.Fill)).Children(func() {
-			ui.Text("New versions for "+au.name).Style(s.FontSize(18), s.FontWeight(s.Bold))
+			ui.Text("New versions for "+au.name).Style(kit.Size(kit.Heading), s.FontWeight(s.Bold))
 			ui.Text(fmt.Sprintf("Now Minecraft %s with %s %s. Every entry is resolved again for the new versions, and nothing is written until you apply.", ov.Minecraft, ov.Loader.Name, ov.Loader.Version)).
-				Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
+				Style(kit.Size(kit.Caption), s.TextColor(s.Palette.TextMuted))
 			ui.Loading(func() { ui.Text("Reading the versions…").Style(s.TextColor(s.Palette.TextMuted)) }, func() {
 				ui.Dynamic(func() {
 					l := minecrafts.Get()
 					if l.Err != nil {
-						ui.Text("The list of Minecraft versions did not load: "+l.Err.Error()).Style(s.FontSize(12), s.TextColor(s.Palette.Warning))
+						ui.Text("The list of Minecraft versions did not load: "+l.Err.Error()).Style(kit.Size(kit.Caption), s.TextColor(s.Palette.Warning))
 					}
 					ui.Select(minecraft, withCurrent(ov.Minecraft, l.Versions)).Label("Minecraft")
 				})
@@ -257,16 +257,16 @@ func (au *authoring) versionsResult(c versionsCheck, asked func() versionsKey) {
 				ui.Text("The pack is at these versions already.").Style(s.TextColor(s.Palette.TextMuted))
 			}
 			for _, b := range r.Blocked {
-				ui.Text(fmt.Sprintf("In the way: %s (%s): %s", b.Key, b.Kind, b.Reason)).Style(s.FontSize(12), s.TextColor(s.Palette.Warning))
+				ui.Text(fmt.Sprintf("In the way: %s (%s): %s", b.Key, b.Kind, b.Reason)).Style(kit.Size(kit.Caption), s.TextColor(s.Palette.Warning))
 			}
 			if len(r.Dropped) > 0 {
-				ui.Text("Dropped: "+strings.Join(slices.Clone(r.Dropped), ", ")).Style(s.FontSize(12), s.TextColor(s.Palette.Danger))
+				ui.Text("Dropped: "+strings.Join(slices.Clone(r.Dropped), ", ")).Style(kit.Size(kit.Caption), s.TextColor(s.Palette.Danger))
 			}
 			if len(r.Changes) > 0 {
 				kit.ChangeList(func() []app.Change { return r.Changes })
 			}
 			for _, w := range c.Warnings {
-				ui.Text(w.Message).Style(s.FontSize(12), s.TextColor(s.Palette.Warning))
+				ui.Text(w.Message).Style(kit.Size(kit.Caption), s.TextColor(s.Palette.Warning))
 			}
 		})
 	})

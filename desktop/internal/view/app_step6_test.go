@@ -100,7 +100,7 @@ func TestViewActivityShowsTasks(t *testing.T) {
 	tt := ui.NewTester(func() { v.View() }, 1100, 720)
 	tt.Frame()
 
-	if err := tt.Click("Activity (1)"); err != nil {
+	if err := tt.Click("Activity"); err != nil {
 		t.Fatalf("click activity: %v", err)
 	}
 	tt.Frame()
