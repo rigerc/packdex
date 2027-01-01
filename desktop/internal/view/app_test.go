@@ -2,8 +2,6 @@ package view
 
 import (
 	"fmt"
-	"os"
-	"path/filepath"
 	"testing"
 	"time"
 
@@ -11,18 +9,27 @@ import (
 	"github.com/rigerc/packdex/internal/app"
 	"github.com/rigerc/packdex/internal/model"
 
-	"github.com/rigerc/packdex/desktop/internal/engine"
-	"github.com/rigerc/packdex/desktop/internal/library"
+	"github.com/rigerc/packdex/desktop/internal/fixture"
 )
 
-func writePackToml(t *testing.T, dir string) {
+// libraryOf is a library with the packs, in a folder of its own.
+func libraryOf(t *testing.T, packs ...fixture.Pack) *fixture.App {
 	t.Helper()
-	if err := os.MkdirAll(dir, 0o750); err != nil {
+	ui.TakeTurn(t)
+	a, err := fixture.New(t.TempDir(), packs...)
+	if err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(dir, "packdex.toml"), []byte("format = 1\n"), 0o600); err != nil {
-		t.Fatal(err)
-	}
+	t.Cleanup(a.Close)
+	return a
+}
+
+// myPack is a pack named "My Pack" with the entries.
+func myPack(entries ...app.ListEntry) fixture.Pack {
+	return fixture.Pack{Folder: "mypack", Entries: entries, Overview: app.OverviewResult{
+		Name: "My Pack", Version: "1.0.0", Minecraft: "1.21.1",
+		Loader: model.Loader{Name: "neoforge", Version: "21.1.1"}, Mods: len(entries), HasLock: true,
+	}}
 }
 
 func waitForText(t *testing.T, tt *ui.Tester, want string) {
@@ -42,41 +49,12 @@ func waitForText(t *testing.T, tt *ui.Tester, want string) {
 }
 
 func TestViewRendersPacksAndOpensContent(t *testing.T) {
-	ui.TakeTurn(t)
-	root := t.TempDir()
-	packDir := filepath.Join(root, "mypack")
-	writePackToml(t, packDir)
-	store := filepath.Join(root, "library.json")
-	if err := library.Save(store, library.File{Version: 1, Roots: []string{packDir}}); err != nil {
-		t.Fatal(err)
-	}
+	a := libraryOf(t, myPack(
+		app.ListEntry{Key: "sodium", Type: model.TypeMod, Name: "Sodium", Version: "0.6.0", Side: model.SideClient, Source: model.Modrinth, Locked: true},
+		app.ListEntry{Key: "lithium", Type: model.TypeMod, Name: "Lithium", Version: "0.14.0", Side: model.SideBoth, Source: model.Modrinth, Locked: true, Dependency: true},
+	))
 
-	eng := engine.NewFake()
-	eng.SetOverview(packDir, app.OverviewResult{
-		Dir:           packDir,
-		Name:          "My Pack",
-		Version:       "1.0.0",
-		Minecraft:     "1.21.1",
-		Loader:        model.Loader{Name: "neoforge", Version: "21.1.1"},
-		Mods:          2,
-		ResourcePacks: 1,
-		Shaders:       0,
-		HasLock:       true,
-		Stale:         false,
-	})
-	eng.SetList(packDir, app.ListResult{Entries: []app.ListEntry{
-		{Key: "sodium", Type: model.TypeMod, Name: "Sodium", Version: "0.6.0", Side: model.SideClient, Source: model.Modrinth, Locked: true},
-		{Key: "lithium", Type: model.TypeMod, Name: "Lithium", Version: "0.14.0", Side: model.SideBoth, Source: model.Modrinth, Locked: true, Dependency: true},
-	}}, nil)
-	eng.SetWhy(packDir, "sodium", app.WhyResult{Key: "sodium", Requested: true, Paths: [][]string{}}, nil)
-	eng.SetWhy(packDir, "lithium", app.WhyResult{Key: "lithium", Requested: false, Paths: [][]string{{"sodium", "lithium"}}}, nil)
-
-	m := library.NewModel(eng, store)
-	m.SetWatchDisabled(true)
-	m.RefreshAllSync()
-	m.LoadList(packDir, true)
-
-	v := New(m, eng, nil)
+	v := New(a.Library, a.Engine, nil)
 	v.PickFolder = func() (string, error) { return "", nil }
 
 	tt := ui.NewTester(func() { v.View() }, 1100, 720)
@@ -110,27 +88,10 @@ func TestViewRendersPacksAndOpensContent(t *testing.T) {
 }
 
 func TestViewRefreshShowsHandEdit(t *testing.T) {
-	ui.TakeTurn(t)
-	root := t.TempDir()
-	packDir := filepath.Join(root, "mypack")
-	writePackToml(t, packDir)
-	store := filepath.Join(root, "library.json")
-	if err := library.Save(store, library.File{Version: 1, Roots: []string{packDir}}); err != nil {
-		t.Fatal(err)
-	}
-
-	eng := engine.NewFake()
-	eng.SetOverview(packDir, app.OverviewResult{
-		Dir: packDir, Name: "My Pack", Minecraft: "1.21.1", Loader: model.Loader{Name: "neoforge", Version: "21.1.1"}, Mods: 1, HasLock: true,
-	})
-	eng.SetList(packDir, app.ListResult{Entries: []app.ListEntry{
-		{Key: "sodium", Type: model.TypeMod, Name: "Sodium", Version: "0.6.0", Source: model.Modrinth, Locked: true},
-	}}, nil)
-	eng.SetWhy(packDir, "sodium", app.WhyResult{Key: "sodium", Requested: true}, nil)
-
-	m := library.NewModel(eng, store)
-	m.SetWatchDisabled(true)
-	m.RefreshAllSync()
+	a := libraryOf(t, myPack(
+		app.ListEntry{Key: "sodium", Type: model.TypeMod, Name: "Sodium", Version: "0.6.0", Source: model.Modrinth, Locked: true},
+	))
+	eng, m, packDir := a.Engine, a.Library, a.Dirs[0]
 	m.LoadList(packDir, true)
 
 	v := New(m, eng, nil)
@@ -165,37 +126,17 @@ func TestViewRefreshShowsHandEdit(t *testing.T) {
 }
 
 func TestViewRendersManyPacksFastPath(t *testing.T) {
-	ui.TakeTurn(t)
-	root := t.TempDir()
-	store := filepath.Join(root, "library.json")
-	var roots []string
-	eng := engine.NewFake()
-
-	for i := 0; i < 10; i++ {
-		dir := filepath.Join(root, fmt.Sprintf("pack-%02d", i))
-		writePackToml(t, dir)
-		roots = append(roots, dir)
-		eng.SetOverview(dir, app.OverviewResult{
-			Dir: dir, Name: fmt.Sprintf("Pack %02d", i), Minecraft: "1.21.1",
-			Loader: model.Loader{Name: "neoforge", Version: "21.1.1"}, Mods: 200, HasLock: true,
-		})
-		entries := make([]app.ListEntry, 0, 200)
-		for j := 0; j < 200; j++ {
-			key := fmt.Sprintf("mod-%03d", j)
-			entries = append(entries, app.ListEntry{Key: key, Type: model.TypeMod, Name: fmt.Sprintf("Mod %03d", j), Version: "1.0.0", Source: model.Modrinth, Locked: true})
-			eng.SetWhy(dir, key, app.WhyResult{Key: key, Requested: true}, nil)
+	packs := make([]fixture.Pack, 10)
+	for i := range packs {
+		entries := make([]app.ListEntry, 200)
+		for j := range entries {
+			entries[j] = app.ListEntry{Key: fmt.Sprintf("mod-%03d", j), Type: model.TypeMod, Name: fmt.Sprintf("Mod %03d", j), Version: "1.0.0", Source: model.Modrinth, Locked: true}
 		}
-		eng.SetList(dir, app.ListResult{Entries: entries}, nil)
+		packs[i] = myPack(entries...)
+		packs[i].Folder, packs[i].Overview.Name = fmt.Sprintf("pack-%02d", i), fmt.Sprintf("Pack %02d", i)
 	}
-
-	if err := library.Save(store, library.File{Version: 1, Roots: roots}); err != nil {
-		t.Fatal(err)
-	}
-	m := library.NewModel(eng, store)
-	m.SetWatchDisabled(true)
-	// Loads are structured as async in the real app; here we use Sync to make the
-	// test deterministic, while still exercising the same fake-engine render path.
-	m.RefreshAllSync()
+	a := libraryOf(t, packs...)
+	m, eng := a.Library, a.Engine
 
 	v := New(m, eng, nil)
 	tt := ui.NewTester(func() { v.View() }, 1100, 720)

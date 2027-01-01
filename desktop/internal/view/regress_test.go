@@ -15,7 +15,7 @@ import (
 	"github.com/rigerc/packdex/internal/model"
 
 	"github.com/rigerc/packdex/desktop/internal/engine"
-	"github.com/rigerc/packdex/desktop/internal/library"
+	"github.com/rigerc/packdex/desktop/internal/fixture"
 	"github.com/rigerc/packdex/desktop/internal/tasks"
 )
 
@@ -32,36 +32,21 @@ type screen struct {
 
 func newScreen(t *testing.T, packs int, width, height float32) *screen {
 	t.Helper()
-	ui.TakeTurn(t)
-	root := t.TempDir()
-	e := engine.NewFake()
-	var dirs []string
-	for i := range packs {
-		dir := filepath.Join(root, fmt.Sprintf("p%d", i))
-		writePackToml(t, dir)
-		dirs = append(dirs, dir)
-		e.SetOverview(dir, app.OverviewResult{
-			Dir: dir, Name: fmt.Sprintf("Pack %d", i), Minecraft: "1.21.1",
+	list := make([]fixture.Pack, packs)
+	for i := range list {
+		list[i] = fixture.Pack{Folder: fmt.Sprintf("p%d", i), Overview: app.OverviewResult{
+			Name: fmt.Sprintf("Pack %d", i), Minecraft: "1.21.1",
 			Loader: model.Loader{Name: "neoforge", Version: "21.1.219"}, HasLock: true,
-		})
+		}}
 	}
-	e.SetConfig("player_name", app.ConfigEntry{Key: "player_name", Value: "Tester"})
-	store := filepath.Join(root, "library.json")
-	if err := library.Save(store, library.File{Version: 1, Roots: dirs}); err != nil {
-		t.Fatal(err)
-	}
-	m := library.NewModel(e, store)
-	m.SetWatchDisabled(true)
-	m.RefreshAllSync()
+	a := libraryOf(t, list...)
 	posts := make(chan func(), 64)
-	m.SetPost(func(fn func()) { posts <- fn })
-	manager := tasks.NewManager(3)
-	t.Cleanup(func() { manager.Shutdown(5 * time.Second) })
-	v := New(m, e, manager)
+	a.Library.SetPost(func(fn func()) { posts <- fn })
+	v := New(a.Library, a.Engine, a.Tasks)
 	tt := ui.NewTester(v.View, width, height)
 	t.Cleanup(tt.Close)
 	tt.Frame()
-	return &screen{T: t, app: v, engine: e, tasks: manager, dirs: dirs, posts: posts, tt: tt}
+	return &screen{T: t, app: v, engine: a.Engine, tasks: a.Tasks, dirs: a.Dirs, posts: posts, tt: tt}
 }
 
 func (s *screen) click(label string) {

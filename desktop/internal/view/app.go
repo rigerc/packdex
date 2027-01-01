@@ -33,6 +33,10 @@ type App struct {
 	// shows it until it is dismissed or the next play starts.
 	problem *ui.Signal[kit.Problem]
 
+	// How much of the pack screen the details take, beside the table and below
+	// it. They outlive the screen, which is made anew for each pack.
+	detailsWidth, detailsHeight *ui.Signal[float32]
+
 	// Set by View() for polling.
 	Nav         *ui.Signal[string]
 	GameRefresh *ui.Signal[int]
@@ -46,6 +50,10 @@ func New(lib *library.Model, eng engine.Engine, taskMgr *tasks.Manager) *App {
 		Engine:  eng,
 		Tasks:   taskMgr,
 		problem: ui.NewSignal(kit.Problem{}),
+
+		detailsWidth:  ui.NewSignal[float32](detailsWidth),
+		detailsHeight: ui.NewSignal[float32](detailsHeight),
+
 		PickFolder: func() (string, error) {
 			paths, err := mygo.Dialog.Open(mygo.OpenDialogOptions{
 				Title:     "Add pack folder",
@@ -60,9 +68,23 @@ func New(lib *library.Model, eng engine.Engine, taskMgr *tasks.Manager) *App {
 	}
 }
 
-// widePacks is the width of the window from which the table of packs has room for
-// all its columns.
-const widePacks = 1240
+// The widths of the window from which the table of packs has room for its usual
+// columns and for all of them, at the usual text size. Larger text needs more.
+const (
+	usualPacks = 860
+	widePacks  = 1240
+)
+
+// packRowHeight has room for the Play button, at the usual text size.
+const packRowHeight = 32
+
+// The size of the details of an entry until the user drags the divider, and the
+// room that each side of it keeps.
+const (
+	detailsWidth, detailsHeight       = 320, 180
+	minDetailsWidth, minDetailsHeight = 260, 64
+	minTableWidth, minTableHeight     = 320, 80
+)
 
 type pendingPlay struct {
 	kind     tasks.Kind
@@ -166,17 +188,21 @@ func (a *App) View() {
 			a.topBar(nav, taskRev)
 			ui.Divider()
 			a.problemBanner()
-			ui.Dynamic(func() {
-				switch nav.Get() {
-				case "all", "":
-					a.allPacksScreen(nav, chosenPack, gamePack, namePromptOpen, namePromptValue, namePromptErr, pending, worldPromptOpen, worldPromptValue, worldPromptErr, worldPromptPack)
-				case "activity":
-					a.activityScreen(taskRev)
-				case "game":
-					a.gameScreen(gamePack.Get(), taskRev, gameInfoAsync, nav)
-				default:
-					a.contentScreen(nav, query, typeFilter, selectedEntry, gamePack, namePromptOpen, namePromptValue, namePromptErr, pending, worldPromptOpen, worldPromptValue, worldPromptErr, worldPromptPack)
-				}
+			// The room below the top bar, and no more, however much a screen has to
+			// show: what scrolls in it would hide its end below the window.
+			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.MinHeight(0)).Children(func() {
+				ui.Dynamic(func() {
+					switch nav.Get() {
+					case "all", "":
+						a.allPacksScreen(nav, chosenPack, gamePack, namePromptOpen, namePromptValue, namePromptErr, pending, worldPromptOpen, worldPromptValue, worldPromptErr, worldPromptPack)
+					case "activity":
+						a.activityScreen(taskRev)
+					case "game":
+						a.gameScreen(gamePack.Get(), taskRev, gameInfoAsync, nav)
+					default:
+						a.contentScreen(nav, query, typeFilter, selectedEntry, gamePack, namePromptOpen, namePromptValue, namePromptErr, pending, worldPromptOpen, worldPromptValue, worldPromptErr, worldPromptPack)
+					}
+				})
 			})
 		})
 	})
@@ -383,11 +409,19 @@ func (a *App) packsTable(nav, chosenPack, gamePack *ui.Signal[string], namePromp
 	// All columns need more than the window has when it opens; Play must not be
 	// the one that is cut off.
 	c := ui.Current()
-	wide := ui.NewMemo(func() bool { return c.Size().Get().Width >= widePacks })
+	fit := ui.NewMemo(func() packsFit {
+		scale := textScale(c)
+		switch width := c.Size().Get().Width / scale; {
+		case width >= widePacks:
+			return packsFit{all: true, usual: true, scale: scale}
+		default:
+			return packsFit{all: false, usual: width >= usualPacks, scale: scale}
+		}
+	})
 	play := func(p library.PackInfo) {
 		a.requestPlay(p.Dir, p.DisplayName(), tasks.KindPlay, "", "", gamePack, nav, namePromptOpen, namePromptValue, namePromptErr, pending)
 	}
-	ui.Dynamic(func() { a.packsColumns(wide.Get(), nav, chosenPack, play) })
+	ui.Dynamic(func() { a.packsColumns(fit.Get(), nav, chosenPack, play) })
 
 	ui.Column().Style(s.Width(s.Fill), s.MinHeight(36), s.Justify(s.Center)).Children(func() {
 		ui.Show(func() bool { return chosenPack.Get() == "" }, func() {
@@ -397,13 +431,24 @@ func (a *App) packsTable(nav, chosenPack, gamePack *ui.Signal[string], namePromp
 	})
 }
 
+// packsFit is which columns the table of packs has room for, and how much wider
+// than usual its text makes them.
+type packsFit struct {
+	all, usual bool
+	scale      float32
+}
+
+// textScale is how much larger than usual the text of the user is. Read where it
+// is followed, as in a memo.
+func textScale(c *ui.Context) float32 { return c.Theme().Rem(1) / ui.LightTheme().Rem(1) }
+
 // packColumn is a column of the table of packs.
 type packColumn struct {
 	ui.TableColumn
 	cell func(library.PackInfo)
 }
 
-func packColumns(wide bool, chosenPack *ui.Signal[string], play func(library.PackInfo)) []packColumn {
+func packColumns(fit packsFit, chosenPack *ui.Signal[string], play func(library.PackInfo)) []packColumn {
 	number := func(title string, width float32, value func(library.PackInfo) int) packColumn {
 		return packColumn{
 			ui.TableColumn{Title: title, Width: width, Align: s.End, Sortable: true},
@@ -441,7 +486,10 @@ func packColumns(wide bool, chosenPack *ui.Signal[string], play func(library.Pac
 			ui.Button("Play").Style(s.TextColor(s.Palette.Text)).OnClick(func() { play(p) })
 		},
 	}
-	if !wide {
+	switch {
+	case !fit.usual:
+		return []packColumn{name, minecraft, lock, start}
+	case !fit.all:
 		return []packColumn{name, minecraft, loader, mods, lock, start}
 	}
 	return []packColumn{
@@ -457,10 +505,12 @@ func packColumns(wide bool, chosenPack *ui.Signal[string], play func(library.Pac
 	}
 }
 
-func (a *App) packsColumns(wide bool, nav, chosenPack *ui.Signal[string], play func(library.PackInfo)) {
-	columns := packColumns(wide, chosenPack, play)
+func (a *App) packsColumns(fit packsFit, nav, chosenPack *ui.Signal[string], play func(library.PackInfo)) {
+	columns := packColumns(fit, chosenPack, play)
 	shown := make([]ui.TableColumn, 0, len(columns))
 	for _, c := range columns {
+		c.Width *= fit.scale
+		c.MinWidth *= fit.scale
 		shown = append(shown, c.TableColumn)
 	}
 	ui.Table(
@@ -470,7 +520,7 @@ func (a *App) packsColumns(wide bool, nav, chosenPack *ui.Signal[string], play f
 		func(p library.PackInfo, col int) { columns[col].cell(p) },
 	).Select(chosenPack).RowLabel(func(p library.PackInfo) string { return p.DisplayName() }).OnActivate(func(p library.PackInfo) {
 		nav.Set(p.Dir)
-	}).Label("Packs").Style(s.Width(s.Fill), s.Height(s.Fill))
+	}).Label("Packs").RowHeight(packRowHeight*fit.scale).Style(s.Width(s.Fill), s.Height(s.Fill))
 }
 
 func (a *App) selectedPackActions(chosenPack, gamePack, nav *ui.Signal[string], namePromptOpen *ui.Signal[bool], namePromptValue, namePromptErr *ui.Signal[string], pending *ui.Signal[pendingPlay], worldPromptOpen *ui.Signal[bool], worldPromptValue, worldPromptErr, worldPromptPack *ui.Signal[string]) {
@@ -755,7 +805,7 @@ func (a *App) contentScreen(nav *ui.Signal[string], query, typeFilter, selectedE
 		return findEntry(list.Peek().List.Entries, key)
 	})
 
-	ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
+	ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.MinHeight(0)).Children(func() {
 		a.contentHeader(dir, query, typeFilter, gamePack, nav, namePromptOpen, namePromptValue, namePromptErr, pending, worldPromptOpen, worldPromptValue, worldPromptErr, worldPromptPack)
 		au.toolbar()
 		au.taskStrip()
@@ -774,7 +824,8 @@ func (a *App) contentScreen(nav *ui.Signal[string], query, typeFilter, selectedE
 					})
 					return
 				}
-				ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
+				// No taller than the room there is, however long the table in it.
+				ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.MinHeight(0)).Children(func() {
 					if len(res.Warnings) > 0 {
 						ui.Column().Style(s.Padding(12, 16, 0, 16), s.Gap(4)).Children(func() {
 							for _, w := range res.Warnings {
@@ -792,27 +843,21 @@ func (a *App) contentScreen(nav *ui.Signal[string], query, typeFilter, selectedE
 					c := ui.Current()
 					wide := ui.NewMemo(func() bool { return c.Size().Get().Width >= 1040 })
 					ui.Dynamic(func() {
-						if wide.Get() {
-							ui.Row().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
-								ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(16), s.Gap(8)).Children(func() {
-									a.entriesTable(entries, selectedEntry)
-								})
-								ui.Divider()
-								ui.Column().Style(s.Width(420), s.MinWidth(320), s.Height(s.Fill)).Children(func() {
-									a.detailsPane(au, list, selectedEntry, why)
-								})
-							})
-							return
-						}
-						ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
-							ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.MinHeight(220), s.Padding(16), s.Gap(8)).Children(func() {
+						table := func() {
+							ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(16), s.Gap(8)).Children(func() {
 								a.entriesTable(entries, selectedEntry)
 							})
-							ui.Divider()
-							ui.Column().Style(s.Width(s.Fill), s.MinHeight(180), s.MaxHeight(320)).Children(func() {
-								a.detailsPane(au, list, selectedEntry, why)
-							})
-						})
+						}
+						details := func() { a.detailsPane(au, list, selectedEntry, why) }
+						if wide.Get() {
+							ui.Split(a.detailsWidth, table, details).Second().Label("Width of the details").
+								Limits(ui.SplitLimits{FirstMin: minTableWidth, SecondMin: minDetailsWidth}).
+								Style(s.Width(s.Fill), s.Height(s.Fill), s.MinHeight(0))
+							return
+						}
+						ui.SplitVertical(a.detailsHeight, table, details).Second().Label("Height of the details").
+							Limits(ui.SplitLimits{FirstMin: minTableHeight, SecondMin: minDetailsHeight}).
+							Style(s.Width(s.Fill), s.Height(s.Fill), s.MinHeight(0))
 					})
 				})
 			})
@@ -825,7 +870,7 @@ func (a *App) contentHeader(dir string, query, typeFilter *ui.Signal[string], ga
 	if p, ok := a.packByDir(dir); ok {
 		display = p.DisplayName()
 	}
-	ui.Row().Style(s.Width(s.Fill), s.Padding(12, 16), s.Gap(12), s.Align(s.Center)).Children(func() {
+	ui.Row().Style(s.Width(s.Fill), s.Padding(12, 16), s.Gap(12), s.Align(s.Center), s.Wrap(true)).Children(func() {
 		ui.Column().Style(s.Gap(2)).Children(func() {
 			ui.Text("Content").Style(s.FontSize(16), s.FontWeight(s.Bold))
 			ui.Text(display).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
@@ -891,24 +936,26 @@ func (a *App) entriesTable(entries func() []app.ListEntry, selectedEntry *ui.Sig
 }
 
 func (a *App) detailsPane(au *authoring, list *ui.Async[library.PackListResult], selectedEntry *ui.Signal[string], why *ui.Async[whyData]) {
-	ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(16), s.Gap(10)).Children(func() {
-		ui.Text("Details").Style(s.FontSize(15), s.FontWeight(s.Bold))
-		ui.Dynamic(func() {
-			key := selectedEntry.Get()
-			if key == "" {
-				ui.Text("Select an entry to see details.").Style(s.TextColor(s.Palette.TextMuted))
-				return
-			}
-			res := list.Get()
-			entry, ok := findEntry(res.List.Entries, key)
-			if !ok {
-				ui.Text("Selected entry is not in the current list.").Style(s.TextColor(s.Palette.TextMuted))
-				return
-			}
-			a.entryDetails(entry)
-			au.entryActions(entry)
-			ui.Divider()
-			a.whySection(why)
+	ui.ScrollView().Style(s.Width(s.Fill), s.Height(s.Fill)).Label("Details").Children(func() {
+		ui.Column().Style(s.Width(s.Fill), s.Padding(16), s.Gap(10)).Children(func() {
+			ui.Text("Details").Style(s.FontSize(15), s.FontWeight(s.Bold))
+			ui.Dynamic(func() {
+				key := selectedEntry.Get()
+				if key == "" {
+					ui.Text("Select an entry to see details.").Style(s.TextColor(s.Palette.TextMuted))
+					return
+				}
+				res := list.Get()
+				entry, ok := findEntry(res.List.Entries, key)
+				if !ok {
+					ui.Text("Selected entry is not in the current list.").Style(s.TextColor(s.Palette.TextMuted))
+					return
+				}
+				a.entryDetails(entry)
+				au.entryActions(entry)
+				ui.Divider()
+				a.whySection(why)
+			})
 		})
 	})
 }

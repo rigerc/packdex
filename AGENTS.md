@@ -32,6 +32,10 @@ explicit requirement.
   tests, `mygo vet` and host and cross builds; it is part of `make check`.
   GTK 4.6 or later on Linux is needed only to run the window: builds need no
   cgo.
+- To see or try the desktop app, use `scripts/ui-harness.sh`: it runs the real
+  view on a fake engine, without a display, network or the user's packs. The
+  `desktop-ui-testing` skill says how. Every screen and dialog of the app is in
+  `scenes()` in `desktop/internal/view/layout_test.go`; add new ones there.
 - A new package under `internal/` goes in `COVERED_PACKAGES` in the Makefile.
 - `make lint-go` runs stock golangci-lint and the pinned standalone anti-slop-go
   analyzer. `make anti-slop-bin` builds it once into a Go-user cache shared by
@@ -59,6 +63,8 @@ explicit requirement.
 
 - `desktop/`: the desktop app, a separate Go module on MyGo 1.0 (pinned);
   `main.go` starts the window, `mygo.json` has its name, identifier and icon.
+  `internal/fixture/` has named states of the app for tests and for
+  `cmd/packdex-harness`, the app on a fake engine for agents to drive.
 - `cmd/packdex/`: entry point: signals, terminal detection, exit code, version.
 - `internal/cli/`: commands, flags, prompts, text and JSON output, exit codes.
 - `internal/app/`: one function per command; no printing, no `os.Exit`.
@@ -90,7 +96,7 @@ explicit requirement.
   memory of this computer.
 - `internal/testenv/`: environment of the fake programs that tests start.
 - `scripts/`: coverage gate, fuzzing, completions, agent skill, worktree
-  setup, `paircheck`.
+  setup, desktop UI harness, `paircheck`.
 - `skills/packdex/`: generated agent skill for packdex users. `skills/embed.go`
   embeds it, and `packdex repo` writes it into a workspace.
 - `tests/live/`: live contract tests behind the `live` build tag.

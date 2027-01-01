@@ -10,31 +10,14 @@ import (
 	"github.com/rigerc/packdex/internal/app"
 	"github.com/rigerc/packdex/internal/model"
 
-	"github.com/rigerc/packdex/desktop/internal/engine"
-	"github.com/rigerc/packdex/desktop/internal/library"
 	"github.com/rigerc/packdex/desktop/internal/tasks"
 )
 
 func TestViewPlayTriggersTaskAndShowsGame(t *testing.T) {
-	ui.TakeTurn(t)
-	root := t.TempDir()
-	packDir := filepath.Join(root, "mypack")
-	writePackToml(t, packDir)
-	store := filepath.Join(root, "library.json")
-	if err := library.Save(store, library.File{Version: 1, Roots: []string{packDir}}); err != nil {
-		t.Fatal(err)
-	}
-
-	eng := engine.NewFake()
-	eng.SetOverview(packDir, app.OverviewResult{
-		Dir: packDir, Name: "My Pack", Minecraft: "1.21.1",
-		Loader: model.Loader{Name: "neoforge", Version: "21.1.1"}, Mods: 1, HasLock: true,
-	})
-	eng.SetList(packDir, app.ListResult{Entries: []app.ListEntry{
-		{Key: "sodium", Type: model.TypeMod, Name: "Sodium", Version: "0.6.0", Source: model.Modrinth, Locked: true},
-	}}, nil)
-	eng.SetWhy(packDir, "sodium", app.WhyResult{Key: "sodium", Requested: true}, nil)
-	eng.SetConfig("player_name", app.ConfigEntry{Key: "player_name", Value: "Tester"})
+	a := libraryOf(t, myPack(
+		app.ListEntry{Key: "sodium", Type: model.TypeMod, Name: "Sodium", Version: "0.6.0", Source: model.Modrinth, Locked: true},
+	))
+	eng, packDir := a.Engine, a.Dirs[0]
 
 	playCalled := make(chan app.PlayRequest, 1)
 	eng.PlayFn = func(_ context.Context, req app.PlayRequest) (app.PlayResult, []model.Warning, error) {
@@ -48,13 +31,9 @@ func TestViewPlayTriggersTaskAndShowsGame(t *testing.T) {
 		return app.GameStatusResult{Dir: filepath.Join(dir, "run", "client"), Running: true, PID: 1234, Log: filepath.Join(dir, "run", "client", "latest.log")}, nil
 	}
 
-	m := library.NewModel(eng, store)
-	m.SetWatchDisabled(true)
-	m.RefreshAllSync()
-	m.LoadList(packDir, true)
-	taskMgr := tasks.NewManager(3)
+	taskMgr := a.Tasks
 
-	v := New(m, eng, taskMgr)
+	v := New(a.Library, eng, taskMgr)
 	v.PickFolder = func() (string, error) { return "", nil }
 
 	tt := ui.NewTester(func() { v.View() }, 1100, 720)
@@ -108,22 +87,8 @@ func TestViewPlayTriggersTaskAndShowsGame(t *testing.T) {
 }
 
 func TestViewActivityShowsTasks(t *testing.T) {
-	ui.TakeTurn(t)
-	root := t.TempDir()
-	packDir := filepath.Join(root, "mypack")
-	writePackToml(t, packDir)
-	store := filepath.Join(root, "library.json")
-	if err := library.Save(store, library.File{Version: 1, Roots: []string{packDir}}); err != nil {
-		t.Fatal(err)
-	}
-
-	eng := engine.NewFake()
-	eng.SetOverview(packDir, app.OverviewResult{Dir: packDir, Name: "My Pack", Minecraft: "1.21.1", Loader: model.Loader{Name: "neoforge", Version: "21.1.1"}, Mods: 1, HasLock: true})
-	m := library.NewModel(eng, store)
-	m.SetWatchDisabled(true)
-	m.RefreshAllSync()
-
-	taskMgr := tasks.NewManager(3)
+	a := libraryOf(t, myPack())
+	taskMgr, packDir := a.Tasks, a.Dirs[0]
 	done := make(chan struct{})
 	taskMgr.Submit(tasks.KindPrepare, packDir, "My Pack", func(_ context.Context, task *tasks.Task) (tasks.Result, error) {
 		task.Log("Preparing files")
@@ -131,7 +96,7 @@ func TestViewActivityShowsTasks(t *testing.T) {
 		return tasks.Result{}, nil
 	})
 
-	v := New(m, eng, taskMgr)
+	v := New(a.Library, a.Engine, taskMgr)
 	tt := ui.NewTester(func() { v.View() }, 1100, 720)
 	tt.Frame()
 
@@ -160,27 +125,13 @@ func TestViewActivityShowsTasks(t *testing.T) {
 }
 
 func TestViewGameScreenShowsStatus(t *testing.T) {
-	ui.TakeTurn(t)
-	root := t.TempDir()
-	packDir := filepath.Join(root, "mypack")
-	writePackToml(t, packDir)
-	store := filepath.Join(root, "library.json")
-	if err := library.Save(store, library.File{Version: 1, Roots: []string{packDir}}); err != nil {
-		t.Fatal(err)
-	}
-
-	eng := engine.NewFake()
-	eng.SetOverview(packDir, app.OverviewResult{Dir: packDir, Name: "My Pack", Minecraft: "1.21.1", Loader: model.Loader{Name: "neoforge", Version: "21.1.1"}, Mods: 1, HasLock: true})
+	a := libraryOf(t, myPack())
+	eng := a.Engine
 	eng.GameStatusFn = func(dir string) (app.GameStatusResult, error) {
 		return app.GameStatusResult{Dir: dir, Running: false, Log: filepath.Join(dir, "run", "client", "latest.log"), CrashReport: filepath.Join(dir, "crash-reports", "crash.txt"), Reasons: []string{"mod jei failed"}}, nil
 	}
 
-	m := library.NewModel(eng, store)
-	m.SetWatchDisabled(true)
-	m.RefreshAllSync()
-	taskMgr := tasks.NewManager(3)
-
-	v := New(m, eng, taskMgr)
+	v := New(a.Library, eng, a.Tasks)
 	tt := ui.NewTester(func() { v.View() }, 1100, 720)
 	tt.Frame()
 

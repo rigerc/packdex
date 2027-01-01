@@ -2,7 +2,6 @@ package view
 
 import (
 	"context"
-	"path/filepath"
 	"testing"
 	"time"
 
@@ -11,7 +10,6 @@ import (
 	"github.com/rigerc/packdex/internal/model"
 
 	"github.com/rigerc/packdex/desktop/internal/engine"
-	"github.com/rigerc/packdex/desktop/internal/library"
 	"github.com/rigerc/packdex/desktop/internal/tasks"
 )
 
@@ -27,37 +25,17 @@ type authoringFixture struct {
 
 func newAuthoringFixture(t *testing.T) *authoringFixture {
 	t.Helper()
-	ui.TakeTurn(t)
-	root := t.TempDir()
-	dir := filepath.Join(root, "mypack")
-	writePackToml(t, dir)
-	store := filepath.Join(root, "library.json")
-	if err := library.Save(store, library.File{Version: 1, Roots: []string{dir}}); err != nil {
-		t.Fatal(err)
-	}
-	eng := engine.NewFake()
-	eng.SetOverview(dir, app.OverviewResult{
-		Dir: dir, Name: "My Pack", Version: "1.0.0", Summary: "A pack", Minecraft: "1.21.1",
-		Loader: model.Loader{Name: "neoforge", Version: "21.1.1"}, Mods: 2, HasLock: true,
-	})
-	eng.SetList(dir, app.ListResult{Entries: []app.ListEntry{
-		{Key: "sodium", Type: model.TypeMod, Name: "Sodium", Version: "0.6.0", Side: model.SideClient, Source: model.Modrinth, Locked: true},
-		{Key: "lithium", Type: model.TypeMod, Name: "Lithium", Version: "0.14.0", Source: model.Modrinth, Locked: true, Pin: "0.14.0"},
-		{Key: "balm", Type: model.TypeMod, Name: "Balm", Version: "1.0", Source: model.Modrinth, Locked: true, Dependency: true},
-	}}, nil)
-	for _, k := range []string{"sodium", "lithium", "balm"} {
-		eng.SetWhy(dir, k, app.WhyResult{Key: k, Requested: k != "balm"}, nil)
-	}
-	m := library.NewModel(eng, store)
-	m.SetWatchDisabled(true)
-	m.RefreshAllSync()
-	m.LoadList(dir, true)
-
-	mgr := tasks.NewManager(3)
-	v := New(m, eng, mgr)
+	pack := myPack(
+		app.ListEntry{Key: "sodium", Type: model.TypeMod, Name: "Sodium", Version: "0.6.0", Side: model.SideClient, Source: model.Modrinth, Locked: true},
+		app.ListEntry{Key: "lithium", Type: model.TypeMod, Name: "Lithium", Version: "0.14.0", Source: model.Modrinth, Locked: true, Pin: "0.14.0"},
+		app.ListEntry{Key: "balm", Type: model.TypeMod, Name: "Balm", Version: "1.0", Source: model.Modrinth, Locked: true, Dependency: true},
+	)
+	pack.Overview.Summary = "A pack"
+	a := libraryOf(t, pack)
+	v := New(a.Library, a.Engine, a.Tasks)
 	tt := ui.NewTester(func() { v.View() }, 1100, 720)
 	tt.Frame()
-	f := &authoringFixture{t: t, dir: dir, eng: eng, mgr: mgr, view: v, tt: tt}
+	f := &authoringFixture{t: t, dir: a.Dirs[0], eng: a.Engine, mgr: a.Tasks, view: v, tt: tt}
 	waitForText(t, tt, "My Pack")
 	if err := tt.Click("My Pack"); err != nil {
 		t.Fatalf("open the pack: %v", err)

@@ -75,9 +75,9 @@ func (a *App) gameScreen(dir string, taskRev *ui.Signal[int], infoAsync *ui.Asyn
 		}
 
 		ui.Row().Style(s.Width(s.Fill), s.Gap(8), s.Align(s.Center)).Children(func() {
-			ui.Column().Style(s.Gap(2), s.Width(s.Fill)).Children(func() {
+			ui.Column().Style(s.Gap(2), s.Width(s.Fill), s.MinWidth(0)).Children(func() {
 				ui.Text(display).Style(s.FontSize(18), s.FontWeight(s.Bold))
-				ui.Text(dir).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
+				ui.Text(dir).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted), s.SingleLine(true))
 			})
 			ui.Button("Refresh").OnClick(func() {
 				if a.GameRefresh != nil {
