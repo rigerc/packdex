@@ -75,3 +75,33 @@ func TestDiscover(t *testing.T) {
 		t.Fatalf("missing single pack: %+v", found)
 	}
 }
+
+func TestShowTableIsKept(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "library.json")
+	if err := Save(path, File{Version: Version, Roots: []string{"/packs"}}); err != nil {
+		t.Fatal(err)
+	}
+	if err := NewModel(nil, path).ShowTable(true); err != nil {
+		t.Fatal(err)
+	}
+	f, err := Load(path)
+	if err != nil || !f.Table || len(f.Roots) != 1 {
+		t.Errorf("saved %+v, %v", f, err)
+	}
+	if !NewModel(nil, path).Table.Peek() {
+		t.Error("the next start shows cards")
+	}
+}
+
+func TestShowTableLeavesAFileItCannotRead(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "library.json")
+	if err := os.WriteFile(path, []byte("{broken"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := NewModel(nil, path).ShowTable(true); err == nil {
+		t.Error("no error")
+	}
+	if b, err := os.ReadFile(path); err != nil || string(b) != "{broken" { // #nosec G304 -- the test made it
+		t.Errorf("the file is now %q, %v", b, err)
+	}
+}

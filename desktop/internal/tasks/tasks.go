@@ -15,8 +15,8 @@ import (
 )
 
 const (
-	messageStarting   = "Starting..."
-	messageCancelling = "Cancelling..."
+	messageStarting   = "Starting…"
+	messageCancelling = "Cancelling…"
 	// maxLogLines is how many lines a task keeps.
 	maxLogLines = 500
 )
@@ -273,7 +273,7 @@ func (m *Manager) Submit(kind Kind, packDir, packName string, fn Func) *Task {
 		packDir:  packDir,
 		packName: packName,
 		status:   StatusWaiting,
-		message:  "Waiting...",
+		message:  "Waiting…",
 		created:  time.Now(),
 		fn:       fn,
 		notify:   func() { m.changed() },

@@ -179,7 +179,7 @@ and need review:
 
 - From `go-cli-template`, according to `MERGE_NOTES.md`: `justfile`, the docs site scaffolding in
   `docs/` (configuration, styles, assets, some page text), `.github/workflows/docs.yml` and
-  `release.yml`, `assets/icon.svg`. Most were edited since; editing does not remove the origin.
+  `release.yml`. Most were edited since; editing does not remove the origin. (`assets/icon.svg` is new.)
 - From `go-agentic-template` (BSD-2-Clause): `Makefile`, `ci.yml`, `.githooks/`, Dependabot and the
   lint setup.
 - Origin not recorded: `.gitignore`, `.editorconfig` and `.golangci.yml`.

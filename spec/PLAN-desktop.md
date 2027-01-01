@@ -229,7 +229,8 @@ desktop/
 ```
 
 - **Folders.** The user adds a workspace or a single pack. Packs of a workspace are found with `workspace.Packs`, as in
-  SPEC 8.2. The list is in `library.json` in the app's own data folder. It cannot go in `config.toml`, where the command
+  SPEC 8.2. The list is in `library.json` in the app's own data folder, with
+  the choice of cards or a table. It cannot go in `config.toml`, where the command
   line refuses unknown fields. This does not conflict with 8.2, which rules out such a list inside a workspace.
 - **Watching.** `mygo.WatchFiles` on each `packs/` and pack folder is a signal to read `Overview` again.
 - **Tasks.** One task at a time may change a pack; others wait and say so. Different packs run in parallel, three at most.

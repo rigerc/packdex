@@ -49,6 +49,7 @@ type Model struct {
 	Loading  *ui.Signal[bool]
 	Err      *ui.Signal[string] // top-level error message
 	Revision *ui.Signal[int]
+	Table    *ui.Signal[bool] // the packs show as a table, and not as cards
 
 	mu            sync.Mutex
 	roots         []string
@@ -68,6 +69,7 @@ type Model struct {
 
 // NewModel creates a library model. storePath is the library.json path.
 func NewModel(eng engine.Engine, storePath string) *Model {
+	f, _ := Load(storePath) // the first refresh reports what is wrong with it
 	return &Model{
 		engine:   eng,
 		store:    storePath,
@@ -76,6 +78,7 @@ func NewModel(eng engine.Engine, storePath string) *Model {
 		Loading:  ui.NewSignal(false),
 		Err:      ui.NewSignal(""),
 		Revision: ui.NewSignal(0),
+		Table:    ui.NewSignal(f.Table),
 		byDir:    map[string]PackInfo{},
 		lists:    map[string]PackListResult{},
 		post:     func(fn func()) { fn() },
@@ -122,6 +125,20 @@ func (m *Model) AddRoot(root string) error {
 		}
 		return append(roots, root)
 	})
+}
+
+// ShowTable shows the packs as a table or as cards, and keeps that for the next
+// start.
+func (m *Model) ShowTable(table bool) error {
+	m.Table.Set(table)
+	m.storeMu.Lock()
+	defer m.storeMu.Unlock()
+	f, err := Load(m.store)
+	if err != nil {
+		return err
+	}
+	f.Table = table
+	return Save(m.store, f)
 }
 
 // changeRoots changes the roots in library.json. They come from the file, not

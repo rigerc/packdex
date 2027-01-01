@@ -13,11 +13,13 @@ const Version = 1
 
 const fileName = "library.json"
 
-// File is the persisted desktop library state. It holds only user-chosen
-// roots; pack data is read from disk (D5).
+// File is the persisted desktop library state. It holds only what the user chose:
+// the roots, and how the packs are shown; pack data is read from disk (D5).
 type File struct {
 	Version int      `json:"version"`
 	Roots   []string `json:"roots,omitempty"`
+	// Table shows the packs as a table, and not as cards.
+	Table bool `json:"table,omitempty"`
 }
 
 // FilePath returns the library.json path inside the app data dir.

@@ -1,4 +1,15 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
-  <rect width="64" height="64" rx="14" fill="#c026d3"/>
-  <text x="32" y="32" dy="0.35em" text-anchor="middle" font-family="ui-sans-serif, system-ui, -apple-system, sans-serif" font-size="26" font-weight="600" fill="#ffffff">GA</text>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" shape-rendering="crispEdges">
+  <rect width="64" height="64" rx="14" fill="#0a1a4a" shape-rendering="auto"/>
+  <rect x="14" y="9.5" width="9" height="9" fill="#4f74f2"/>
+  <rect x="23" y="9.5" width="9" height="9" fill="#4f74f2"/>
+  <rect x="32" y="9.5" width="9" height="9" fill="#a9bffc"/>
+  <rect x="41" y="9.5" width="9" height="9" fill="#4f74f2"/>
+  <rect x="14" y="18.5" width="9" height="9" fill="#4f74f2"/>
+  <rect x="41" y="18.5" width="9" height="9" fill="#2b4fd8"/>
+  <rect x="14" y="27.5" width="9" height="9" fill="#a9bffc"/>
+  <rect x="23" y="27.5" width="9" height="9" fill="#4f74f2"/>
+  <rect x="32" y="27.5" width="9" height="9" fill="#4f74f2"/>
+  <rect x="41" y="27.5" width="9" height="9" fill="#4f74f2"/>
+  <rect x="14" y="36.5" width="9" height="9" fill="#2b4fd8"/>
+  <rect x="14" y="45.5" width="9" height="9" fill="#4f74f2"/>
 </svg>

@@ -148,15 +148,12 @@ func run(o options, out io.Writer) error {
 // show opens the window on the state, wired as main.go of the app does it.
 func show(a *fixture.App, o options) {
 	v := view.New(a.Library, a.Engine, a.Tasks)
+	if o.text != 1 {
+		v.TextScale = float32(o.text)
+	}
 	w := mygo.NewWindow(mygo.WindowOptions{
 		Title: "packdex", Width: o.width, Height: o.height,
-		Content: ui.View(func() {
-			if o.text != 1 {
-				bigger := ui.Preferences{TextScale: float32(o.text)}
-				ui.Current().SetThemes(ui.LightTheme().WithPreferences(bigger), ui.DarkTheme().WithPreferences(bigger))
-			}
-			v.View()
-		}),
+		Content: ui.View(v.View),
 	})
 	v.Window = w
 	a.Library.Start(func(fn func()) { w.Update(fn) })

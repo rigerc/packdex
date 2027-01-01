@@ -6,6 +6,8 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -231,19 +233,6 @@ func orAll(keys []string) string {
 	return strings.Join(keys, ", ")
 }
 
-// toolbar is the row of buttons that start a change of the whole pack.
-func (au *authoring) toolbar() {
-	ui.Row().Style(s.Width(s.Fill), s.Padding(8, 16), s.Gap(8), s.Align(s.Center), s.Wrap(true)).Children(func() {
-		ui.PrimaryButton("Add mods…").OnClick(func() { au.addOpen.Set(true) })
-		ui.Button("Update all…").OnClick(func() {
-			au.updateKey.Set("")
-			au.updateOpen.Set(true)
-		})
-		ui.Button("New versions…").OnClick(func() { au.versionsOpen.Set(true) })
-		ui.Button("Pack settings…").OnClick(func() { au.settingsOpen.Set(true) })
-	})
-}
-
 // latestChange is the newest task of the pack that changes it.
 func (au *authoring) latestChange() (tasks.View, bool) {
 	if au.a.Tasks == nil {
@@ -270,7 +259,7 @@ func (au *authoring) taskStrip() {
 			return
 		}
 		dismiss := func() { au.dismissed.Set(v.ID) }
-		ui.Row().Style(s.Width(s.Fill), s.Padding(0, 16, 8, 16), s.Gap(8), s.Align(s.Start)).Children(func() {
+		ui.Row().Style(s.Width(s.Fill), s.Padding(10, 16), s.Gap(8), s.Align(s.Center)).Children(func() {
 			switch v.Status {
 			case tasks.StatusWaiting, tasks.StatusRunning:
 				ui.Text(v.Kind.Label()+": "+v.Message).Style(s.Width(s.Fill), s.TextColor(s.Palette.TextMuted))
@@ -305,32 +294,55 @@ func pinnable(e app.ListEntry) bool {
 	return e.Locked && e.Source != model.URL && e.Source != model.Local
 }
 
-// entryActions are the buttons of the details of one entry.
+// updateEntry asks about updating one entry, or the whole pack for "".
+func (au *authoring) updateEntry(key string) {
+	au.updateKey.Set(key)
+	au.updateOpen.Set(true)
+}
+
+// editable reports whether the entry has settings of its own, and can be taken
+// out. What is only a dependency has none in packdex.toml.
+func editable(e app.ListEntry) bool { return !e.Dependency }
+
+// entryActions are the buttons of the details of one entry. What is done less
+// often is in the menu, which the row of the entry has too.
 func (au *authoring) entryActions(e app.ListEntry) {
 	ui.Row().Style(s.Width(s.Fill), s.Gap(8), s.Wrap(true)).Children(func() {
 		if e.Locked {
-			ui.Button("Update…").OnClick(func() {
-				au.updateKey.Set(e.Key)
-				au.updateOpen.Set(true)
-			})
+			ui.Button("Update…").OnClick(func() { au.updateEntry(e.Key) })
 		}
-		if pinnable(e) {
-			if e.Pin != "" {
-				ui.Button("Unpin").OnClick(func() { au.submitPin(e.Key, true) })
-			} else {
-				ui.Button("Pin").OnClick(func() { au.submitPin(e.Key, false) })
-			}
-		}
-		if e.Locked && (e.Source == model.Modrinth || e.Source == model.CurseForge) {
-			ui.Button("Pair").OnClick(func() { au.submitPair(e.Key) })
-		}
-		if !e.Dependency {
+		if editable(e) {
 			ui.Button("Edit…").OnClick(func() { au.editKey.Set(e.Key) })
-			ui.Button("Remove…").OnClick(func() { au.removeKey.Set(e.Key) })
 		}
+		ui.Button("").Label("More for this entry").Tooltip("More").Children(func() { ui.Icon(kit.IconMore) }).
+			Menu(func(m *ui.Menu) { au.entryItems(m, e) })
 	})
 	if e.Dependency {
-		ui.Text("Only a dependency: remove what needs it, or pin it to keep it.").Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
+		ui.Text("Only a dependency: remove what needs it, or pin it to keep it.").Style(kit.Size(kit.Caption), kit.Muted)
+	}
+}
+
+// entryItems are all that can be done with an entry.
+func (au *authoring) entryItems(m *ui.Menu, e app.ListEntry) {
+	if e.Locked {
+		m.Item("Update…").OnClick(func() { au.updateEntry(e.Key) })
+	}
+	if editable(e) {
+		m.Item("Edit…").OnClick(func() { au.editKey.Set(e.Key) })
+	}
+	if pinnable(e) {
+		if e.Pin != "" {
+			m.Item("Unpin").OnClick(func() { au.submitPin(e.Key, true) })
+		} else {
+			m.Item("Pin to this version").OnClick(func() { au.submitPin(e.Key, false) })
+		}
+	}
+	if e.Locked && (e.Source == model.Modrinth || e.Source == model.CurseForge) {
+		m.Item("Pair with the other platform").OnClick(func() { au.submitPair(e.Key) })
+	}
+	if editable(e) {
+		m.Separator()
+		m.Item("Remove…").Danger().OnClick(func() { au.removeKey.Set(e.Key) })
 	}
 }
 
@@ -339,11 +351,11 @@ func (au *authoring) removeDialog() {
 	ui.DialogFor(au.removeKey, func(key string, panel ui.Element) {
 		panel.Style(s.Width(440))
 		ui.Column().Style(s.Gap(12)).Children(func() {
-			ui.Text("Remove "+key+"?").Style(s.FontSize(18), s.FontWeight(s.Bold))
+			kit.DialogTitle("Remove " + key + "?")
 			ui.Text("It leaves packdex.toml, with the dependencies that nothing else needs. The game folder is not touched until the next install.").Style(s.TextColor(s.Palette.TextMuted))
 			ui.Row().Style(s.Gap(8), s.Justify(s.End)).Children(func() {
 				ui.Button("Cancel").OnClick(func() { au.removeKey.Set("") })
-				ui.PrimaryButton("Remove").OnClick(func() {
+				kit.DangerButton("Remove").OnClick(func() {
 					au.removeKey.Set("")
 					au.submitRemove(key)
 				})
@@ -363,6 +375,23 @@ func sideChoice(side model.Side) string {
 		return sideChoices[0]
 	}
 	return string(side)
+}
+
+// sideChoiceLabel is a choice of a side as the user reads it.
+func sideChoiceLabel(choice string) string {
+	if side := sideOfChoice(choice); side != "" {
+		return sideLabel(side)
+	}
+	return sentence(choice)
+}
+
+// sentence is text with a capital first letter.
+func sentence(text string) string {
+	r, size := utf8.DecodeRuneInString(text)
+	if size == 0 {
+		return text
+	}
+	return string(unicode.ToUpper(r)) + text[size:]
 }
 
 func channelChoice(c model.Channel) string {
@@ -412,11 +441,11 @@ func (au *authoring) editDialog() {
 		channel := ui.NewSignal(channelChoice(e.Channel))
 		optional := ui.NewSignal(e.Optional)
 		ui.Column().Style(s.Gap(12)).Children(func() {
-			ui.Text("Settings of "+valueOr(e.Name, key)).Style(s.FontSize(18), s.FontWeight(s.Bold))
-			ui.Select(side, sideChoices).Label("Side")
-			ui.Text("Where the mod is installed. Detected from the jar unless it is set here.").Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
-			ui.Select(channel, channelChoices).Label("Release channel")
-			ui.Text("Beta and alpha files are chosen only when it says so. A new channel resolves the entry again.").Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
+			kit.DialogTitle("Settings of " + valueOr(e.Name, key))
+			ui.Field("Side", func() { ui.SelectNamed(side, sideChoices, sideChoiceLabel) }).
+				Description("Where it is installed. Detected from the file unless it is set here.")
+			ui.Field("Release channel", func() { ui.SelectNamed(channel, channelChoices, sentence) }).
+				Description("Beta and alpha files are chosen only when it says so. A new channel looks for a file again.")
 			ui.Checkbox(optional, "Optional: players can switch it off")
 			ui.Row().Style(s.Gap(8), s.Justify(s.End)).Children(func() {
 				ui.Button("Cancel").OnClick(func() { au.editKey.Set("") })
@@ -439,27 +468,28 @@ func (au *authoring) settingsDialog() {
 		ov := au.overview()
 		name, version, summary := ui.NewSignal(ov.Name), ui.NewSignal(ov.Version), ui.NewSignal(ov.Summary)
 		problem := ui.NewSignal("")
+		save := func() {
+			q, msg := packRequest(ov, name.Get(), version.Get(), summary.Get())
+			if msg != "" {
+				problem.Set(msg)
+				return
+			}
+			au.settingsOpen.Set(false)
+			if q.Name != nil || q.Version != nil || q.Summary != nil {
+				au.submitEditPack(q)
+			}
+		}
 		ui.Column().Style(s.Gap(12)).Children(func() {
-			ui.Text("Pack settings").Style(s.FontSize(18), s.FontWeight(s.Bold))
-			ui.TextInput(name).Label("Name").Placeholder("Name")
-			ui.TextInput(version).Label("Version").Placeholder("Version")
-			ui.TextInput(summary).Label("Summary").Placeholder("A line about the pack")
+			kit.DialogTitle("Pack settings")
+			ui.Field("Name", func() { ui.TextInput(name).OnSubmit(save).AutoFocus() })
+			ui.Field("Version", func() { ui.TextInput(version).OnSubmit(save) })
+			ui.Field("Summary", func() { ui.TextInput(summary).OnSubmit(save).Placeholder("A line about the pack") })
 			ui.Show(func() bool { return problem.Get() != "" }, func() {
 				ui.Text(problem.Get).Style(s.TextColor(s.Palette.Danger))
 			})
 			ui.Row().Style(s.Gap(8), s.Justify(s.End)).Children(func() {
 				ui.Button("Cancel").OnClick(func() { au.settingsOpen.Set(false) })
-				ui.PrimaryButton("Save").OnClick(func() {
-					q, msg := packRequest(ov, name.Get(), version.Get(), summary.Get())
-					if msg != "" {
-						problem.Set(msg)
-						return
-					}
-					au.settingsOpen.Set(false)
-					if q.Name != nil || q.Version != nil || q.Summary != nil {
-						au.submitEditPack(q)
-					}
-				})
+				ui.PrimaryButton("Save").OnClick(save)
 			})
 		})
 	})

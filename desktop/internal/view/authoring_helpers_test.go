@@ -91,7 +91,7 @@ func TestSearchResultHelpers(t *testing.T) {
 			t.Errorf("count(%d) = %q, want %q", n, got, want)
 		}
 	}
-	if got := hitLine(app.SearchHit{From: []string{"modrinth", "curseforge"}, Downloads: 2_000}); got != "modrinth, curseforge · 2K downloads" {
+	if got := hitLine(app.SearchHit{From: []string{"modrinth", "curseforge"}, Downloads: 2_000}); got != "Modrinth, CurseForge · 2K downloads" {
 		t.Errorf("hitLine = %q", got)
 	}
 	if got := ratingLine(nil); got != "" {
@@ -117,5 +117,16 @@ func TestPinnable(t *testing.T) {
 		if got := pinnable(c.e); got != c.want {
 			t.Errorf("pinnable(%+v) = %t", c.e, got)
 		}
+	}
+}
+
+func TestChoicesReadAsSentences(t *testing.T) {
+	for choice, want := range map[string]string{"as detected": "As detected", "both": "Client and server", "client": "Client only"} {
+		if got := sideChoiceLabel(choice); got != want {
+			t.Errorf("%q reads %q, want %q", choice, got, want)
+		}
+	}
+	if sentence("") != "" || sentence("élan") != "Élan" {
+		t.Error("sentence")
 	}
 }

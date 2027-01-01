@@ -2,6 +2,7 @@ package view
 
 import (
 	"context"
+	"slices"
 	"testing"
 	"time"
 
@@ -49,6 +50,28 @@ func (f *authoringFixture) click(label string) {
 	f.tt.Frame()
 	if err := f.tt.Click(label); err != nil {
 		f.t.Fatalf("click %q: %v\nshown: %v", label, err, f.tt.Texts())
+	}
+	f.tt.Frame()
+}
+
+// press clicks the control with a name, and not the text that labels it.
+func (f *authoringFixture) press(role ui.AccessRole, name string) {
+	f.t.Helper()
+	f.tt.Frame()
+	at, ok := f.tt.AccessByRole(role, name)
+	if !ok {
+		f.t.Fatalf("no %q to press; shown: %v", name, f.tt.Texts())
+	}
+	f.tt.ClickAt(middle(at.Bounds))
+	f.tt.Frame()
+}
+
+// choose opens the menu of a button, and chooses an item of it.
+func (f *authoringFixture) choose(menu, item string) {
+	f.t.Helper()
+	f.click(menu)
+	if err := f.tt.ChooseMenuItem(item); err != nil {
+		f.t.Fatalf("%v; menu %q", err, f.tt.Menu())
 	}
 	f.tt.Frame()
 }
@@ -102,7 +125,7 @@ func TestAddModsSearchesPreviewsAndAdds(t *testing.T) {
 		}}, nil, nil
 	}
 
-	f.click("Add mods…")
+	f.click("Add…")
 	waitForText(t, f.tt, "Add to My Pack")
 	waitForText(t, f.tt, "Jade")
 	waitForText(t, f.tt, "1.5M downloads")
@@ -113,8 +136,9 @@ func TestAddModsSearchesPreviewsAndAdds(t *testing.T) {
 	}
 
 	f.click("Jade")
-	waitForText(t, f.tt, "+ Jade 8.0")
-	waitForText(t, f.tt, "+ Balm 1.0 (dependency of jade)")
+	waitForText(t, f.tt, "What this adds")
+	waitForText(t, f.tt, "8.0")
+	waitForText(t, f.tt, "needed by jade")
 	calls := f.wantCalls("Add", 1)
 	if calls[0] != "Add "+f.dir+" mr:AAAAAAAA dry=true" {
 		t.Errorf("preview call = %q", calls[0])
@@ -143,7 +167,7 @@ func TestAddModsShowsAPreviewThatFails(t *testing.T) {
 	f.eng.AddFn = func(context.Context, string, app.AddOptions) (app.AddResult, []model.Warning, error) {
 		return app.AddResult{}, nil, &model.Error{Code: model.CodeNoVersion, Message: "jade has no file for Minecraft 1.21.1", Hint: "Try another version"}
 	}
-	f.click("Add mods…")
+	f.click("Add…")
 	waitForText(t, f.tt, "Jade")
 	f.click("Jade")
 	waitForText(t, f.tt, "jade has no file for Minecraft 1.21.1")
@@ -169,7 +193,7 @@ func TestAddModsMoreResultsAsksForTheNextPage(t *testing.T) {
 		}
 		return app.SearchResult{Hits: []app.SearchHit{{Name: "Last one", Slug: "last", ModrinthID: "IDlast"}}}, nil
 	}
-	f.click("Add mods…")
+	f.click("Add…")
 	waitForText(t, f.tt, "More results")
 	f.click("More results")
 	calls := f.wantCalls("Search", 2)
@@ -196,7 +220,7 @@ func TestUpdateShowsTheChangesBeforeMakingThem(t *testing.T) {
 		}, nil, nil
 	}
 	f.click("Update all…")
-	waitForText(t, f.tt, "↑ Sodium 0.6.0 → 0.6.1")
+	waitForText(t, f.tt, "0.6.0 → 0.6.1")
 	waitForText(t, f.tt, "lithium stays: pinned to 0.14.0")
 	calls := f.wantCalls("Update", 1)
 	if calls[0] != "Update "+f.dir+"  check=true force=false" {
@@ -216,7 +240,7 @@ func TestUpdateShowsTheChangesBeforeMakingThem(t *testing.T) {
 func TestUpdateOfOneEntryAndNothingToDo(t *testing.T) {
 	f := newAuthoringFixture(t)
 	f.click("Sodium")
-	waitForText(t, f.tt, "Details")
+	waitForText(t, f.tt, "All details")
 	f.click("Update…")
 	// The entry's Update… opens the dialog for that entry alone.
 	waitForText(t, f.tt, "Everything is up to date.")
@@ -224,7 +248,7 @@ func TestUpdateOfOneEntryAndNothingToDo(t *testing.T) {
 	if calls[0] != "Update "+f.dir+" sodium check=true force=false" {
 		t.Errorf("check call = %q", calls[0])
 	}
-	f.click("Update 0")
+	f.press(ui.RoleButton, "Update")
 	time.Sleep(50 * time.Millisecond)
 	if len(f.mgr.Snapshots()) != 0 {
 		t.Errorf("a task ran with nothing to update: %+v", f.mgr.Snapshots())
@@ -241,8 +265,8 @@ func TestEntryActionsPinUnpinPairAndRemove(t *testing.T) {
 	}
 
 	f.click("Sodium")
-	waitForText(t, f.tt, "Details")
-	f.click("Pin")
+	waitForText(t, f.tt, "All details")
+	f.choose("More for this entry", "Pin to this version")
 	if task := f.finished(); task.Status != tasks.StatusSucceeded || task.Result.Summary != "sodium is held at 0.6.0" {
 		t.Fatalf("pin task = %+v", task)
 	}
@@ -251,13 +275,13 @@ func TestEntryActionsPinUnpinPairAndRemove(t *testing.T) {
 		t.Errorf("pin call = %q", got)
 	}
 
-	f.click("Pair")
+	f.choose("More for this entry", "Pair with the other platform")
 	f.finished()
 	if got := f.wantCalls("Pair", 1)[0]; got != "Pair "+f.dir+" sodium " {
 		t.Errorf("pair call = %q", got)
 	}
 
-	f.click("Remove…")
+	f.choose("More for this entry", "Remove…")
 	waitForText(t, f.tt, "Remove sodium?")
 	if got := f.eng.CallsOf("Remove"); len(got) != 0 {
 		t.Fatalf("removed before the confirmation: %v", got)
@@ -275,8 +299,8 @@ func TestEntryActionsPinUnpinPairAndRemove(t *testing.T) {
 func TestPinnedEntryOffersUnpin(t *testing.T) {
 	f := newAuthoringFixture(t)
 	f.click("Lithium")
-	waitForText(t, f.tt, "Unpin")
-	f.click("Unpin")
+	waitForText(t, f.tt, "Pinned to")
+	f.choose("More for this entry", "Unpin")
 	f.finished()
 	if got := f.wantCalls("Pin", 1)[0]; got != "Pin "+f.dir+" lithium version= remove=true" {
 		t.Errorf("unpin call = %q", got)
@@ -287,8 +311,9 @@ func TestDependencyHasNoRemoveOrEdit(t *testing.T) {
 	f := newAuthoringFixture(t)
 	f.click("Balm")
 	waitForText(t, f.tt, "Only a dependency")
-	if f.tt.HasText("Remove…") || f.tt.HasText("Edit…") {
-		t.Errorf("a dependency can be removed or edited: %v", f.tt.Texts())
+	f.click("More for this entry")
+	if menu := f.tt.Menu(); len(menu) == 0 || slices.Contains(menu, "Remove…") || slices.Contains(menu, "Edit…") || f.tt.HasText("Edit…") {
+		t.Errorf("a dependency can be removed or edited: %q, %q", menu, f.tt.Texts())
 	}
 }
 
@@ -322,11 +347,10 @@ func TestEditEntryWithNothingChangedDoesNothing(t *testing.T) {
 func TestPackSettingsSaveTheChangedFields(t *testing.T) {
 	f := newAuthoringFixture(t)
 	f.eng.EditPackFn = func(app.EditPackRequest) (app.EditPackResult, error) { return app.EditPackResult{Changed: true}, nil }
-	f.click("Pack settings…")
+	f.choose("More", "Pack settings…")
 	waitForText(t, f.tt, "Pack settings")
-	if err := f.tt.Focus("Name"); err != nil {
-		t.Fatal(err)
-	}
+	f.press(ui.RoleTextField, "Name")
+	f.tt.Key(0, ui.KeyEnd)
 	f.tt.Type(" Two")
 	f.tt.Frame()
 	f.click("Save")
@@ -340,11 +364,10 @@ func TestPackSettingsSaveTheChangedFields(t *testing.T) {
 
 func TestPackSettingsRefuseAnEmptyName(t *testing.T) {
 	f := newAuthoringFixture(t)
-	f.click("Pack settings…")
+	f.choose("More", "Pack settings…")
 	waitForText(t, f.tt, "Pack settings")
-	if err := f.tt.Focus("Version"); err != nil {
-		t.Fatal(err)
-	}
+	f.press(ui.RoleTextField, "Version")
+	f.tt.Key(0, ui.KeyEnd)
 	for range "1.0.0" {
 		f.tt.Key(0, ui.KeyBackspace)
 	}
@@ -372,9 +395,9 @@ func TestNewVersionsAreCheckedBeforeTheyAreApplied(t *testing.T) {
 			Changes: []app.Change{{Key: "sodium", Name: "Sodium", Action: app.ActionUpdated, From: "0.6.0", To: "0.6.1"}},
 		}, nil, nil
 	}
-	f.click("New versions…")
+	f.choose("More", "New versions…")
 	waitForText(t, f.tt, "New versions for My Pack")
-	waitForText(t, f.tt, "Now Minecraft 1.21.1 with neoforge 21.1.1")
+	waitForText(t, f.tt, "Now Minecraft 1.21.1 with NeoForge 21.1.1")
 
 	// Nothing was asked yet, so there is nothing to apply.
 	f.click("Apply")
@@ -383,8 +406,8 @@ func TestNewVersionsAreCheckedBeforeTheyAreApplied(t *testing.T) {
 		t.Fatal("applied without a check")
 	}
 	f.click("Check what this does")
-	waitForText(t, f.tt, "neoforge 21.1.1 → 21.1.2")
-	waitForText(t, f.tt, "↑ Sodium 0.6.0 → 0.6.1")
+	waitForText(t, f.tt, "NeoForge 21.1.1 → 21.1.2")
+	waitForText(t, f.tt, "0.6.0 → 0.6.1")
 	calls := f.wantCalls("UpdateVersions", 1)
 	if calls[0] != "UpdateVersions "+f.dir+" mc= loader=21.1.1 check=true drop=false" {
 		t.Errorf("check call = %q", calls[0])
@@ -397,7 +420,7 @@ func TestFailedChangeShowsItsErrorAndHint(t *testing.T) {
 		return app.RemoveResult{}, nil, &model.Error{Code: model.CodeConflict, Message: "sodium is needed", Hint: "Remove what needs it", Entries: []string{"iris"}}
 	}
 	f.click("Sodium")
-	f.click("Remove…")
+	f.choose("More for this entry", "Remove…")
 	waitForText(t, f.tt, "Remove sodium?")
 	f.click("Remove")
 	if task := f.finished(); task.Status != tasks.StatusFailed {
@@ -424,9 +447,9 @@ func TestNewVersionsApplyAfterAChosenMinecraft(t *testing.T) {
 			Changes: []app.Change{{Key: "sodium", Action: app.ActionUpdated, From: "0.6.0", To: "0.6.5"}},
 		}, nil, nil
 	}
-	f.click("New versions…")
+	f.choose("More", "New versions…")
 	waitForText(t, f.tt, "Now Minecraft 1.21.1")
-	f.click("Minecraft")
+	f.press(ui.RolePopUpButton, "Minecraft")
 	f.click("1.21.4")
 	f.click("Check what this does")
 	waitForText(t, f.tt, "Minecraft 1.21.1 → 1.21.4")
@@ -451,9 +474,9 @@ func TestNewVersionsThatBlockCannotBeApplied(t *testing.T) {
 			Blocked: []app.Blocked{{Key: "sodium", Kind: app.BlockedMissing, Reason: "no file for 1.21.4"}},
 		}, nil, &model.Error{Code: model.CodeNoVersion, Message: "1 entry has no file for the new versions", Hint: "Drop it, or stay", Entries: []string{"sodium"}}
 	}
-	f.click("New versions…")
+	f.choose("More", "New versions…")
 	waitForText(t, f.tt, "Now Minecraft 1.21.1")
-	f.click("Minecraft")
+	f.press(ui.RolePopUpButton, "Minecraft")
 	f.click("1.21.4")
 	f.click("Check what this does")
 	waitForText(t, f.tt, "In the way: sodium (missing): no file for 1.21.4")
@@ -472,7 +495,7 @@ func TestDialogsFitTheSmallestWindow(t *testing.T) {
 		name, open, button string
 		prepare            func(f *authoringFixture)
 	}{
-		{"add", "Add mods…", "Add 1", func(f *authoringFixture) {
+		{"add", "Add…", "Add 1", func(f *authoringFixture) {
 			f.eng.SearchFn = func(context.Context, string, app.SearchOptions) (app.SearchResult, error) {
 				hits := make([]app.SearchHit, 20)
 				for i := range hits {
@@ -507,11 +530,15 @@ func TestDialogsFitTheSmallestWindow(t *testing.T) {
 			}
 			f.tt.Resize(width, height)
 			f.tt.Frame()
-			f.click(c.open)
+			if c.prepare != nil {
+				f.click(c.open)
+			} else {
+				f.choose("More", c.open)
+			}
 			if c.name == "add" {
 				waitForText(t, f.tt, "Mod A")
 				f.click("Mod A")
-				waitForText(t, f.tt, "+ ")
+				waitForText(t, f.tt, "New")
 			}
 			if c.name == "update" {
 				waitForText(t, f.tt, "Update 8")
@@ -544,9 +571,9 @@ func TestVersionsDialogWithAResultFitsTheSmallestWindow(t *testing.T) {
 	}
 	f.tt.Resize(860, 560)
 	f.tt.Frame()
-	f.click("New versions…")
+	f.choose("More", "New versions…")
 	waitForText(t, f.tt, "Now Minecraft 1.21.1")
-	f.click("Minecraft")
+	f.press(ui.RolePopUpButton, "Minecraft")
 	f.click("1.21.4")
 	f.click("Check what this does")
 	waitForText(t, f.tt, "Minecraft 1.21.1 → 1.21.4")

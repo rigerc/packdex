@@ -76,7 +76,7 @@ func TestViewRendersPacksAndOpensContent(t *testing.T) {
 	}
 	tt.Frame()
 
-	waitForText(t, tt, "Content")
+	waitForText(t, tt, "About this pack")
 	waitForText(t, tt, "Sodium")
 
 	// Select an entry to see details.
@@ -84,7 +84,7 @@ func TestViewRendersPacksAndOpensContent(t *testing.T) {
 		t.Fatalf("click entry: %v", err)
 	}
 	tt.Frame()
-	waitForText(t, tt, "Requested directly in the manifest.")
+	waitForText(t, tt, "You added this")
 }
 
 func TestViewRefreshShowsHandEdit(t *testing.T) {
