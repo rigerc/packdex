@@ -1,0 +1,7 @@
+{
+  "database": "dolt",
+  "backend": "dolt",
+  "dolt_mode": "embedded",
+  "dolt_database": "packdex",
+  "project_id": "2ad94c01-986a-4788-8755-c671732a7487"
+}
