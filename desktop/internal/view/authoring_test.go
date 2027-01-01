@@ -221,7 +221,7 @@ func TestUpdateShowsTheChangesBeforeMakingThem(t *testing.T) {
 	}
 	f.click("Update all…")
 	waitForText(t, f.tt, "0.6.0 → 0.6.1")
-	waitForText(t, f.tt, "lithium stays: pinned to 0.14.0")
+	waitForText(t, f.tt, "Lithium stays: pinned to 0.14.0")
 	calls := f.wantCalls("Update", 1)
 	if calls[0] != "Update "+f.dir+"  check=true force=false" {
 		t.Errorf("check call = %q", calls[0])
@@ -282,7 +282,7 @@ func TestEntryActionsPinUnpinPairAndRemove(t *testing.T) {
 	}
 
 	f.choose("More for this entry", "Remove…")
-	waitForText(t, f.tt, "Remove sodium?")
+	waitForText(t, f.tt, "Remove Sodium?")
 	if got := f.eng.CallsOf("Remove"); len(got) != 0 {
 		t.Fatalf("removed before the confirmation: %v", got)
 	}
@@ -421,7 +421,7 @@ func TestFailedChangeShowsItsErrorAndHint(t *testing.T) {
 	}
 	f.click("Sodium")
 	f.choose("More for this entry", "Remove…")
-	waitForText(t, f.tt, "Remove sodium?")
+	waitForText(t, f.tt, "Remove Sodium?")
 	f.click("Remove")
 	if task := f.finished(); task.Status != tasks.StatusFailed {
 		t.Fatalf("task = %+v", task)
@@ -479,7 +479,7 @@ func TestNewVersionsThatBlockCannotBeApplied(t *testing.T) {
 	f.press(ui.RolePopUpButton, "Minecraft")
 	f.click("1.21.4")
 	f.click("Check what this does")
-	waitForText(t, f.tt, "In the way: sodium (missing): no file for 1.21.4")
+	waitForText(t, f.tt, "In the way: Sodium (missing): no file for 1.21.4")
 	waitForText(t, f.tt, "1 entry has no file for the new versions")
 	f.click("Apply")
 	time.Sleep(30 * time.Millisecond)

@@ -191,7 +191,7 @@ func (a *App) View() {
 			// A pack has a header of its own in place of the bar.
 			ui.Show(func() bool { return !isPack(nav.Get()) }, func() {
 				a.topBar(nav, taskRev)
-				a.problemBanner()
+				a.problemBanner(s.Padding(0, 16, 12, 16))
 			})
 			// The room below the top bar, and no more, however much a screen has to
 			// show: what scrolls in it would hide its end below the window.
@@ -273,21 +273,24 @@ func (a *App) sidebar(nav *ui.Signal[string], taskRev *ui.Signal[int]) {
 				})
 			})
 		})
-		ui.SidebarSection("Packs", nil, func() {
-			ui.For(a.Library.Packs, func(p library.PackInfo) string { return p.Dir }, func(p library.PackInfo) {
-				kit.SidebarTile(ui.SidebarItem(p.Dir, nil, p.DisplayName()), p.DisplayName(), chosen(p.Dir), focused.Get).Children(func() {
-					ui.Show(func() bool { return a.running.Has(p.Dir) }, func() {
-						ui.Icon(kit.IconPlay).Label("Running").Tooltip("Running").Style(s.Shrink(0), s.TextColor(s.Palette.Success))
-					}, func() {
-						ui.Show(func() bool { return a.crashed(p.Dir) }, func() {
-							ui.Icon(kit.IconWarning).Label("Crashed").Tooltip("The last game crashed").Style(s.Shrink(0), s.TextColor(s.Palette.Danger))
+		ui.Show(a.hasPacks, func() {
+			// The first of its parent, which a section has no room above.
+			ui.SidebarSection("Packs", nil, func() {
+				ui.For(a.Library.Packs, func(p library.PackInfo) string { return p.Dir }, func(p library.PackInfo) {
+					kit.SidebarTile(ui.SidebarItem(p.Dir, nil, p.DisplayName()), p.DisplayName(), chosen(p.Dir), focused.Get).Children(func() {
+						ui.Show(func() bool { return a.running.Has(p.Dir) }, func() {
+							ui.Icon(kit.IconPlay).Label("Running").Tooltip("Running").Style(s.Shrink(0), s.TextColor(s.Palette.Success))
+						}, func() {
+							ui.Show(func() bool { return a.crashed(p.Dir) }, func() {
+								ui.Icon(kit.IconWarning).Label("Crashed").Tooltip("The last game crashed").Style(s.Shrink(0), s.TextColor(s.Palette.Danger))
+							})
 						})
+						if p.Err != nil {
+							ui.Icon(kit.IconWarning).Label("Error").Style(s.Shrink(0), s.TextColor(s.Palette.Danger))
+						}
 					})
-					if p.Err != nil {
-						ui.Icon(kit.IconWarning).Label("Error").Style(s.Shrink(0), s.TextColor(s.Palette.Danger))
-					}
 				})
-			})
+			}).Style(s.PaddingTop(12))
 		})
 	}).Label("Library").OnFocus(focused.Set).FocusRing(false).Style(s.Width(232), s.MinWidth(200), s.Height(s.Fill), s.Background(s.Transparent))
 }
@@ -315,25 +318,14 @@ func (a *App) topBar(nav *ui.Signal[string], taskRev *ui.Signal[int]) {
 				n := nav.Get()
 				switch n {
 				case "all", "":
-					count := len(a.Library.Packs.Get())
-					if count == 1 {
-						return "1 pack"
-					}
-					return fmt.Sprintf("%d packs", count)
+					packs := a.Library.Packs.Get()
+					return countLine(len(findPacks(packs, a.packQuery.Get())), len(packs), "pack", "packs")
 				case "activity":
 					_ = taskRev.Get()
 					if a.Tasks == nil {
 						return "No tasks"
 					}
-					running := a.Tasks.RunningCount()
-					total := len(a.Tasks.Snapshots())
-					if running > 0 {
-						return fmt.Sprintf("%d running, %d total", running, total)
-					}
-					if total == 1 {
-						return "1 task"
-					}
-					return fmt.Sprintf("%d tasks", total)
+					return tasksLine(a.Tasks.Snapshots())
 				default:
 					return ""
 				}
@@ -356,12 +348,14 @@ func (a *App) foldersMenu() {
 	})
 }
 
-// problemBanner shows what went wrong, on every screen.
-func (a *App) problemBanner() {
+// problemBanner shows what went wrong, on every screen, with the room around it
+// that its place asks for.
+func (a *App) problemBanner(around s.Attr) {
 	ui.Show(func() bool { return a.problem.Get() != kit.Problem{} }, func() {
-		ui.Row().Style(s.Width(s.Fill), s.Padding(12, 16, 0, 16), s.Gap(8), s.Align(s.Start)).Children(func() {
-			ui.Column().Style(s.Width(s.Fill)).Children(func() { kit.ErrorBlock(a.problem.Get) })
-			ui.Button("Dismiss").OnClick(func() { a.problem.Set(kit.Problem{}) })
+		ui.Column().Style(s.Width(s.Fill), around, s.Shrink(0)).Children(func() {
+			kit.ErrorBlock(a.problem.Get, func() {
+				ui.Button("Dismiss").OnClick(func() { a.problem.Set(kit.Problem{}) })
+			})
 		})
 	})
 }
@@ -407,10 +401,10 @@ func (a *App) playItems(m *ui.Menu, l *launch, dir, name string) {
 	p, ok := a.packByDir(dir)
 	if ok && p.Overview.Launcher != nil && strings.TrimSpace(p.Overview.Launcher.Name) != "" {
 		m.Separator()
-		label := "Play in linked launcher (" + p.Overview.Launcher.Name + ")"
-		launcherName := p.Overview.Launcher.Name
+		label := "Play in linked launcher (" + launcherName(p.Overview.Launcher.Name) + ")"
+		linked := p.Overview.Launcher.Name
 		m.Item(label).OnClick(func() {
-			a.requestPlay(l, dir, name, tasks.KindPlay, "", launcherName)
+			a.requestPlay(l, dir, name, tasks.KindPlay, "", linked)
 		})
 	}
 }
@@ -546,8 +540,9 @@ func (a *App) namePromptDialog(l *launch) {
 		ui.Column().Style(s.Gap(12)).Children(func() {
 			kit.DialogTitle("Player name")
 			ui.Text("The game starts offline with this name, without a Microsoft account. Public servers that ask for an account do not let it in.").Style(kit.Muted)
-			ui.Field("Name", func() { ui.TextInput(l.nameValue).OnSubmit(save).AutoFocus() }).
-				Description("3 to 16 letters, numbers or underscores").Error(l.nameErr)
+			kit.Field("Name", "3 to 16 letters, numbers or underscores", l.nameErr, func() {
+				ui.TextInput(l.nameValue).OnSubmit(save).AutoFocus()
+			})
 			ui.Row().Style(s.Gap(8), s.Justify(s.End)).Children(func() {
 				ui.Button("Cancel").OnClick(func() {
 					l.nameErr.Set("")
@@ -579,8 +574,9 @@ func (a *App) worldPromptDialog(l *launch) {
 		panel.Style(s.Width(440))
 		ui.Column().Style(s.Gap(12)).Children(func() {
 			kit.DialogTitle("Play in a world")
-			ui.Field("World", func() { ui.TextInput(l.worldValue).OnSubmit(play).AutoFocus() }).
-				Description("The name of its folder in saves. The game opens it at once.").Error(l.worldErr)
+			kit.Field("World", "The name of its folder in saves. The game opens it at once.", l.worldErr, func() {
+				ui.TextInput(l.worldValue).OnSubmit(play).AutoFocus()
+			})
 			ui.Row().Style(s.Gap(8), s.Justify(s.End)).Children(func() {
 				ui.Button("Cancel").OnClick(func() {
 					l.worldErr.Set("")

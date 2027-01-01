@@ -77,6 +77,20 @@ func scenes() []scene {
 			}
 			w.tt.ClickAt(ui.Point{X: r.Bounds.X + 20, Y: r.Bounds.Y + r.Bounds.H/2})
 		}},
+		{"all packs, the keys on the cards", "library", func(w *sweep) {
+			if err := w.tt.Focus("Add folder…"); err != nil {
+				w.t.Fatal(err)
+			}
+			w.tt.Key(0, ui.KeyTab)
+		}},
+		{"all packs, a card chosen", "library", func(w *sweep) {
+			if err := w.tt.Focus("Add folder…"); err != nil {
+				w.t.Fatal(err)
+			}
+			w.tt.Key(0, ui.KeyTab)
+			w.tt.Key(0, ui.KeyRight)
+			w.tt.Key(0, ui.KeyRight)
+		}},
 		{"all packs, a problem", "library", func(w *sweep) { w.v.showError(errFor("config.toml cannot be read")); w.wait("Dismiss") }},
 		{"pack", "pack", nil},
 		{"pack, an entry", "pack", entry("Sodium", nil)},
@@ -119,7 +133,7 @@ func scenes() []scene {
 		}},
 		{"pack settings", "pack", choose("More", "Pack settings…", "Save")},
 		{"entry settings", "pack", entry("Sodium", dialog("Edit…", "Settings of"))},
-		{"remove", "pack", entry("Sodium", choose("More for this entry", "Remove…", "Remove sodium?"))},
+		{"remove", "pack", entry("Sodium", choose("More for this entry", "Remove…", "Remove Sodium?"))},
 		{"player name", "pack", func(w *sweep) {
 			w.app.Engine.SetConfig("player_name", app.ConfigEntry{Key: "player_name"})
 			w.click("Play")

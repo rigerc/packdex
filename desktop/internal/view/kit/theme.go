@@ -21,6 +21,19 @@ func Size(rem float32) s.Attr {
 	return s.FontSize(func() float32 { return c.Theme().Rem(rem) })
 }
 
+// TextScale is how much larger than usual the text of the user is. Read where it
+// is followed, as in a memo.
+func TextScale(c *ui.Context) float32 { return textScaleOf(c.Theme()) }
+
+func textScaleOf(t *ui.Theme) float32 { return t.Rem(1) / ui.LightTheme().Rem(1) }
+
+// Scaled is a length that grows with the text beside it. Make it while a view is
+// made.
+func Scaled(length float32) func() float32 {
+	c := ui.Current()
+	return func() float32 { return length * TextScale(c) }
+}
+
 // Muted colors supporting text.
 var Muted = s.TextColor(s.Palette.TextMuted)
 

@@ -36,6 +36,30 @@ func (a *App) activityScreen(taskRev *ui.Signal[int]) {
 	})
 }
 
+// tasksLine counts the tasks, and first the ones that are not done.
+func tasksLine(all []tasks.View) string {
+	var running, waiting int
+	for _, t := range all {
+		switch t.Status {
+		case tasks.StatusRunning:
+			running++
+		case tasks.StatusWaiting:
+			waiting++
+		}
+	}
+	var parts []string
+	if running > 0 {
+		parts = append(parts, fmt.Sprintf("%d running", running))
+	}
+	if waiting > 0 {
+		parts = append(parts, fmt.Sprintf("%d waiting", waiting))
+	}
+	if len(parts) > 0 {
+		return strings.Join(append(parts, fmt.Sprintf("%d total", len(all))), ", ")
+	}
+	return countLine(len(all), len(all), "task", "tasks")
+}
+
 // card is the frame of a task, or of a part of the game of a pack.
 func card(content func()) {
 	ui.Column().Style(

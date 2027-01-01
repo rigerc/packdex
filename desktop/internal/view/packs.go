@@ -26,14 +26,25 @@ const (
 	widePacks  = 1300
 )
 
+// fewPacks is the room for the table of packs, at the usual text size, under
+// which it keeps only the name, the state and Play. The window has sidebarRoom
+// less than its width for it, whatever the size of the text.
+const (
+	fewPacks    = 520
+	sidebarRoom = 250
+)
+
 // packRowHeight has room for the Play button, at the usual text size.
 const packRowHeight = 40
 
 // The size of the card of a pack, at the usual text size.
 const (
-	cardWidth  = 272
-	cardArt    = 84
-	cardHeight = 192
+	cardWidth = 272
+	cardArt   = 84
+	// Under the art, the part that the text takes grows with it, and the room
+	// around it does not.
+	cardText = 54
+	cardRoom = 54
 )
 
 // allPacksScreen shows every pack of the library, as cards or as a table.
@@ -41,7 +52,7 @@ func (a *App) allPacksScreen(l *launch) {
 	a.nonePack = ui.NewMemo(func() bool { return len(findPacks(a.Library.Packs.Get(), a.packQuery.Get())) == 0 })
 	ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.MinHeight(0)).Children(func() {
 		ui.Show(func() bool { return a.Library.Err.Get() != "" }, func() {
-			ui.Column().Style(s.Width(s.Fill), s.Padding(16, 16, 0, 16)).Children(func() {
+			ui.Column().Style(s.Width(s.Fill), s.Padding(0, 16, 12, 16)).Children(func() {
 				kit.ErrorBlock(func() kit.Problem { return kit.Problem{Message: a.Library.Err.Get()} })
 			})
 		})
@@ -116,7 +127,7 @@ func (a *App) libraryActions() {
 	ui.Row().Style(s.Gap(8), s.Align(s.Center), s.Shrink(0)).Children(func() {
 		ui.Show(a.hasPacks, func() {
 			ui.SearchField(a.packQuery).Placeholder("Search").Label("Search packs").Style(s.Width(func() float32 {
-				if c.Size().Get().Width < wideContent*textScale(c) {
+				if c.Size().Get().Width < wideContent*kit.TextScale(c) {
 					return 124
 				}
 				return 220
@@ -145,20 +156,46 @@ func (l *launch) open(p library.PackInfo) { l.nav.Set(p.Dir) }
 func (a *App) packCards(l *launch) {
 	c := ui.Current()
 	ui.Dynamic(func() {
-		scale := textScale(c)
-		ui.GridView(a.shownPacks(), func(p library.PackInfo) string { return p.Dir }, func(p library.PackInfo, _ ui.ListRow) { a.packCard(l, p) }).
-			CellSize(cardWidth*scale, cardArt+(cardHeight-cardArt)*scale).
+		scale := kit.TextScale(c)
+		packs := a.shownPacks()
+		grid := ui.GridView(packs, func(p library.PackInfo) string { return p.Dir }, func(p library.PackInfo, r ui.ListRow) { a.packCard(l, p, r) }).
+			CellSize(cardWidth*scale, cardArt+cardRoom+cardText*scale).
 			Select(l.chosenPack).OnActivate(l.open).ItemLabel(library.PackInfo.DisplayName).
 			Label("Packs").Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(0, 12, 12, 12), s.Gap(8))
+		grid.FocusRingOffset(-4) // it goes to the edges of the window, which would cut a ring off
+		// The card that the keys are on has the ring. The whole has it while there is
+		// none, so that the focus always shows.
+		ui.Effect(func() {
+			on := l.chosenPack.Get()
+			grid.FocusRing(!slices.ContainsFunc(packs.Get(), func(p library.PackInfo) bool { return p.Dir == on }))
+		})
 	})
 }
 
-func (a *App) packCard(l *launch, p library.PackInfo) {
+// packCard shows a pack. The chosen one has a stronger border, and a ring while
+// the keys are on it: the accent that a cell has of its own is for what acts.
+func (a *App) packCard(l *launch, p library.PackInfo, r ui.ListRow) {
+	r.Element().Style(s.Background(s.Transparent))
+	border := func() s.Color {
+		if r.Selected() {
+			return s.Palette.TextMuted
+		}
+		return s.Palette.Border
+	}
+	var card ui.Element
+	ui.Effect(func() {
+		_ = r.Focused()
+		card.Repaint()
+	})
 	// A selected cell colors its text for its own ground, not for the card's.
-	ui.Column().Style(
+	card = ui.Column().Style(
 		s.Width(s.Fill), s.Height(s.Fill), s.Background(s.Palette.Background), s.TextColor(s.Palette.Text),
-		s.BorderWidth(1), s.BorderColor(s.Palette.Border), s.Radius(12), s.Overflow(s.Clip),
-	).ContextMenu(func(m *ui.Menu) { a.packMenu(m, l, p) }).Children(func() {
+		s.BorderWidth(1), s.BorderColor(border), s.Radius(12), s.Overflow(s.Clip),
+	).DrawOver(func(pt *ui.Painter, box ui.Rect) {
+		if ui.Untrack(r.Focused) {
+			pt.FocusRing(box, 12)
+		}
+	}).ContextMenu(func(m *ui.Menu) { a.packMenu(m, l, p) }).Children(func() {
 		// The keys open a card through the grid, so Tab need not stop here too.
 		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Cursor(s.CursorPointer), s.Hover(s.Background(s.Palette.Surface))).
 			Label("Open " + p.DisplayName()).Role(ui.RoleButton).TabStop(false).OnClick(func() { l.open(p) }).Children(func() {
@@ -263,9 +300,13 @@ func (a *App) packsTable(l *launch) {
 	// the one that is cut off.
 	c := ui.Current()
 	fit := ui.NewMemo(func() packsFit {
-		scale := textScale(c)
-		width := c.Size().Get().Width / scale
-		return packsFit{all: width >= widePacks, usual: width >= usualPacks, scale: scale}
+		scale := kit.TextScale(c)
+		window := c.Size().Get().Width
+		width := window / scale
+		return packsFit{
+			all: width >= widePacks, usual: width >= usualPacks,
+			few: (window-sidebarRoom)/scale < fewPacks, scale: scale,
+		}
 	})
 	ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.MinHeight(0), s.Padding(0, 16, 16, 16)).Children(func() {
 		ui.Column().Style(
@@ -280,13 +321,9 @@ func (a *App) packsTable(l *launch) {
 // packsFit is which columns the table of packs has room for, and how much wider
 // than usual its text makes them.
 type packsFit struct {
-	all, usual bool
-	scale      float32
+	all, usual, few bool
+	scale           float32
 }
-
-// textScale is how much larger than usual the text of the user is. Read where it
-// is followed, as in a memo.
-func textScale(c *ui.Context) float32 { return c.Theme().Rem(1) / ui.LightTheme().Rem(1) }
 
 // packColumn is a column of the table of packs. One without compare does not sort.
 type packColumn struct {
@@ -318,7 +355,7 @@ func numberColumn(title string, width float32, value func(library.PackInfo) int)
 }
 
 func (a *App) packColumns(l *launch, fit packsFit) []packColumn {
-	name := textColumn("Name", 0, 140, library.PackInfo.DisplayName)
+	name := textColumn("Name", 0, 120, library.PackInfo.DisplayName)
 	label := name.cell
 	name.cell = func(p library.PackInfo) {
 		ui.Row().Style(s.Width(s.Fill), s.Gap(8), s.Align(s.Center)).Children(func() {
@@ -339,10 +376,12 @@ func (a *App) packColumns(l *launch, fit packsFit) []packColumn {
 	start := packColumn{
 		TableColumn: ui.TableColumn{Title: "Play", Width: 140},
 		cell: func(p library.PackInfo) {
-			// A selected row colors its text for its own ground, not the buttons'.
-			ui.Row().Style(s.Gap(6), s.TextColor(s.Palette.Text)).Children(func() { a.packButtons(l, p) })
+			ui.Row().Style(s.Gap(6)).Children(func() { a.packButtons(l, p) })
 		},
 		compare: nil,
+	}
+	if fit.few {
+		return []packColumn{name, status, start}
 	}
 	if !fit.usual {
 		return []packColumn{name, minecraft, status, start}
@@ -373,13 +412,15 @@ func (a *App) packsColumns(l *launch, fit packsFit) {
 	sorted := ui.NewMemoFunc(func() []library.PackInfo {
 		return sortPacks(found.Get(), columns, a.packOrder.Get())
 	}, nil)
-	ui.Table(
+	table := ui.Table(
 		sorted,
 		func(p library.PackInfo) string { return p.Dir },
 		shown,
 		func(p library.PackInfo, col int) { columns[col].cell(p) },
 	).Sort(a.packOrder).Select(l.chosenPack).RowLabel(library.PackInfo.DisplayName).OnActivate(l.open).
 		Label("Packs").RowHeight(packRowHeight*fit.scale).Style(s.Width(s.Fill), s.Height(s.Fill))
+	// Green is for what acts, as Play in the row.
+	table.Rows.SelectionColor(s.Palette.SurfacePressed)
 }
 
 // sortPacks is the packs in the order, or as they are when no column has it.
@@ -441,10 +482,23 @@ func launcherLabel(ov app.OverviewResult) string {
 	if ov.Launcher == nil || strings.TrimSpace(ov.Launcher.Name) == "" {
 		return "—"
 	}
+	name := launcherName(ov.Launcher.Name)
 	if ov.Launcher.Instance != "" {
-		return ov.Launcher.Name + " · " + ov.Launcher.Instance
+		return name + " · " + ov.Launcher.Instance
 	}
-	return ov.Launcher.Name
+	return name
+}
+
+// launcherName is the name of a launcher as it writes it itself.
+func launcherName(name string) string {
+	switch model.LauncherName(name) {
+	case model.LauncherPrism:
+		return "Prism Launcher"
+	case model.LauncherPandora:
+		return "Pandora Launcher"
+	default:
+		return name
+	}
 }
 
 // ownLauncher is the launcher of packdex itself, which Play uses.

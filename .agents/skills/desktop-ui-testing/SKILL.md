@@ -53,7 +53,7 @@ func TestRemoveTakesTheEntryOut(t *testing.T) {
 	w.click("Sodium")
 	w.wait("All details")
 	w.choose("More for this entry", "Remove…")
-	w.wait("Remove sodium?")
+	w.wait("Remove Sodium?")
 	w.click("Remove")
 	w.wait("1 removed")
 	if calls := w.app.Engine.CallsOf("Remove"); len(calls) != 1 {

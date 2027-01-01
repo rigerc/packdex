@@ -10,6 +10,29 @@ func DialogTitle(text string) ui.Element {
 	return ui.Text(text).Style(Size(Heading), s.FontWeight(s.Semibold)).Role(ui.RoleHeading)
 }
 
+// Field is a labelled control of a dialog with a help text under it, and the
+// problem with its value while there is one. Either can be left out, as "" and
+// nil. The texts under a ui.Field keep one size however large the user's text is.
+func Field(label, help string, problem *ui.Signal[string], control func()) {
+	var helpText, problemText ui.Element
+	f := ui.Field(label, func() {
+		control()
+		if help != "" {
+			helpText = ui.Text(help).Style(Size(Caption), Muted)
+		}
+		if problem != nil {
+			problemText = ui.Text(problem).Style(Size(Caption), s.TextColor(s.Palette.Danger)).
+				Hidden(func() bool { return problem.Get() == "" })
+		}
+	})
+	if help != "" {
+		f.DescribedBy(helpText)
+	}
+	if problem != nil {
+		f.ErrorMessage(problemText).Invalid(func() bool { return problem.Get() != "" })
+	}
+}
+
 // Busy says what is going on, for as long as it does.
 func Busy(text string) {
 	ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
@@ -35,7 +58,7 @@ func DangerButton(label string) ui.Element {
 // to assistive technology.
 func Check(chosen func() bool) {
 	ui.Column().Style(
-		s.Width(18), s.Height(18), s.Shrink(0), s.Radius(5), s.BorderWidth(1.5), s.Align(s.Center), s.Justify(s.Center),
+		s.Width(Scaled(18)), s.Height(Scaled(18)), s.Shrink(0), s.Radius(5), s.BorderWidth(1.5), s.Align(s.Center), s.Justify(s.Center),
 		s.BorderColor(func() s.Color {
 			if chosen() {
 				return s.Palette.Accent
@@ -50,7 +73,7 @@ func Check(chosen func() bool) {
 		}),
 	).AccessHidden(true).Children(func() {
 		ui.Show(chosen, func() {
-			ui.Icon(IconCheck).Style(s.Width(12), s.Height(12), s.TextColor(s.Palette.AccentText))
+			ui.Icon(IconCheck).Style(s.Width(Scaled(12)), s.Height(Scaled(12)), s.TextColor(s.Palette.AccentText))
 		})
 	})
 }

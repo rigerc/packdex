@@ -259,17 +259,14 @@ func (au *authoring) taskStrip() {
 			return
 		}
 		dismiss := func() { au.dismissed.Set(v.ID) }
-		ui.Row().Style(s.Width(s.Fill), s.Padding(10, 16), s.Gap(8), s.Align(s.Center)).Children(func() {
+		ui.Row().Style(s.Width(s.Fill), s.Padding(10, 16, 0, 16), s.Gap(8), s.Align(s.Center), s.Shrink(0)).Children(func() {
 			switch v.Status {
 			case tasks.StatusWaiting, tasks.StatusRunning:
 				ui.Text(v.Kind.Label()+": "+v.Message).Style(s.Width(s.Fill), s.TextColor(s.Palette.TextMuted))
 				ui.Button("Cancel").OnClick(func() { au.a.Tasks.Cancel(v.ID) })
 			case tasks.StatusFailed:
-				ui.Column().Style(s.Width(s.Fill)).Children(func() {
-					p := kit.Problem{Message: v.Kind.Label() + " failed: " + v.Err, Hint: v.Hint, Entries: strings.Join(v.Entries, "\n")}
-					kit.ErrorBlock(func() kit.Problem { return p })
-				})
-				ui.Button("Dismiss").OnClick(dismiss)
+				p := kit.Problem{Message: v.Kind.Label() + " failed: " + v.Err, Hint: v.Hint, Entries: strings.Join(v.Entries, "\n")}
+				kit.ErrorBlock(func() kit.Problem { return p }, func() { ui.Button("Dismiss").OnClick(dismiss) })
 			case tasks.StatusCancelled:
 				ui.Text(v.Kind.Label()+" cancelled").Style(s.Width(s.Fill), s.TextColor(s.Palette.TextMuted))
 				ui.Button("Dismiss").OnClick(dismiss)
@@ -346,12 +343,21 @@ func (au *authoring) entryItems(m *ui.Menu, e app.ListEntry) {
 	}
 }
 
+// nameOf is the name of an entry as the list has it, or its key when it is not
+// there.
+func (au *authoring) nameOf(key string) string {
+	if e, ok := au.entry(key); ok {
+		return entryName(e)
+	}
+	return key
+}
+
 // removeDialog asks before it takes an entry out.
 func (au *authoring) removeDialog() {
 	ui.DialogFor(au.removeKey, func(key string, panel ui.Element) {
 		panel.Style(s.Width(440))
 		ui.Column().Style(s.Gap(12)).Children(func() {
-			kit.DialogTitle("Remove " + key + "?")
+			kit.DialogTitle("Remove " + au.nameOf(key) + "?")
 			ui.Text("It leaves packdex.toml, with the dependencies that nothing else needs. The game folder is not touched until the next install.").Style(s.TextColor(s.Palette.TextMuted))
 			ui.Row().Style(s.Gap(8), s.Justify(s.End)).Children(func() {
 				ui.Button("Cancel").OnClick(func() { au.removeKey.Set("") })
@@ -441,11 +447,13 @@ func (au *authoring) editDialog() {
 		channel := ui.NewSignal(channelChoice(e.Channel))
 		optional := ui.NewSignal(e.Optional)
 		ui.Column().Style(s.Gap(12)).Children(func() {
-			kit.DialogTitle("Settings of " + valueOr(e.Name, key))
-			ui.Field("Side", func() { ui.SelectNamed(side, sideChoices, sideChoiceLabel) }).
-				Description("Where it is installed. Detected from the file unless it is set here.")
-			ui.Field("Release channel", func() { ui.SelectNamed(channel, channelChoices, sentence) }).
-				Description("Beta and alpha files are chosen only when it says so. A new channel looks for a file again.")
+			kit.DialogTitle("Settings of " + au.nameOf(key))
+			kit.Field("Side", "Where it is installed. Detected from the file unless it is set here.", nil, func() {
+				ui.SelectNamed(side, sideChoices, sideChoiceLabel)
+			})
+			kit.Field("Release channel", "Beta and alpha files are chosen only when it says so. A new channel looks for a file again.", nil, func() {
+				ui.SelectNamed(channel, channelChoices, sentence)
+			})
 			ui.Checkbox(optional, "Optional: players can switch it off")
 			ui.Row().Style(s.Gap(8), s.Justify(s.End)).Children(func() {
 				ui.Button("Cancel").OnClick(func() { au.editKey.Set("") })
