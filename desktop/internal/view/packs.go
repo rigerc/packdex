@@ -74,7 +74,7 @@ func (a *App) allPacksScreen(l *launch) {
 					ui.Text("Loading packs…").Style(kit.Muted)
 				})
 			case len(a.Library.Roots.Get()) == 0:
-				kit.Empty(kit.IconPacks, "Add your first pack", "Choose a pack, a workspace, or a folder that has packs in it.", a.addFolderButton)
+				kit.Welcome("Add your first pack", "Choose a pack, a workspace, or a folder that has packs in it.", a.addFolderButton)
 			default:
 				kit.Empty(kit.IconFolder, "No packs found", "None of your folders has a packdex.toml, nor has a folder directly in them or in their packs folder.", a.addFolderButton)
 			}

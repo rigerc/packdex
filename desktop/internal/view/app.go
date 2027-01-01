@@ -186,7 +186,10 @@ func (a *App) View() {
 		return ""
 	}
 	kit.Backdrop(ui.Row(), light).Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
-		a.sidebar(nav, taskRev)
+		ui.Column().Style(s.Width(232), s.MinWidth(200), s.Height(s.Fill)).Children(func() {
+			kit.Brand()
+			a.sidebar(nav, taskRev)
+		})
 		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.MinWidth(0)).Children(func() {
 			// A pack has a header of its own in place of the bar.
 			ui.Show(func() bool { return !isPack(nav.Get()) }, func() {
@@ -292,7 +295,7 @@ func (a *App) sidebar(nav *ui.Signal[string], taskRev *ui.Signal[int]) {
 				})
 			}).Style(s.PaddingTop(12))
 		})
-	}).Label("Library").OnFocus(focused.Set).FocusRing(false).Style(s.Width(232), s.MinWidth(200), s.Height(s.Fill), s.Background(s.Transparent))
+	}).Label("Library").OnFocus(focused.Set).FocusRing(false).Style(s.Width(s.Fill), s.Height(s.Fill), s.MinHeight(0), s.Background(s.Transparent))
 }
 
 // isPack reports whether nav is the folder of a pack, and not a screen by name.

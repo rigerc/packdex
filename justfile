@@ -38,15 +38,21 @@ watch:
 dev-build:
 	go build -gcflags "all=-N -l" -ldflags "{{LDFLAGS}}" -o {{PACKAGE_BIN}} {{PACKAGE_CMD}}
 
-# Install the CLI and desktop app in PREFIX/bin (default ~/.local/bin)
+# Install the CLI and desktop app in PREFIX/bin (default ~/.local/bin), on Linux with a launcher entry
 install: build desktop-build
 	install -d "{{BIN_DIR}}"
 	install -m 0755 {{PACKAGE_BIN}} "{{BIN_DIR}}/{{PACKAGE}}"
 	install -m 0755 {{DESKTOP_BIN}} "{{BIN_DIR}}/{{DESKTOP_PACKAGE}}"
+	sh scripts/desktop-entry.sh install "{{PREFIX}}"
 
 # Remove the installed builds from PREFIX/bin
 uninstall:
 	rm -f "{{BIN_DIR}}/{{PACKAGE}}" "{{BIN_DIR}}/{{DESKTOP_PACKAGE}}"
+	sh scripts/desktop-entry.sh remove "{{PREFIX}}"
+
+# Make the copies of assets/icon.svg that the desktop app and the docs use
+icon:
+	cd desktop && go run ./internal/brand/gen ..
 
 test:
 	go test ./...

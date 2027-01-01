@@ -47,6 +47,9 @@ explicit requirement.
   runs `make skill` and stages `skills/packdex/`, so the skill is regenerated
   on every commit. Run `just skill` yourself only to see the result earlier. Do
   not skip the hook with `--no-verify`.
+- `assets/icon.svg` is the logo. After changing it, run `just icon` and commit
+  the copies it makes in `desktop/internal/brand/` and `docs/public/`; a test
+  fails when they are old.
 - `just fuzz` runs every fuzz target briefly.
 - `just audit` requires `govulncheck` and checks module vulnerabilities.
 - Live tests (`go test -tags live ./tests/live`) call the real services with
@@ -63,6 +66,7 @@ explicit requirement.
 
 - `desktop/`: the desktop app, a separate Go module on MyGo 1.0 (pinned);
   `main.go` starts the window, `mygo.json` has its name, identifier and icon.
+  `internal/brand/` has the icon, made from `assets/icon.svg`.
   `internal/fixture/` has named states of the app for tests and for
   `cmd/packdex-harness`, the app on a fake engine for agents to drive.
 - `cmd/packdex/`: entry point: signals, terminal detection, exit code, version.

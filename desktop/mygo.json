@@ -3,6 +3,6 @@
   "slug": "packdex",
   "identifier": "com.rigerc.packdex",
   "version": "0.1.0",
-  "icon": "resources/icon.png",
+  "icon": "internal/brand/icon.png",
   "out": "build"
 }

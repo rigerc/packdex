@@ -48,8 +48,17 @@ func Status(tone Tone, text string) ui.Element {
 // Empty fills a screen that has nothing to show yet: what goes here, and under it
 // what the caller adds, as the button that brings the first one.
 func Empty(icon *ui.SVG, title, explain string, more func()) {
+	empty(func() { ui.Icon(icon).Style(s.Width(36), s.Height(36), Muted) }, title, explain, more)
+}
+
+// Welcome is Empty for the first screen of a new user, with the icon of packdex.
+func Welcome(title, explain string, more func()) {
+	empty(func() { Logo(64) }, title, explain, more)
+}
+
+func empty(picture func(), title, explain string, more func()) {
 	ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Align(s.Center), s.Justify(s.Center), s.Gap(8), s.Padding(24)).Children(func() {
-		ui.Icon(icon).Style(s.Width(36), s.Height(36), Muted)
+		picture()
 		ui.Text(title).Style(Size(Title), s.FontWeight(s.Bold)).Role(ui.RoleHeading)
 		ui.Text(explain).Style(Muted, s.MaxWidth(420), s.TextAlign(s.Center))
 		if more != nil {
