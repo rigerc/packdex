@@ -1,15 +1,12 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" shape-rendering="crispEdges">
-  <rect width="64" height="64" rx="14" fill="#0a1a4a" shape-rendering="auto"/>
-  <rect x="14" y="9.5" width="9" height="9" fill="#4f74f2"/>
-  <rect x="23" y="9.5" width="9" height="9" fill="#4f74f2"/>
-  <rect x="32" y="9.5" width="9" height="9" fill="#a9bffc"/>
-  <rect x="41" y="9.5" width="9" height="9" fill="#4f74f2"/>
-  <rect x="14" y="18.5" width="9" height="9" fill="#4f74f2"/>
-  <rect x="41" y="18.5" width="9" height="9" fill="#2b4fd8"/>
-  <rect x="14" y="27.5" width="9" height="9" fill="#a9bffc"/>
-  <rect x="23" y="27.5" width="9" height="9" fill="#4f74f2"/>
-  <rect x="32" y="27.5" width="9" height="9" fill="#4f74f2"/>
-  <rect x="41" y="27.5" width="9" height="9" fill="#4f74f2"/>
-  <rect x="14" y="36.5" width="9" height="9" fill="#2b4fd8"/>
-  <rect x="14" y="45.5" width="9" height="9" fill="#4f74f2"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img" aria-labelledby="title desc">
+  <title id="title">vorm. launcher icon</title>
+  <desc id="desc">A bright isometric cube with a small sparkle on a deep purple tile.</desc>
+  <rect width="128" height="128" rx="30" fill="#272038"/>
+  <g stroke-linejoin="round">
+    <path d="M64 24 103 46 64 68 25 46Z" fill="#A78BFA"/>
+    <path d="M25 46 64 68v42L25 88Z" fill="#47D6C0"/>
+    <path d="M64 68 103 46v42l-39 22Z" fill="#FFB84D"/>
+    <path d="m64 36 13 7-13 8-13-8Z" fill="#E7DFFF"/>
+  </g>
+  <path d="M104 20v7h7v5h-7v7h-5v-7h-7v-5h7v-7Z" fill="#FF7C86"/>
 </svg>
