@@ -29,6 +29,7 @@ type Engine interface {
 	Pair(ctx context.Context, dir, key, fileID string) (app.PairResult, []model.Warning, error)
 	EditEntry(ctx context.Context, q app.EditEntryRequest) (app.EditEntryResult, []model.Warning, error)
 	EditPack(q app.EditPackRequest) (app.EditPackResult, error)
+	Install(ctx context.Context, dir string, o app.InstallRequest) (app.InstallResult, []model.Warning, error)
 
 	Play(ctx context.Context, req app.PlayRequest) (app.PlayResult, []model.Warning, error)
 	GameStatus(dir string) (app.GameStatusResult, error)

@@ -66,6 +66,10 @@ type App struct {
 	shownGame func() string
 	// gamesRefresh looks again at which games run.
 	gamesRefresh *ui.Signal[int]
+
+	// refreshPackFn is a test hook. When set, it is called instead of the real
+	// window-thread refresh.
+	refreshPackFn func(dir string)
 }
 
 // New creates a desktop view app.
@@ -221,6 +225,18 @@ func (a *App) post(fn func()) {
 	if a.Window != nil {
 		a.Window.Update(fn)
 	}
+}
+
+// refreshPack has the library read the pack again on the window's thread.
+func (a *App) refreshPack(dir string) {
+	if a.refreshPackFn != nil {
+		a.refreshPackFn(dir)
+		return
+	}
+	if a.Library == nil || a.Window == nil {
+		return
+	}
+	a.Window.Update(func() { a.Library.RefreshPack(dir) })
 }
 
 // How often the game that shows is looked at, and how many of these looks there
@@ -484,8 +500,13 @@ func (a *App) submitPlayTask(l *launch, dir, name string, kind tasks.Kind, world
 		for _, w := range warnings {
 			task.Log("warning: " + w.Message)
 		}
+		if kind == tasks.KindPlay || kind == tasks.KindPrepare {
+			// Play can sync a stale lock and save it, so the pack files may have
+			// changed even when it later fails.
+			a.refreshPack(dir)
+		}
 		if err != nil {
-			return tasks.Result{}, err
+			return tasks.Result{Play: &res}, err
 		}
 		switch {
 		case res.Started:

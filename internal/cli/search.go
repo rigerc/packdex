@@ -12,6 +12,7 @@ import (
 
 func (r *runner) searchCommand() *cobra.Command {
 	var typ string
+	var source string
 	var limit int
 	cmd := &cobra.Command{
 		Use:   "search [query]",
@@ -32,11 +33,12 @@ func (r *runner) searchCommand() *cobra.Command {
 				}
 				args = []string{picked}
 			}
-			res, err := d.Search(ctx, r.env.Dir, app.SearchOptions{Query: strings.Join(args, " "), Type: model.Type(typ), Limit: limit})
+			res, err := d.Search(ctx, r.env.Dir, app.SearchOptions{Query: strings.Join(args, " "), Type: model.Type(typ), Source: model.Source(source), Limit: limit})
 			return result(res, nil, err, searchText)
 		})
 	}
 	cmd.Flags().StringVar(&typ, "type", string(model.TypeMod), "mod, resourcepack or shader")
+	cmd.Flags().StringVar(&source, "source", "", "modrinth, curseforge or github")
 	cmd.Flags().IntVar(&limit, "limit", 10, "most results to show")
 	return cmd
 }

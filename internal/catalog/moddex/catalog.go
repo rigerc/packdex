@@ -171,6 +171,9 @@ func (c *Client) Search(ctx context.Context, q platform.Query) ([]catalog.Hit, e
 	if !hasMods(q.Type) {
 		return nil, notFound("ModDex lists mods only")
 	}
+	if q.Source == model.GitHub {
+		return nil, notFound("ModDex lists Modrinth and CurseForge projects only")
+	}
 	text := strings.TrimSpace(q.Text)
 	length := utf8.RuneCountInString(text)
 	if length > 0 && length < minQuery {
@@ -206,8 +209,12 @@ func (c *Client) Search(ctx context.Context, q platform.Query) ([]catalog.Hit, e
 	}
 	hits := make([]catalog.Hit, 0, len(resp.Data))
 	for _, p := range resp.Data {
+		id := p.identity("")
+		if q.Source != "" && id.ID(q.Source) == "" {
+			continue
+		}
 		hits = append(hits, catalog.Hit{
-			Identity: p.identity(""),
+			Identity: id,
 			Summary:  p.Summary,
 			From:     []string{name},
 			PageURL:  p.Links.Web,

@@ -27,11 +27,7 @@ type updateCheck struct {
 func (au *authoring) updateDialog() {
 	ui.Dialog(au.updateOpen, func(panel ui.Element) {
 		panel.Style(s.Width(620), s.MaxWidth(s.Fill))
-		key := au.updateKey.Peek()
-		var keys []string
-		if key != "" {
-			keys = []string{key}
-		}
+		keys := splitKeys(au.updateKeys.Peek())
 		check := ui.NewAsync[struct{}, updateCheck](nil, func(ctx context.Context, _ struct{}) (updateCheck, error) {
 			if au.a.Engine == nil {
 				return updateCheck{}, nil
@@ -39,9 +35,14 @@ func (au *authoring) updateDialog() {
 			res, warnings, err := au.a.Engine.Update(ctx, au.dir, keys, true, false)
 			return updateCheck{Result: res, Warnings: warnings, Err: err}, nil
 		})
-		title := au.name
-		if key != "" {
-			title = au.nameOf(key)
+		title := au.name()
+		switch len(keys) {
+		case 0:
+			title = au.name()
+		case 1:
+			title = au.nameOf(keys[0])
+		default:
+			title = fmt.Sprintf("%d entries", len(keys))
 		}
 		count := func() int { return len(check.Get().Result.Changes) }
 
@@ -199,7 +200,7 @@ func (au *authoring) versionsDialog() {
 		}
 
 		ui.Column().Style(s.Gap(10), s.Width(s.Fill)).Children(func() {
-			kit.DialogTitle("New versions for " + au.name)
+			kit.DialogTitle("New versions for " + au.name())
 			ui.Text(fmt.Sprintf("Now Minecraft %s with %s. Every entry is resolved again for the new versions, and nothing is written until you apply.", ov.Minecraft, loaderLabel(ov))).
 				Style(kit.Size(kit.Caption), s.TextColor(s.Palette.TextMuted))
 			ui.Loading(func() { kit.Busy("Reading the versions…") }, func() {

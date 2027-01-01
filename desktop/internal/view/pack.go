@@ -48,11 +48,11 @@ type content struct {
 	list *ui.Async[library.PackListResult]
 	why  *ui.Async[whyData]
 
-	tab      *ui.Signal[int] // tabContent or tabGame
-	query    *ui.Signal[string]
-	typ      *ui.Signal[int]    // an index of entryTypes
-	order    *ui.Signal[string] // one of entryOrders
-	selected *ui.Signal[string] // the key of an entry, or ""
+	tab    *ui.Signal[int] // tabContent or tabGame
+	query  *ui.Signal[string]
+	typ    *ui.Signal[int]    // an index of entryTypes
+	order  *ui.Signal[string] // one of entryOrders
+	chosen *ui.Set[string]    // keys of entries selected for bulk actions
 }
 
 // The tabs of a pack.
@@ -70,7 +70,7 @@ func (a *App) contentScreen(l *launch, game *ui.Async[gameInfo]) {
 	}
 	c := &content{
 		a: a, au: nil, dir: dir, list: nil, why: nil,
-		tab: ui.NewSignal(first), query: ui.NewSignal(""), typ: ui.NewSignal(0), order: ui.NewSignal(entryOrders[0]), selected: ui.NewSignal(""),
+		tab: ui.NewSignal(first), query: ui.NewSignal(""), typ: ui.NewSignal(0), order: ui.NewSignal(entryOrders[0]), chosen: ui.NewSet[string](),
 	}
 	c.list = ui.NewAsync(func() string {
 		return dir + "\x00" + fmt.Sprint(rev.Get())
@@ -78,7 +78,7 @@ func (a *App) contentScreen(l *launch, game *ui.Async[gameInfo]) {
 		return a.Library.LoadList(dir, false), nil
 	})
 	c.why = ui.NewAsync(func() [2]string {
-		return [2]string{c.selected.Get(), fmt.Sprint(rev.Get())}
+		return [2]string{c.selectedKey(), fmt.Sprint(rev.Get())}
 	}, func(_ context.Context, k [2]string) (whyData, error) {
 		if k[0] == "" {
 			return whyData{}, nil
@@ -89,6 +89,11 @@ func (a *App) contentScreen(l *launch, game *ui.Async[gameInfo]) {
 	c.au = a.newAuthoring(dir, func(key string) (app.ListEntry, bool) {
 		return findEntry(c.list.Peek().List.Entries, key)
 	})
+	c.au.afterRemove = func(keys []string) {
+		for _, k := range keys {
+			c.chosen.Delete(k)
+		}
+	}
 
 	// Play turns to the game from anywhere, and the tabs do by hand.
 	ui.Watch(c.tab.Get, func(now, _ int) {
@@ -267,6 +272,54 @@ func (c *content) shown() []app.ListEntry {
 	return orderEntries(filterEntries(c.list.Get().List.Entries, c.query.Get(), entryTypes[c.typ.Get()]), c.order.Get())
 }
 
+// selectedKey is the one entry selected, or "" when none or several are.
+func (c *content) selectedKey() string {
+	entries := c.selectedEntries()
+	if len(entries) != 1 {
+		return ""
+	}
+	return entries[0].Key
+}
+
+func (c *content) selectedKeys() []string {
+	keys := c.chosen.Keys()
+	slices.Sort(keys)
+	return keys
+}
+
+func (c *content) selectedEntries() []app.ListEntry {
+	entries := c.list.Peek().List.Entries
+	out := make([]app.ListEntry, 0, c.chosen.Len())
+	for _, k := range c.selectedKeys() {
+		if e, ok := findEntry(entries, k); ok {
+			out = append(out, e)
+		}
+	}
+	return out
+}
+
+func (c *content) clearSelection() { c.chosen.Clear() }
+
+func (c *content) selectedEditableKeys() []string {
+	out := make([]string, 0)
+	for _, e := range c.selectedEntries() {
+		if editable(e) {
+			out = append(out, e.Key)
+		}
+	}
+	return out
+}
+
+func (c *content) selectedUpdatableKeys() []string {
+	out := make([]string, 0)
+	for _, e := range c.selectedEntries() {
+		if e.Locked {
+			out = append(out, e.Key)
+		}
+	}
+	return out
+}
+
 // body is the list and the details, or why the pack cannot be read.
 func (c *content) body() {
 	res := c.list.Get()
@@ -296,10 +349,7 @@ func (c *content) body() {
 			}
 			// Here the list needs the room, so the details come with a choice.
 			ui.SplitVertical(c.a.detailsHeight, c.entries, c.details).Second().Label("Height of the details").
-				Collapsed(func() bool {
-					_, ok := findEntry(c.list.Get().List.Entries, c.selected.Get())
-					return !ok
-				}).
+				Collapsed(func() bool { return c.chosen.Len() == 0 }).
 				Limits(ui.SplitLimits{FirstMin: minListHeight, SecondMin: minDetailsHeight}).Style(fill)
 		})
 	})
@@ -329,20 +379,103 @@ func (c *content) entries() {
 					}
 				})
 		})
+		c.selectionBar()
 		ui.Show(func() bool { return len(shown.Get()) == 0 }, c.noMatch, func() {
 			list := ui.List(shown, func(e app.ListEntry) string { return e.Key }, c.row)
 			// The details may open over the row that was chosen.
-			ui.Watch(c.selected.Get, func(key, _ string) {
+			ui.Watch(func() string { return strings.Join(c.selectedKeys(), "\x00") }, func(_, _ string) {
+				selected := c.selectedKeys()
+				if len(selected) != 1 {
+					return
+				}
+				key := selected[0]
 				ui.AfterFrame(func() {
 					if i := slices.IndexFunc(shown.Peek(), func(e app.ListEntry) bool { return e.Key == key }); i >= 0 {
 						list.ScrollTo(i, 0)
 					}
 				})
 			})
-			list.Select(c.selected).SelectionColor(s.Palette.SurfacePressed).RowLabel(entryName).
+			list.SelectMany(c.chosen).Toggles().SelectionColor(s.Palette.SurfacePressed).RowLabel(entryName).
 				Label("Content").Style(s.Width(s.Fill), s.Height(s.Fill), s.MinHeight(0))
 		})
 	})
+}
+
+func (c *content) selectionBar() {
+	ui.Show(func() bool { return len(c.selectedEntries()) > 0 }, func() {
+		ui.Row().Style(s.Width(s.Fill), s.Padding(8, 16), s.Gap(8), s.Align(s.Center), s.Wrap(true), s.Shrink(0),
+			s.Background(s.Palette.Surface), s.BorderWidth(1), s.BorderColor(s.Palette.Border), s.Radius(8)).Children(func() {
+			ui.Text(func() string {
+				n := len(c.selectedEntries())
+				if n == 1 {
+					return "1 entry selected"
+				}
+				return fmt.Sprintf("%d entries selected", n)
+			}).Style(s.FontWeight(s.Medium))
+			ui.Spacer()
+			ui.Button("Update selected").Disabled(func() bool { return len(c.selectedUpdatableKeys()) == 0 }).OnClick(func() {
+				keys := c.selectedUpdatableKeys()
+				if len(keys) == 0 {
+					return
+				}
+				c.au.updateEntries(keys)
+			})
+			kit.DangerButton("Remove selected").Disabled(func() bool { return len(c.selectedEditableKeys()) == 0 }).OnClick(func() {
+				keys := c.selectedEditableKeys()
+				if len(keys) == 0 {
+					return
+				}
+				c.au.askRemove(keys)
+			})
+			ui.Button("Clear selection").OnClick(c.clearSelection)
+		})
+	})
+}
+
+func (c *content) selectionDetails() {
+	entries := c.selectedEntries()
+	ui.Row().Style(s.Width(s.Fill), s.Gap(10), s.Align(s.Center)).Children(func() {
+		ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(2)).Children(func() {
+			ui.Text(func() string {
+				n := len(c.selectedEntries())
+				if n == 1 {
+					return "1 entry selected"
+				}
+				return fmt.Sprintf("%d entries selected", n)
+			}).Style(kit.Size(kit.Section), s.FontWeight(s.Semibold)).Role(ui.RoleHeading)
+			ui.Text("Use the bar above the list to update or remove the selected entries.").Style(kit.Size(kit.Caption), kit.Muted)
+		})
+		ui.Button("").Label("Clear selection").Tooltip("Clear selection").OnClick(c.clearSelection).
+			Style(s.Shrink(0), s.Padding(6), s.BorderWidth(0), s.Background(s.Palette.Background), s.Hover(s.Background(s.Palette.Surface))).
+			Children(func() { ui.Icon(kit.IconClose) })
+	})
+	locked, editableCount, deps := 0, 0, 0
+	for _, e := range entries {
+		if e.Locked {
+			locked++
+		}
+		if editable(e) {
+			editableCount++
+		} else {
+			deps++
+		}
+	}
+	ui.Column().Style(s.Width(s.Fill), s.Gap(10)).Children(func() {
+		fact("Selected", fmt.Sprintf("%d", len(entries)))
+		fact("Can update", fmt.Sprintf("%d", locked))
+		fact("Can remove", fmt.Sprintf("%d", editableCount))
+		if deps > 0 {
+			fact("Dependencies", fmt.Sprintf("%d (not removable)", deps))
+		}
+	})
+	if len(entries) > 0 {
+		names := make([]string, 0, len(entries))
+		for _, e := range entries {
+			names = append(names, entryName(e))
+		}
+		slices.Sort(names)
+		fact("Entries", strings.Join(names, ", "))
+	}
 }
 
 func (c *content) noMatch() {
@@ -446,7 +579,12 @@ func (c *content) details() {
 	ui.ScrollView().Style(s.Width(s.Fill), s.Height(s.Fill)).Label("Details").Children(func() {
 		ui.Column().Style(s.Width(s.Fill), s.Padding(16), s.Gap(12)).Children(func() {
 			ui.Dynamic(func() {
-				e, ok := findEntry(c.list.Get().List.Entries, c.selected.Get())
+				n := len(c.selectedEntries())
+				if n > 1 {
+					c.selectionDetails()
+					return
+				}
+				e, ok := findEntry(c.list.Get().List.Entries, c.selectedKey())
 				if !ok {
 					c.packDetails()
 					return
@@ -483,7 +621,7 @@ func (c *content) entryDetails(e app.ListEntry) {
 			ui.Text(entryName(e)).Style(kit.Size(kit.Section), s.FontWeight(s.Semibold)).Role(ui.RoleHeading)
 			c.reason()
 		})
-		ui.Button("").Label("Close details").Tooltip("Close details").OnClick(func() { c.selected.Set("") }).
+		ui.Button("").Label("Close details").Tooltip("Close details").OnClick(func() { c.clearSelection() }).
 			Style(s.Shrink(0), s.Padding(6), s.BorderWidth(0), s.Background(s.Palette.Background), s.Hover(s.Background(s.Palette.Surface))).
 			Children(func() { ui.Icon(kit.IconClose) })
 	})

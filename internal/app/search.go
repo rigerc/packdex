@@ -14,9 +14,10 @@ const ReviewsAttribution = "Reviews from ModDex"
 
 // SearchOptions is one search.
 type SearchOptions struct {
-	Query string
-	Type  model.Type // "" means mod
-	Limit int
+	Query  string
+	Type   model.Type   // "" means mod
+	Source model.Source // "" means all sources
+	Limit  int
 	// Offset skips that many of the first results, to show the next ones. The
 	// platforms answer with 50 to 100 results at most, so an offset reaches
 	// that far and no further.
@@ -71,7 +72,10 @@ func (d *Deps) Search(ctx context.Context, dir string, o SearchOptions) (SearchR
 	if o.Type == "" {
 		o.Type = model.TypeMod
 	}
-	q := platform.Query{Text: o.Query, Type: o.Type, Minecraft: "", Loader: "", Limit: o.Limit}
+	if o.Source != "" && o.Source != model.Modrinth && o.Source != model.CurseForge && o.Source != model.GitHub {
+		return out, &model.Error{Code: model.CodeUsage, Message: "--source must be modrinth, curseforge or github", Hint: "", Entries: nil, Err: nil}
+	}
+	q := platform.Query{Text: o.Query, Type: o.Type, Minecraft: "", Loader: "", Limit: o.Limit, Source: o.Source}
 	limit := o.Limit
 	if o.Offset > 0 {
 		limit = cmp.Or(o.Limit, searchPage)

@@ -185,12 +185,13 @@ type eventWatcher struct {
 	onEvent func(WatchEvent)
 }
 
-func (w *eventWatcher) Start(dirs []string, onEvent func(WatchEvent)) {
+func (w *eventWatcher) Start(dirs []string, onEvent func(WatchEvent)) WatchStatus {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	w.starts++
 	w.dirs = append([]string(nil), dirs...)
 	w.onEvent = onEvent
+	return WatchStatus{Watching: len(dirs)}
 }
 
 func (w *eventWatcher) Stop() {

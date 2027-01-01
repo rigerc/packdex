@@ -4,6 +4,7 @@ import (
 	"path/filepath"
 	"slices"
 	"sync"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/rigerc/packdex/internal/app"
@@ -64,6 +65,8 @@ type Model struct {
 	packGen       map[string]uint64
 	listGen       int // changes when remembered lists are dropped
 	watchDisabled bool
+	watchStatus   WatchStatus
+	reconcileStop chan struct{}
 
 	storeMu sync.Mutex // held while library.json is read and then changed
 	watchMu sync.Mutex // held while the watcher is replaced
@@ -108,8 +111,31 @@ func (m *Model) Start(post func(func())) {
 		return
 	}
 	m.started = true
+	m.reconcileStop = make(chan struct{})
 	m.mu.Unlock()
+	go m.reconcileLoop()
 	m.RefreshAll()
+}
+
+func (m *Model) reconcileLoop() {
+	ticker := time.NewTicker(30 * time.Second)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-ticker.C:
+			m.mu.Lock()
+			stopped, disabled, status := m.stopped, m.watchDisabled, m.watchStatus
+			m.mu.Unlock()
+			if stopped {
+				return
+			}
+			if !disabled && status.Watching == 0 && status.Failed > 0 {
+				m.RefreshAll()
+			}
+		case <-m.reconcileStop:
+			return
+		}
+	}
 }
 
 // Stop stops file watching.
@@ -118,7 +144,12 @@ func (m *Model) Stop() {
 	defer m.watchMu.Unlock()
 	m.mu.Lock()
 	m.stopped = true
+	ch := m.reconcileStop
+	m.reconcileStop = nil
 	m.mu.Unlock()
+	if ch != nil {
+		close(ch)
+	}
 	m.watcher.Stop()
 }
 
@@ -419,12 +450,15 @@ func (m *Model) restartWatch(gen int) {
 		dirs = append(dirs, p.Dir)
 	}
 
-	m.watcher.Start(dirs, func(ev WatchEvent) {
+	status := m.watcher.Start(dirs, func(ev WatchEvent) {
 		dir := cleanAbs(ev.Dir)
 		post(func() {
 			m.handleWatchEvent(dir)
 		})
 	})
+	m.mu.Lock()
+	m.watchStatus = status
+	m.mu.Unlock()
 }
 
 func (m *Model) handleWatchEvent(dir string) {

@@ -25,34 +25,38 @@ import (
 // versions), and is then made by a task of the pack, so that two changes of one
 // pack never run together.
 type authoring struct {
-	a    *App
-	dir  string
-	name string
+	a   *App
+	dir string
 
 	// entry finds an entry of the pack that the screen lists.
-	entry func(key string) (app.ListEntry, bool)
+	entry       func(key string) (app.ListEntry, bool)
+	afterRemove func([]string)
 
 	addOpen      *ui.Signal[bool]
 	updateOpen   *ui.Signal[bool]
-	updateKey    *ui.Signal[string] // "" updates the whole pack
+	updateKeys   *ui.Signal[string] // NUL-joined keys; empty updates the whole pack
 	versionsOpen *ui.Signal[bool]
 	settingsOpen *ui.Signal[bool]
-	removeKey    *ui.Signal[string] // the entry to confirm removing; "" when none
+	removeOpen   *ui.Signal[bool]
+	removeKeys   *ui.Signal[string] // NUL-joined keys of entries to confirm removing
 	editKey      *ui.Signal[string] // the entry whose settings are edited; "" when none
 	dismissed    *ui.Signal[int64]  // the task whose line was dismissed
 }
 
 func (a *App) newAuthoring(dir string, entry func(string) (app.ListEntry, bool)) *authoring {
-	name := filepath.Base(dir)
-	if p, ok := a.packByDir(dir); ok {
-		name = p.DisplayName()
-	}
 	return &authoring{
-		a: a, dir: dir, name: name, entry: entry,
-		addOpen: ui.NewSignal(false), updateOpen: ui.NewSignal(false), updateKey: ui.NewSignal(""),
+		a: a, dir: dir, entry: entry,
+		addOpen: ui.NewSignal(false), updateOpen: ui.NewSignal(false), updateKeys: ui.NewSignal(""),
 		versionsOpen: ui.NewSignal(false), settingsOpen: ui.NewSignal(false),
-		removeKey: ui.NewSignal(""), editKey: ui.NewSignal(""), dismissed: ui.NewSignal(int64(0)),
+		removeOpen: ui.NewSignal(false), removeKeys: ui.NewSignal(""), editKey: ui.NewSignal(""), dismissed: ui.NewSignal(int64(0)),
 	}
+}
+
+func (au *authoring) name() string {
+	if p, ok := au.a.packByDir(au.dir); ok {
+		return p.DisplayName()
+	}
+	return filepath.Base(au.dir)
 }
 
 // dialogs makes the dialogs. They only open when a button asks.
@@ -75,26 +79,44 @@ func (au *authoring) overview() app.OverviewResult {
 }
 
 // run starts a task of the pack that changes it, and has the library read the
-// pack again once the task has succeeded.
+// pack again once the task may have changed it. A change that saved its files
+// and failed after them still needs a refresh, so a partial two-phase task does
+// not leave the screen stale.
 func (au *authoring) run(kind tasks.Kind, work func(ctx context.Context, task *tasks.Task) (tasks.Result, error)) {
 	if !au.ready() {
 		return
 	}
 	a, dir := au.a, au.dir
 	a.problem.Set(kit.Problem{})
-	a.Tasks.Submit(kind, dir, au.name, func(ctx context.Context, task *tasks.Task) (tasks.Result, error) {
+	a.Tasks.Submit(kind, dir, au.name(), func(ctx context.Context, task *tasks.Task) (tasks.Result, error) {
 		res, err := work(ctx, task)
-		if err != nil {
-			return res, err
-		}
 		for _, c := range res.Changes {
 			task.Log(kit.ChangeLine(c))
 		}
-		task.SetMessage(res.Summary)
-		if kind.ChangesPack() {
-			// On the window's thread, where the library's signals are written.
-			a.post(func() { a.Library.RefreshPack(dir) })
+		mutated := kind.ChangesPack()
+		if mutated {
+			a.refreshPack(dir)
 		}
+		if err != nil {
+			return res, err
+		}
+		if mutated && res.Install {
+			task.Log("Installing changes to the game folder")
+			ires, warnings, ierr := a.Engine.Install(ctx, dir, app.InstallRequest{Side: model.SideClient, Progress: task.Progress()})
+			logWarnings(task, warnings)
+			a.refreshPack(dir)
+			if ierr != nil {
+				task.SetMessage(res.Summary)
+				return res, fmt.Errorf("pack files changed, but install failed: %w", ierr)
+			}
+			if len(ires.Actions) > 0 {
+				task.Log(fmt.Sprintf("Installed %d file changes", len(ires.Actions)))
+			} else {
+				task.Log("Game folder already up to date")
+			}
+			res.Summary = strings.TrimSpace(res.Summary + "; installed")
+		}
+		task.SetMessage(res.Summary)
 		return res, nil
 	})
 }
@@ -108,19 +130,19 @@ func logWarnings(task *tasks.Task, warnings []model.Warning) {
 func (au *authoring) submitAdd(refs []string, typ model.Type) {
 	au.run(tasks.KindAdd, func(ctx context.Context, task *tasks.Task) (tasks.Result, error) {
 		task.Log("Adding " + strings.Join(refs, ", "))
-		res, warnings, err := au.a.Engine.Add(ctx, au.dir, app.AddOptions{Refs: refs, Type: typ})
+		res, warnings, err := au.a.Engine.Add(ctx, au.dir, app.AddOptions{Refs: refs, Type: typ, Force: true})
 		logWarnings(task, warnings)
 		if err != nil {
 			return tasks.Result{}, err
 		}
-		return tasks.Result{Changes: res.Changes, Summary: kit.Summary(res.Changes)}, nil
+		return tasks.Result{Changes: res.Changes, Summary: kit.Summary(res.Changes), Install: len(res.Changes) > 0}, nil
 	})
 }
 
-func (au *authoring) submitRemove(key string) {
+func (au *authoring) submitRemove(keys []string) {
 	au.run(tasks.KindRemove, func(ctx context.Context, task *tasks.Task) (tasks.Result, error) {
-		task.Log("Removing " + key)
-		res, warnings, err := au.a.Engine.Remove(ctx, au.dir, []string{key})
+		task.Log("Removing " + strings.Join(keys, ", "))
+		res, warnings, err := au.a.Engine.Remove(ctx, au.dir, keys)
 		logWarnings(task, warnings)
 		if err != nil {
 			return tasks.Result{}, err
@@ -128,7 +150,7 @@ func (au *authoring) submitRemove(key string) {
 		for _, k := range res.Kept {
 			task.Log(fmt.Sprintf("%s stays: %s needs it", k.Key, strings.Join(k.NeededBy, ", ")))
 		}
-		return tasks.Result{Changes: res.Changes, Summary: kit.Summary(res.Changes)}, nil
+		return tasks.Result{Changes: res.Changes, Summary: kit.Summary(res.Changes), Install: len(res.Changes) > 0}, nil
 	})
 }
 
@@ -143,7 +165,7 @@ func (au *authoring) submitUpdate(keys []string) {
 		if err != nil {
 			return tasks.Result{}, err
 		}
-		return tasks.Result{Changes: res.Changes, Summary: kit.Summary(res.Changes)}, nil
+		return tasks.Result{Changes: res.Changes, Summary: kit.Summary(res.Changes), Install: len(res.Changes) > 0}, nil
 	})
 }
 
@@ -160,7 +182,7 @@ func (au *authoring) submitVersions(q app.VersionsRequest) {
 		if len(res.Dropped) > 0 {
 			summary += "; dropped " + strings.Join(res.Dropped, ", ")
 		}
-		return tasks.Result{Changes: res.Changes, Summary: summary}, nil
+		return tasks.Result{Changes: res.Changes, Summary: summary, Install: len(res.Changes) > 0 || len(res.Dropped) > 0}, nil
 	})
 }
 
@@ -175,7 +197,7 @@ func (au *authoring) submitPin(key string, unpin bool) {
 		if unpin {
 			summary = key + " can be updated again"
 		}
-		return tasks.Result{Changes: res.Changes, Summary: summary}, nil
+		return tasks.Result{Changes: res.Changes, Summary: summary, Install: true}, nil
 	})
 }
 
@@ -188,10 +210,12 @@ func (au *authoring) submitPair(key string) {
 			return tasks.Result{}, err
 		}
 		summary := "pairing of " + key + " unchanged"
+		changed := false
 		for _, p := range res.Entries {
 			summary = fmt.Sprintf("%s: pairing %s", p.Key, p.To)
+			changed = changed || p.From != p.To
 		}
-		return tasks.Result{Summary: summary}, nil
+		return tasks.Result{Summary: summary, Install: changed}, nil
 	})
 }
 
@@ -207,7 +231,7 @@ func (au *authoring) submitEditEntry(q app.EditEntryRequest) {
 		if !res.Changed {
 			summary = "settings of " + q.Key + " were as they are"
 		}
-		return tasks.Result{Changes: res.Changes, Summary: summary}, nil
+		return tasks.Result{Changes: res.Changes, Summary: summary, Install: res.Changed}, nil
 	})
 }
 
@@ -291,9 +315,31 @@ func pinnable(e app.ListEntry) bool {
 	return e.Locked && e.Source != model.URL && e.Source != model.Local
 }
 
+func splitKeys(s string) []string {
+	if s == "" {
+		return nil
+	}
+	return strings.Split(s, "\x00")
+}
+
+func joinKeys(keys []string) string { return strings.Join(keys, "\x00") }
+
 // updateEntry asks about updating one entry, or the whole pack for "".
 func (au *authoring) updateEntry(key string) {
-	au.updateKey.Set(key)
+	if key == "" {
+		au.updateKeys.Set("")
+	} else {
+		au.updateKeys.Set(key)
+	}
+	au.updateOpen.Set(true)
+}
+
+// updateEntries asks about updating selected entries.
+func (au *authoring) updateEntries(keys []string) {
+	if len(keys) == 0 {
+		return
+	}
+	au.updateKeys.Set(joinKeys(keys))
 	au.updateOpen.Set(true)
 }
 
@@ -339,7 +385,7 @@ func (au *authoring) entryItems(m *ui.Menu, e app.ListEntry) {
 	}
 	if editable(e) {
 		m.Separator()
-		m.Item("Remove…").Danger().OnClick(func() { au.removeKey.Set(e.Key) })
+		m.Item("Remove…").Danger().OnClick(func() { au.askRemove([]string{e.Key}) })
 	}
 }
 
@@ -352,22 +398,67 @@ func (au *authoring) nameOf(key string) string {
 	return key
 }
 
-// removeDialog asks before it takes an entry out.
+func (au *authoring) askRemove(keys []string) {
+	if len(keys) == 0 {
+		return
+	}
+	au.removeKeys.Set(strings.Join(keys, "\x00"))
+	au.removeOpen.Set(true)
+}
+
+// removeDialog asks before it takes entries out.
 func (au *authoring) removeDialog() {
-	ui.DialogFor(au.removeKey, func(key string, panel ui.Element) {
+	ui.Dialog(au.removeOpen, func(panel ui.Element) {
 		panel.Style(s.Width(440))
+		keys := splitKeys(au.removeKeys.Peek())
 		ui.Column().Style(s.Gap(12)).Children(func() {
-			kit.DialogTitle("Remove " + au.nameOf(key) + "?")
-			ui.Text("It leaves packdex.toml, with the dependencies that nothing else needs. The game folder is not touched until the next install.").Style(s.TextColor(s.Palette.TextMuted))
+			kit.DialogTitle(removeTitle(au.nameOf, keys))
+			ui.Text(removeBody(keys)).Style(s.TextColor(s.Palette.TextMuted))
+			if len(keys) > 1 {
+				ui.Text(strings.Join(mapNames(au.nameOf, keys), ", ")).Style(kit.Size(kit.Caption), s.TextColor(s.Palette.TextMuted))
+			}
 			ui.Row().Style(s.Gap(8), s.Justify(s.End)).Children(func() {
-				ui.Button("Cancel").OnClick(func() { au.removeKey.Set("") })
-				kit.DangerButton("Remove").OnClick(func() {
-					au.removeKey.Set("")
-					au.submitRemove(key)
+				ui.Button("Cancel").OnClick(func() { au.removeOpen.Set(false) })
+				kit.DangerButton(removeButton(keys)).OnClick(func() {
+					toRemove := splitKeys(au.removeKeys.Peek())
+					au.removeOpen.Set(false)
+					if au.afterRemove != nil {
+						au.afterRemove(toRemove)
+					}
+					au.submitRemove(toRemove)
 				})
 			})
 		})
 	})
+}
+
+func removeTitle(nameOf func(string) string, keys []string) string {
+	if len(keys) == 1 {
+		return "Remove " + nameOf(keys[0]) + "?"
+	}
+	return fmt.Sprintf("Remove %d entries?", len(keys))
+}
+
+func removeBody(keys []string) string {
+	if len(keys) == 1 {
+		return "It leaves packdex.toml and removes it from the game folder after confirmation, with the dependencies that nothing else needs."
+	}
+	return "They leave packdex.toml and are removed from the game folder after confirmation, with the dependencies that nothing else needs."
+}
+
+func removeButton(keys []string) string {
+	if len(keys) == 1 {
+		return "Remove"
+	}
+	return fmt.Sprintf("Remove %d", len(keys))
+}
+
+func mapNames(nameOf func(string) string, keys []string) []string {
+	out := make([]string, 0, len(keys))
+	for _, k := range keys {
+		out = append(out, nameOf(k))
+	}
+	return out
 }
 
 // The choices of the settings of an entry, and the settings they stand for.

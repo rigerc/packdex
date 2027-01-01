@@ -22,10 +22,20 @@ const searchPageSize = 20
 // searchKey is one request for results: what to look for, which page of it, and
 // a number that asks again for the same words.
 type searchKey struct {
-	Query string
-	Type  string
-	Page  int
-	Again int
+	Query  string
+	Type   string
+	Source string
+	Page   int
+	Again  int
+}
+
+var addSources = []string{"all", string(model.Modrinth), string(model.CurseForge), string(model.GitHub)}
+
+func addSourceLabel(choice string) string {
+	if choice == "all" {
+		return "All sources"
+	}
+	return sourceLabel(model.Source(choice))
 }
 
 // searchPage answers a searchKey.
@@ -115,7 +125,8 @@ func (au *authoring) addDialog() {
 		panel.Style(s.Width(720), s.MaxWidth(s.Fill))
 		query := ui.NewSignal("")
 		kind := ui.NewSignal(addTypes[0])
-		search := ui.NewSignal(searchKey{Type: addTypes[0]})
+		source := ui.NewSignal(addSources[0])
+		search := ui.NewSignal(searchKey{Type: addTypes[0], Source: addSources[0]})
 		hits := ui.NewSignalFunc[[]app.SearchHit](nil, nil)
 		more := ui.NewSignal(false)
 		chosen := ui.NewSet[string]()
@@ -124,8 +135,12 @@ func (au *authoring) addDialog() {
 			if au.a.Engine == nil {
 				return searchPage{Key: k}, nil
 			}
+			src := model.Source(k.Source)
+			if k.Source == "all" {
+				src = ""
+			}
 			res, err := au.a.Engine.Search(ctx, au.dir, app.SearchOptions{
-				Query: k.Query, Type: typeOfChoice(k.Type), Limit: searchPageSize, Offset: k.Page * searchPageSize,
+				Query: k.Query, Type: typeOfChoice(k.Type), Source: src, Limit: searchPageSize, Offset: k.Page * searchPageSize,
 			})
 			return searchPage{Key: k, Hits: res.Hits, Err: err}, nil
 		})
@@ -149,10 +164,15 @@ func (au *authoring) addDialog() {
 			chosen.Clear()
 			more.Set(false)
 			prev := search.Peek()
-			search.Set(searchKey{Query: strings.TrimSpace(query.Get()), Type: kind.Get(), Again: prev.Again + 1})
+			search.Set(searchKey{Query: strings.TrimSpace(query.Get()), Type: kind.Get(), Source: source.Get(), Again: prev.Again + 1})
 		}
 		ui.Watch(kind.Get, func(k, _ string) {
 			if k != search.Peek().Type {
+				look()
+			}
+		})
+		ui.Watch(source.Get, func(v, _ string) {
+			if v != search.Peek().Source {
 				look()
 			}
 		})
@@ -165,7 +185,7 @@ func (au *authoring) addDialog() {
 				return addPreview{Key: k}, nil
 			}
 			res, warnings, err := au.a.Engine.Add(ctx, au.dir, app.AddOptions{
-				Refs: strings.Split(k.Refs, "\x00"), Type: typeOfChoice(k.Type), DryRun: true,
+				Refs: strings.Split(k.Refs, "\x00"), Type: typeOfChoice(k.Type), DryRun: true, Force: true,
 			})
 			return addPreview{Key: k, Result: res, Warnings: warnings, Err: err}, nil
 		})
@@ -178,10 +198,11 @@ func (au *authoring) addDialog() {
 		}
 
 		ui.Column().Style(s.Gap(10), s.Width(s.Fill)).Children(func() {
-			kit.DialogTitle("Add to " + au.name)
+			kit.DialogTitle("Add to " + au.name())
 			ui.Row().Style(s.Gap(8), s.Align(s.End), s.Width(s.Fill)).Children(func() {
-				ui.SearchField(query).Placeholder("Search Modrinth and CurseForge").OnSubmit(look).Label("Search").Style(s.Width(s.Fill))
+				ui.SearchField(query).Placeholder("Search projects").OnSubmit(look).Label("Search").Style(s.Width(s.Fill))
 				ui.SelectNamed(kind, addTypes, addTypeLabel).Label("Type")
+				ui.SelectNamed(source, addSources, addSourceLabel).Label("Source")
 				ui.Button("Search").OnClick(look)
 			})
 			// A search shows on a line that is there anyway, so that it does not move
