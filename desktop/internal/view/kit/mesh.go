@@ -204,13 +204,10 @@ func (m mesh) header(p *ui.Painter, r ui.Rect) {
 // HeroPlay is the main button of a header, which plays or stops. It is white, for
 // the accent would be lost on a mesh with green in it.
 func HeroPlay(icon *ui.SVG, label string) ui.Element {
-	return ui.Button("").Label(label).Style(
+	return WithIcon(ui.Button(""), icon, label).Style(
 		s.Background(s.Hex("#ffffff")), s.TextColor(s.Hex("#15181e")), s.BorderWidth(0), s.FontWeight(s.Semibold), s.Padding(8, 18),
 		s.Hover(s.Background(s.Hex("#e9ebee"))), s.Pressed(s.Background(s.Hex("#d3d7de"))),
-	).Children(func() {
-		ui.Icon(icon)
-		ui.Text(label).Style(s.NoWrap(true))
-	})
+	)
 }
 
 // HeroButton is another button of a header, without a look that competes. Its

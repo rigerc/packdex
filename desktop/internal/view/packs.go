@@ -117,7 +117,7 @@ func (a *App) noPackMatches() {
 func (a *App) hasPacks() bool { return len(a.Library.Packs.Get()) > 0 }
 
 func (a *App) addFolderButton() {
-	ui.PrimaryButton("Add folder…").OnClick(a.addFolder)
+	kit.WithIcon(ui.PrimaryButton(""), kit.IconFolderPlus, "Add folder…").OnClick(a.addFolder)
 }
 
 // libraryActions are the controls beside the title of the library. Without packs
@@ -224,10 +224,7 @@ func (a *App) packButtons(l *launch, p library.PackInfo) {
 		if icon != kit.IconPlay {
 			kind = ui.Button[string]
 		}
-		return kind("").Label(label).OnClick(do).Children(func() {
-			ui.Icon(icon)
-			ui.Text(label).Style(s.NoWrap(true))
-		})
+		return kit.WithIcon(kind(""), icon, label).OnClick(do)
 	}
 	ui.Show(func() bool { return a.running.Has(p.Dir) }, func() {
 		button(kit.IconStop, "Stop", func() { a.stopGame(p.Dir, p.DisplayName()) })

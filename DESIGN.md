@@ -106,6 +106,10 @@ Controls have 8px corners, cards and panels 12px. Meshes are cut by the corners 
 - **Notice:** `kit.ErrorBlock`, with its button inside the block.
 - **Brand:** the cube of `assets/icon.svg` in its own colors, 20px with the name at the top of the sidebar, and 64px on the
   first screen of a new user. Nowhere else in the window.
+- **Icons:** Lucide, 24px grid and 2px round lines, in the color of the text (`kit/icons.go`). Play and stop are filled, and
+  the check of a small box is bolder. One picture has one meaning: the grid is the library, the open box an empty pack.
+- **Buttons:** an icon goes before the words of what plays, stops, adds or updates. Others, as Cancel, Save and Dismiss, are
+  words alone, and so are tabs, filters and menus. Only More and Close are an icon alone, with a label and a tooltip.
 - **Sidebar item:** a 16px mesh or icon and a label. Chosen: pressed surface. With the keyboard: a focus ring as well.
 - **Pack header:** name in Display, versions, state, white Play, and a dark translucent More.
 

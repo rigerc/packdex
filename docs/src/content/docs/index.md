@@ -96,6 +96,9 @@ The repository began as a CLI template. Its quality tooling was adapted from
 that BSD-2-Clause license is kept in
 [`third_party/go-agentic-template/LICENSE`](https://github.com/rigerc/packdex/blob/main/third_party/go-agentic-template/LICENSE).
 
+The icons in the desktop app are from [Lucide](https://lucide.dev); their license is
+in [`third_party/lucide/LICENSE`](https://github.com/rigerc/packdex/blob/main/third_party/lucide/LICENSE).
+
 ## License
 
 MIT, see [LICENSE](https://github.com/rigerc/packdex/blob/main/LICENSE).
