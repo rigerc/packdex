@@ -112,7 +112,7 @@ func (a *App) contentScreen(l *launch, game *ui.Async[gameInfo]) {
 	ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.MinHeight(0), s.Padding(8, 8, 8, 0)).Children(func() {
 		ui.Column().Style(panel).Children(func() {
 			c.banner(l)
-			a.problemBanner()
+			a.problemBanner(s.Padding(12, 16, 4, 16))
 			// What cannot be read cannot be changed either.
 			ui.Show(func() bool {
 				_ = a.Library.Packs.Get()
@@ -136,7 +136,7 @@ func (c *content) crashStrip() {
 	}
 	ui.Show(unseen, func() {
 		ui.Row().Style(s.Width(s.Fill), s.Padding(10, 16, 0, 16), s.Gap(8), s.Align(s.Center), s.Shrink(0)).Children(func() {
-			ui.Icon(kit.IconWarning).Style(s.Width(18), s.Height(18), s.Shrink(0), s.TextColor(s.Palette.Danger))
+			ui.Icon(kit.IconWarning).Style(s.Width(kit.Scaled(18)), s.Height(kit.Scaled(18)), s.Shrink(0), s.TextColor(s.Palette.Danger))
 			ui.Text(func() string { return crashLine(a.crashes.Get()[c.dir]) }).
 				Style(s.Grow(1), s.MinWidth(0), s.MaxLines(2), s.TextColor(s.Palette.Danger)).TooltipTruncated()
 			ui.Button("See why").OnClick(func() { c.tab.Set(tabGame) })
@@ -315,11 +315,14 @@ func (c *content) entries() {
 	}
 	ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.MinHeight(0)).Children(func() {
 		ui.Row().Style(s.Width(s.Fill), s.Padding(4, 8, 4, 16), s.Align(s.Center), s.Shrink(0)).Children(func() {
-			ui.Text(func() string { return countLine(len(shown.Get()), all) }).Style(kit.Size(kit.Caption), kit.Muted, s.SingleLine(true))
+			ui.Text(func() string { return countLine(len(shown.Get()), all, "entry", "entries") }).Style(kit.Size(kit.Caption), kit.Muted, s.SingleLine(true))
 			ui.Spacer()
 			ui.Button("").Label("Sort").Tooltip("Sort").
 				Style(kit.Size(kit.Caption), kit.Muted, s.Background(s.Palette.Background), s.BorderWidth(0), s.Padding(2, 8), s.Hover(s.Background(s.Palette.Surface))).
-				Children(func() { ui.Text(func() string { return "Sorted by " + c.order.Get() + " ▾" }).Style(s.NoWrap(true)) }).
+				Children(func() {
+					ui.Text(func() string { return "Sorted by " + c.order.Get() }).Style(s.NoWrap(true))
+					ui.Icon(kit.IconChevronDown).Style(s.Width(kit.Scaled(12)), s.Height(kit.Scaled(12)), s.Shrink(0))
+				}).
 				Menu(func(m *ui.Menu) {
 					for _, by := range entryOrders {
 						m.Item("By " + by).Checked(c.order.Peek() == by).OnClick(func() { c.order.Set(by) })
@@ -357,16 +360,16 @@ func (c *content) noMatch() {
 	})
 }
 
-// countLine says how many entries show, and of how many.
-func countLine(shown, all int) string {
-	switch {
-	case shown != all:
-		return fmt.Sprintf("%d of %d entries", shown, all)
-	case all == 1:
-		return "1 entry"
-	default:
-		return fmt.Sprintf("%d entries", all)
+// countLine says how many things show, and of how many.
+func countLine(shown, all int, one, many string) string {
+	what := many
+	if all == 1 {
+		what = one
 	}
+	if shown != all {
+		return fmt.Sprintf("%d of %d %s", shown, all, what)
+	}
+	return fmt.Sprintf("%d %s", all, what)
 }
 
 // The columns of an entry after its name, at the usual text size, and the width
@@ -382,11 +385,11 @@ const (
 func (c *content) row(e app.ListEntry, r ui.ListRow) {
 	r.Element().ContextMenu(func(m *ui.Menu) { c.au.entryItems(m, e) })
 	win := ui.Current()
-	columns := ui.NewMemo(func() bool { return win.Size().Get().Width >= columnEntries*textScale(win) })
+	columns := ui.NewMemo(func() bool { return win.Size().Get().Width >= columnEntries*kit.TextScale(win) })
 	line := func(style ...s.Attr) {
 		ui.Text(entryLine(e)).Style(kit.Size(kit.Caption), kit.Muted, s.SingleLine(true)).Style(style...).TooltipTruncated()
 	}
-	scaled := func(width float32) func() float32 { return func() float32 { return width * textScale(win) } }
+	scaled := func(width float32) func() float32 { return func() float32 { return width * kit.TextScale(win) } }
 	ui.Row().Style(s.Width(s.Fill), s.Padding(6, 16), s.Gap(10), s.Align(s.Center)).Children(func() {
 		kit.Letter(entryName(e), 24)
 		ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(1)).Children(func() {

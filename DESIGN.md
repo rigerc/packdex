@@ -83,7 +83,7 @@ versions do not. Only the game log is monospace.
 
 - A sidebar of 200 to 232px on the mesh, and the screen at its right.
 - The library and the activity are on the mesh, with solid cards. An open pack is one panel, 8px from the window's edge.
-- Cards are at least 272px wide and 192px high, 84px of it mesh. Entries are one line; with large text in a small window, two.
+- Cards are at least 272px wide and 192px high, 84px of it mesh; larger text makes them higher. Entries are one line; with large text in a small window, two.
 - From 1040px the details of an entry are beside the list, below that under it. The smallest window is 860x560.
 
 ## Elevation & Depth
@@ -99,7 +99,11 @@ Controls have 8px corners, cards and panels 12px. Meshes are cut by the corners 
 - **Mesh:** a deep base and three lights that fall off as a bell. Full strength on cards and tiles, 0.2 behind the window
   (0.18 by day), and darkened under the text of a header.
 - **Backdrop:** takes the mesh of the open pack, and fades in 220ms. It jumps with reduced motion and is plain with high contrast.
-- **Pack card:** mesh, name, versions, state, then Play and More.
+- **Pack card:** mesh, name, versions, state, then Play and More. Chosen: a stronger neutral border, and a focus ring while
+  the keys are on it.
+- **Chosen row:** pressed surface, in lists and in the table. Set it, for the toolkit's own is the accent.
+- **Dialog field:** `kit.Field`, whose help and error grow with the text of the user.
+- **Notice:** `kit.ErrorBlock`, with its button inside the block.
 - **Sidebar item:** a 16px mesh or icon and a label. Chosen: pressed surface. With the keyboard: a focus ring as well.
 - **Pack header:** name in Display, versions, state, white Play, and a dark translucent More.
 

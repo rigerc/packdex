@@ -263,10 +263,7 @@ func (a *App) gameState(info gameInfo) {
 		kit.ErrorBlock(func() kit.Problem { return kit.ProblemOf(info.Err) })
 	case st.Running:
 		card(func() {
-			ui.Row().Style(s.Width(s.Fill), s.Gap(8), s.Align(s.Center), s.Wrap(true)).Children(func() {
-				kit.Status(kit.Active, "Running")
-				ui.Text("The game is running").Style(kit.Size(kit.Section), s.FontWeight(s.Semibold))
-			})
+			ui.Text("The game is running").Style(kit.Size(kit.Section), s.FontWeight(s.Semibold))
 			if !st.Started.IsZero() {
 				ui.Text("Since " + st.Started.Local().Format(timeLayout)).Style(kit.Muted)
 			}
@@ -291,7 +288,7 @@ func (a *App) gameState(info gameInfo) {
 func (a *App) gameFailed(st app.GameStatusResult) {
 	card(func() {
 		ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
-			ui.Icon(kit.IconWarning).Style(s.Width(20), s.Height(20), s.TextColor(s.Palette.Danger))
+			ui.Icon(kit.IconWarning).Style(s.Width(kit.Scaled(20)), s.Height(kit.Scaled(20)), s.TextColor(s.Palette.Danger))
 			ui.Text("The last game did not end well").Style(kit.Size(kit.Section), s.FontWeight(s.Semibold)).Role(ui.RoleHeading)
 		})
 		for _, r := range st.Reasons {
@@ -332,7 +329,7 @@ func (a *App) gameLog(info func() gameInfo) {
 				ui.Button("Open log").OnClick(func() { a.openPath(info().Status.Log) })
 			})
 			ui.ScrollView().FollowEnd().Style(
-				s.Width(s.Fill), s.MaxHeight(room(430, 140, 480)), s.Padding(10), s.Background(s.Palette.Surface), s.Radius(6),
+				s.Width(s.Fill), s.MaxHeight(room(430, 140, 480)), s.Padding(10), s.Background(s.Palette.Surface), s.Radius(8),
 			).Label("Game log").Children(func() {
 				ui.Text(text).Style(s.Font("monospace"), kit.Size(kit.Caption)).Selectable()
 			})

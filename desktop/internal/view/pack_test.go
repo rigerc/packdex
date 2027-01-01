@@ -125,7 +125,7 @@ func TestListOfAPackFiltersSortsAndComesBack(t *testing.T) {
 		t.Error("not by name at first")
 	}
 	w.choose("Sort", "By what you added")
-	w.wait("Sorted by what you added ▾")
+	w.wait("Sorted by what you added")
 	if top("Balm") < top("Create") {
 		t.Error("a dependency is before what the user added")
 	}

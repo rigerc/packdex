@@ -31,18 +31,24 @@ func ProblemOf(err error) Problem {
 	return p
 }
 
-// ErrorBlock shows a problem, and follows it.
-func ErrorBlock(problem func() Problem) {
+// ErrorBlock shows a problem, and follows it. What actions adds is beside it, as
+// the button that dismisses it.
+func ErrorBlock(problem func() Problem, actions ...func()) {
 	part := func(text func(Problem) string, style ...s.Attr) {
 		get := func() string { return text(problem()) }
 		ui.Show(func() bool { return get() != "" }, func() { ui.Text(get).Style(style...) })
 	}
-	ui.Column().Style(
-		s.Width(s.Fill), s.Padding(10), s.Gap(4), s.Background(s.Palette.Surface),
-		s.BorderWidth(1), s.BorderColor(s.Palette.Border), s.Radius(6),
+	ui.Row().Style(
+		s.Width(s.Fill), s.Padding(10, 12), s.Gap(12), s.Align(s.Center), s.Background(s.Palette.Surface),
+		s.BorderWidth(1), s.BorderColor(s.Palette.Border), s.Radius(8), s.Shrink(0),
 	).Children(func() {
-		part(func(p Problem) string { return p.Message }, s.TextColor(s.Palette.Danger))
-		part(func(p Problem) string { return p.Entries }, Size(Caption))
-		part(func(p Problem) string { return p.Hint }, Size(Caption), s.TextColor(s.Palette.TextMuted))
+		ui.Column().Style(s.Grow(1), s.Width(0), s.MinWidth(0), s.Gap(4)).Children(func() {
+			part(func(p Problem) string { return p.Message }, s.TextColor(s.Palette.Danger))
+			part(func(p Problem) string { return p.Entries }, Size(Caption))
+			part(func(p Problem) string { return p.Hint }, Size(Caption), Muted)
+		})
+		for _, action := range actions {
+			action()
+		}
 	})
 }

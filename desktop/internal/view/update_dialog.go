@@ -39,10 +39,14 @@ func (au *authoring) updateDialog() {
 			res, warnings, err := au.a.Engine.Update(ctx, au.dir, keys, true, false)
 			return updateCheck{Result: res, Warnings: warnings, Err: err}, nil
 		})
+		title := au.name
+		if key != "" {
+			title = au.nameOf(key)
+		}
 		count := func() int { return len(check.Get().Result.Changes) }
 
 		ui.Column().Style(s.Gap(10), s.Width(s.Fill)).Children(func() {
-			kit.DialogTitle("Update " + valueOr(key, au.name))
+			kit.DialogTitle("Update " + title)
 			ui.Loading(func() { kit.Busy("Looking for updates…") }, func() {
 				ui.Dynamic(func() {
 					c := check.Get()
@@ -55,11 +59,11 @@ func (au *authoring) updateDialog() {
 							ui.Show(len(c.Result.Changes) == 0, func() {
 								ui.Text("Everything is up to date.").Style(s.TextColor(s.Palette.TextMuted))
 							}, func() {
-								ui.Text("These move to their newest files").Style(s.FontWeight(s.Bold))
+								ui.Text("These move to their newest files").Style(s.FontWeight(s.Semibold))
 								kit.ChangeList(func() []app.Change { return c.Result.Changes })
 							})
 							for _, sk := range c.Result.Skipped {
-								ui.Text(sk.Key+" stays: "+sk.Reason).Style(kit.Size(kit.Caption), s.TextColor(s.Palette.TextMuted))
+								ui.Text(au.nameOf(sk.Key)+" stays: "+sk.Reason).Style(kit.Size(kit.Caption), s.TextColor(s.Palette.TextMuted))
 							}
 							for _, w := range c.Warnings {
 								ui.Text(w.Message).Style(kit.Size(kit.Caption), s.TextColor(s.Palette.Warning))
@@ -73,18 +77,21 @@ func (au *authoring) updateDialog() {
 					au.updateOpen.Set(false)
 					au.versionsOpen.Set(true)
 				})
-				ui.Spacer()
-				ui.Button("Close").OnClick(func() { au.updateOpen.Set(false) })
-				ui.PrimaryButton(func() string { return withCount("Update", count()) }).Disabled(func() bool {
-					c := check.Get()
-					return c.Err != nil || len(c.Result.Changes) == 0
-				}).OnClick(func() {
-					c := check.Peek()
-					if c.Err != nil || len(c.Result.Changes) == 0 {
-						return
-					}
-					au.updateOpen.Set(false)
-					au.submitUpdate(keys)
+				// Together, and at the end of the line also when large text puts them on
+				// one of their own.
+				ui.Row().Style(s.Grow(1), s.Shrink(0), s.Gap(8), s.Justify(s.End)).Children(func() {
+					ui.Button("Close").OnClick(func() { au.updateOpen.Set(false) })
+					ui.PrimaryButton(func() string { return withCount("Update", count()) }).Disabled(func() bool {
+						c := check.Get()
+						return c.Err != nil || len(c.Result.Changes) == 0
+					}).OnClick(func() {
+						c := check.Peek()
+						if c.Err != nil || len(c.Result.Changes) == 0 {
+							return
+						}
+						au.updateOpen.Set(false)
+						au.submitUpdate(keys)
+					})
 				})
 			})
 		})
@@ -210,8 +217,10 @@ func (au *authoring) versionsDialog() {
 				})
 			})
 			ui.Checkbox(drop, "Drop entries that have no file for the new versions")
-			ui.Button("Check what this does").OnClick(func() {
-				ask.Set(versionsKey{Minecraft: minecraft.Get(), Loader: loader.Get(), Drop: drop.Get(), Again: ask.Peek().Again + 1})
+			ui.Row().Children(func() {
+				ui.Button("Check what this does").OnClick(func() {
+					ask.Set(versionsKey{Minecraft: minecraft.Get(), Loader: loader.Get(), Drop: drop.Get(), Again: ask.Peek().Again + 1})
+				})
 			})
 
 			ui.Dynamic(func() {
@@ -248,10 +257,10 @@ func (au *authoring) versionsResult(c versionsCheck, asked func() versionsKey) {
 	ui.ScrollView().Style(s.Width(s.Fill), s.MaxHeight(room(430, 80, 240))).Children(func() {
 		ui.Column().Style(s.Width(s.Fill), s.Gap(6)).Children(func() {
 			if r.Minecraft.From != r.Minecraft.To {
-				ui.Text("Minecraft " + r.Minecraft.From + " → " + r.Minecraft.To).Style(s.FontWeight(s.Bold))
+				ui.Text("Minecraft " + r.Minecraft.From + " → " + r.Minecraft.To).Style(s.FontWeight(s.Semibold))
 			}
 			if r.Loader.From != r.Loader.To {
-				ui.Text(loaderName(r.LoaderName) + " " + r.Loader.From + " → " + r.Loader.To).Style(s.FontWeight(s.Bold))
+				ui.Text(loaderName(r.LoaderName) + " " + r.Loader.From + " → " + r.Loader.To).Style(s.FontWeight(s.Semibold))
 			}
 			if c.Err != nil {
 				kit.ErrorBlock(func() kit.Problem { return kit.ProblemOf(c.Err) })
@@ -259,7 +268,7 @@ func (au *authoring) versionsResult(c versionsCheck, asked func() versionsKey) {
 				ui.Text("The pack is at these versions already.").Style(s.TextColor(s.Palette.TextMuted))
 			}
 			for _, b := range r.Blocked {
-				ui.Text(fmt.Sprintf("In the way: %s (%s): %s", b.Key, b.Kind, b.Reason)).Style(kit.Size(kit.Caption), s.TextColor(s.Palette.Warning))
+				ui.Text(fmt.Sprintf("In the way: %s (%s): %s", au.nameOf(b.Key), b.Kind, b.Reason)).Style(kit.Size(kit.Caption), s.TextColor(s.Palette.Warning))
 			}
 			if len(r.Dropped) > 0 {
 				ui.Text("Dropped: "+strings.Join(slices.Clone(r.Dropped), ", ")).Style(kit.Size(kit.Caption), s.TextColor(s.Palette.Danger))

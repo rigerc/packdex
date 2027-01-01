@@ -50,7 +50,7 @@ func Status(tone Tone, text string) ui.Element {
 func Empty(icon *ui.SVG, title, explain string, more func()) {
 	ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Align(s.Center), s.Justify(s.Center), s.Gap(8), s.Padding(24)).Children(func() {
 		ui.Icon(icon).Style(s.Width(36), s.Height(36), Muted)
-		ui.Text(title).Style(Size(Title), s.FontWeight(s.Semibold)).Role(ui.RoleHeading)
+		ui.Text(title).Style(Size(Title), s.FontWeight(s.Bold)).Role(ui.RoleHeading)
 		ui.Text(explain).Style(Muted, s.MaxWidth(420), s.TextAlign(s.Center))
 		if more != nil {
 			ui.Column().Style(s.Padding(8, 0, 0, 0)).Children(more)

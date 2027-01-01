@@ -86,8 +86,8 @@ func (m mesh) glow(p *ui.Painter, r ui.Rect, radius, strength float32) {
 // Tile is the mesh of a pack as a small square.
 func Tile(name string, side float32) ui.Element {
 	m := meshOf(name)
-	return ui.Box().Style(s.Width(side), s.Height(side), s.Shrink(0)).AccessHidden(true).Draw(func(p *ui.Painter, r ui.Rect) {
-		m.paint(p, r, side/4)
+	return ui.Box().Style(s.Width(Scaled(side)), s.Height(Scaled(side)), s.Shrink(0)).AccessHidden(true).Draw(func(p *ui.Painter, r ui.Rect) {
+		m.paint(p, r, r.W/4)
 	})
 }
 
@@ -140,7 +140,8 @@ func Backdrop(el ui.Element, name func() string) ui.Element {
 	})
 }
 
-// The room that the mark before the label of an item of the sidebar takes.
+// The room that the mark before the label of an item of the sidebar takes, at the
+// usual text size.
 const (
 	sidebarMark   = 16
 	sidebarStart  = 8
@@ -156,21 +157,23 @@ func sidebarItem(item ui.Element, chosen, focused func() bool, mark func(*ui.Pai
 		_ = ring.Get()
 		item.Repaint()
 	})
+	c := ui.Current()
 	return item.Style(
-		s.PaddingLeft(sidebarStart+sidebarMark+8),
+		s.PaddingLeft(func() float32 { return sidebarStart + sidebarMark*TextScale(c) + 8 }),
 		s.When(chosen, s.Background(s.Palette.SurfacePressed), s.TextColor(s.Palette.Text), s.Hover(s.Background(s.Palette.SurfacePressed))),
 	).Draw(func(p *ui.Painter, r ui.Rect) {
 		if ring.Peek() {
 			p.FocusRing(r, sidebarRadius)
 		}
-		mark(p, ui.Rect{X: r.X + sidebarStart, Y: r.Y + (r.H-sidebarMark)/2, W: sidebarMark, H: sidebarMark})
+		side := sidebarMark * textScaleOf(p.Theme())
+		mark(p, ui.Rect{X: r.X + sidebarStart, Y: r.Y + (r.H-side)/2, W: side, H: side})
 	})
 }
 
 // SidebarTile puts the mesh of a pack before the label of its item.
 func SidebarTile(item ui.Element, name string, chosen, focused func() bool) ui.Element {
 	m := meshOf(name)
-	return sidebarItem(item, chosen, focused, func(p *ui.Painter, r ui.Rect) { m.paint(p, r, 4) })
+	return sidebarItem(item, chosen, focused, func(p *ui.Painter, r ui.Rect) { m.paint(p, r, r.W/4) })
 }
 
 // SidebarIcon puts an icon before the label of an item.
@@ -229,9 +232,9 @@ func Letter(name string, side float32) ui.Element {
 		}
 	}
 	return ui.Column().Style(
-		s.Width(side), s.Height(side), s.Shrink(0), s.Radius(side/4), s.Background(s.Palette.SurfaceHover), s.TextColor(s.Palette.TextMuted),
+		s.Width(Scaled(side)), s.Height(Scaled(side)), s.Shrink(0), s.Radius(side/4), s.Background(s.Palette.SurfaceHover), s.TextColor(s.Palette.TextMuted),
 		s.Align(s.Center), s.Justify(s.Center),
 	).AccessHidden(true).Children(func() {
-		ui.Text(first).Style(s.FontSize(side*0.5), s.FontWeight(s.Semibold))
+		ui.Text(first).Style(s.FontSize(Scaled(side*0.5)), s.FontWeight(s.Semibold))
 	})
 }

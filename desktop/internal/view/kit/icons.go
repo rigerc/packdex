@@ -33,19 +33,23 @@ var checkSVG []byte
 //go:embed icons/close.svg
 var closeSVG []byte
 
+//go:embed icons/chevron-down.svg
+var chevronDownSVG []byte
+
 //go:embed icons/more.svg
 var moreSVG []byte
 
 // The icons of the app. They take the color of the text around them.
 var (
-	IconPacks    = ui.MustParseSVG(packsSVG)
-	IconActivity = ui.MustParseSVG(activitySVG)
-	IconGame     = ui.MustParseSVG(gameSVG)
-	IconFolder   = ui.MustParseSVG(folderSVG)
-	IconWarning  = ui.MustParseSVG(warningSVG)
-	IconPlay     = ui.MustParseSVG(playSVG)
-	IconStop     = ui.MustParseSVG(stopSVG)
-	IconCheck    = ui.MustParseSVG(checkSVG)
-	IconClose    = ui.MustParseSVG(closeSVG)
-	IconMore     = ui.MustParseSVG(moreSVG)
+	IconPacks       = ui.MustParseSVG(packsSVG)
+	IconActivity    = ui.MustParseSVG(activitySVG)
+	IconGame        = ui.MustParseSVG(gameSVG)
+	IconFolder      = ui.MustParseSVG(folderSVG)
+	IconWarning     = ui.MustParseSVG(warningSVG)
+	IconPlay        = ui.MustParseSVG(playSVG)
+	IconStop        = ui.MustParseSVG(stopSVG)
+	IconCheck       = ui.MustParseSVG(checkSVG)
+	IconClose       = ui.MustParseSVG(closeSVG)
+	IconChevronDown = ui.MustParseSVG(chevronDownSVG)
+	IconMore        = ui.MustParseSVG(moreSVG)
 )

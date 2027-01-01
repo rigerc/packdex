@@ -132,6 +132,9 @@ func (au *authoring) addDialog() {
 		ui.WatchFunc(page.Get, func(p, _ searchPage) {
 			if p.Err != nil {
 				more.Set(false)
+				if p.Key.Page == 0 {
+					hits.Set(nil) // they answer another question, maybe of another type
+				}
 				return
 			}
 			if p.Key.Page == 0 {
@@ -181,46 +184,56 @@ func (au *authoring) addDialog() {
 				ui.SelectNamed(kind, addTypes, addTypeLabel).Label("Type")
 				ui.Button("Search").OnClick(look)
 			})
-			ui.Text(func() string {
-				ov := au.overview()
-				return "Results fit Minecraft " + ov.Minecraft + valueOr(loaderSuffix(ov, kind.Get()), "")
-			}).Style(kit.Size(kit.Caption), s.TextColor(s.Palette.TextMuted))
-
-			ui.Loading(func() { kit.Busy("Searching…") }, func() {
-				ui.Dynamic(func() {
-					p := page.Get()
-					switch {
-					case p.Key != search.Get():
-						kit.Busy("Searching…")
-					case p.Err != nil:
-						kit.ErrorBlock(func() kit.Problem { return kit.ProblemOf(p.Err) })
-					case len(hits.Get()) == 0:
-						ui.Text("Nothing found.").Style(s.TextColor(s.Palette.TextMuted))
-					}
+			// A search shows on a line that is there anyway, so that it does not move
+			// the results.
+			ui.Row().Style(s.Width(s.Fill), s.MinHeight(kit.Scaled(20)), s.Gap(8), s.Align(s.Center)).Children(func() {
+				ui.Text(func() string {
+					ov := au.overview()
+					return "Results fit Minecraft " + ov.Minecraft + valueOr(loaderSuffix(ov, kind.Get()), "")
+				}).Style(kit.Size(kit.Caption), kit.Muted)
+				ui.Spacer()
+				ui.Loading(func() { kit.Busy("Searching…") }, func() {
+					ui.Show(func() bool { return page.Get().Key != search.Get() }, func() { kit.Busy("Searching…") })
 				})
 			})
-			ui.List(hits.Get, hitRef, func(h app.SearchHit, r ui.ListRow) {
-				ui.Row().Style(s.Width(s.Fill), s.Padding(8), s.Gap(10), s.Align(s.Center)).Children(func() {
-					kit.Check(r.Selected)
-					kit.Letter(valueOr(h.Name, h.Slug), 34)
-					ui.Column().Style(s.Width(s.Fill), s.Gap(2)).Children(func() {
-						ui.Text(valueOr(h.Name, h.Slug)).Style(s.FontWeight(s.Bold))
-						ui.Text(hitLine(h)).Style(kit.Size(kit.Caption), s.TextColor(s.Palette.TextMuted))
-						if h.Summary != "" {
-							ui.Text(h.Summary).Style(kit.Size(kit.Caption))
-						}
-						if h.Rating != nil {
-							ui.Text(ratingLine(h.Rating)).Style(kit.Size(kit.Caption), s.TextColor(s.Palette.TextMuted))
+			ui.Column().Style(s.Width(s.Fill), s.Height(room(400, 140, 300)), s.Gap(8)).Children(func() {
+				ui.Loading(func() {}, func() {
+					ui.Dynamic(func() {
+						p := page.Get()
+						switch {
+						case p.Key != search.Get():
+						case p.Err != nil:
+							kit.ErrorBlock(func() kit.Problem { return kit.ProblemOf(p.Err) })
+						case len(hits.Get()) == 0:
+							ui.Text("Nothing found.").Style(kit.Muted)
 						}
 					})
 				})
-			}).SelectMany(chosen).Toggles().SelectionColor(s.Palette.SurfaceHover).Label("Search results").RowLabel(func(h app.SearchHit) string { return valueOr(h.Name, h.Slug) }).
-				Style(s.Width(s.Fill), s.Height(room(400, 140, 300)))
+				ui.List(hits.Get, hitRef, func(h app.SearchHit, r ui.ListRow) {
+					ui.Row().Style(s.Width(s.Fill), s.Padding(8), s.Gap(10), s.Align(s.Center)).Children(func() {
+						kit.Check(r.Selected)
+						kit.Letter(valueOr(h.Name, h.Slug), 34)
+						ui.Column().Style(s.Width(s.Fill), s.Gap(2)).Children(func() {
+							ui.Text(valueOr(h.Name, h.Slug)).Style(s.FontWeight(s.Semibold))
+							ui.Text(hitLine(h)).Style(kit.Size(kit.Caption), s.TextColor(s.Palette.TextMuted))
+							if h.Summary != "" {
+								ui.Text(h.Summary).Style(kit.Size(kit.Caption))
+							}
+							if h.Rating != nil {
+								ui.Text(ratingLine(h.Rating)).Style(kit.Size(kit.Caption), s.TextColor(s.Palette.TextMuted))
+							}
+						})
+					})
+				}).SelectMany(chosen).Toggles().SelectionColor(s.Palette.SurfacePressed).Label("Search results").RowLabel(func(h app.SearchHit) string { return valueOr(h.Name, h.Slug) }).
+					Style(s.Width(s.Fill), s.Height(s.Fill), s.MinHeight(0))
+			})
 			ui.Show(more.Get, func() {
-				ui.Button("More results").OnClick(func() {
-					k := search.Peek()
-					k.Page++
-					search.Set(k)
+				ui.Row().Children(func() {
+					ui.Button("More results").OnClick(func() {
+						k := search.Peek()
+						k.Page++
+						search.Set(k)
+					})
 				})
 			})
 
@@ -259,7 +272,7 @@ func (au *authoring) addPreviewPane(chosen *ui.Set[string], key *ui.Memo[preview
 		ui.Show(func() bool { return chosen.Len() == 0 }, func() {
 			ui.Text("Choose projects to see what adding them changes. Click a result to choose it.").Style(s.TextColor(s.Palette.TextMuted))
 		}, func() {
-			ui.Text("What this adds").Style(s.FontWeight(s.Bold))
+			ui.Text("What this adds").Style(s.FontWeight(s.Semibold))
 			ui.Loading(func() { kit.Busy("Checking…") }, func() {
 				ui.Dynamic(func() {
 					p := preview.Get()
