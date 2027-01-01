@@ -92,6 +92,7 @@ func scenes() []scene {
 			w.tt.Key(0, ui.KeyRight)
 		}},
 		{"all packs, a problem", "library", func(w *sweep) { w.v.showError(errFor("config.toml cannot be read")); w.wait("Dismiss") }},
+		{"library folders", "library", dialog("Folders…", "Library folders")},
 		{"pack", "pack", nil},
 		{"pack, an entry", "pack", entry("Sodium", nil)},
 		{"pack, a dependency", "pack", entry("Balm", nil)},

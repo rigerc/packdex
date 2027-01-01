@@ -34,6 +34,9 @@ type App struct {
 	// shows it until it is dismissed or the next play starts.
 	problem *ui.Signal[kit.Problem]
 
+	// foldersOpen is whether the library folders dialog is open.
+	foldersOpen *ui.Signal[bool]
+
 	// How much of the pack screen the details take, beside the table and below
 	// it. They outlive the screen, which is made anew for each pack.
 	detailsWidth, detailsHeight *ui.Signal[float32]
@@ -75,6 +78,8 @@ func New(lib *library.Model, eng engine.Engine, taskMgr *tasks.Manager) *App {
 		Engine:  eng,
 		Tasks:   taskMgr,
 		problem: ui.NewSignal(kit.Problem{}),
+
+		foldersOpen: ui.NewSignal(false),
 
 		running:      ui.NewSet[string](),
 		crashes:      ui.NewSignalFunc(map[string]crashMark{}, maps.Equal[map[string]crashMark, map[string]crashMark]),
@@ -215,6 +220,7 @@ func (a *App) View() {
 
 	a.namePromptDialog(l)
 	a.worldPromptDialog(l)
+	a.foldersDialog()
 }
 
 func (a *App) post(fn func()) {
@@ -342,17 +348,100 @@ func (a *App) topBar(nav *ui.Signal[string], taskRev *ui.Signal[int]) {
 	})
 }
 
-// foldersMenu takes folders out of the library. It deletes nothing on disk.
-func (a *App) foldersMenu() {
-	ui.MenuButton("Folders", func(m *ui.Menu) {
-		for _, root := range a.Library.Roots.Peek() {
-			m.Item("Remove from list: " + root).OnClick(func() {
+// foldersButton opens the library folder management dialog.
+func (a *App) foldersButton() {
+	ui.Button("Folders…").OnClick(func() { a.foldersOpen.Set(true) })
+}
+
+// foldersDialog manages the folders packdex scans for packs. Removing a folder
+// only takes it out of the library; it deletes nothing on disk.
+func (a *App) foldersDialog() {
+	ui.Dialog(a.foldersOpen, func(panel ui.Element) {
+		panel.Style(s.Width(600))
+		ui.Column().Style(s.Gap(12)).Children(func() {
+			kit.DialogTitle("Library folders")
+			ui.Text("Packdex scans these folders for packs. Removing a folder only takes it out of this list.").Style(kit.Muted)
+			ui.Dynamic(func() {
+				roots := a.Library.Roots.Get()
+				packs := a.Library.Packs.Get()
+				if len(roots) == 0 {
+					ui.Column().Style(s.Width(s.Fill), s.Padding(20, 0), s.Gap(10), s.Align(s.Center)).Children(func() {
+						ui.Text("No folders configured.").Style(kit.Muted)
+						kit.WithIcon(ui.PrimaryButton(""), kit.IconFolderPlus, "Add folder…").OnClick(a.addFolder)
+					})
+					return
+				}
+				ui.ScrollView().Style(s.Width(s.Fill), s.MaxHeight(room(360, 60, 240))).Children(func() {
+					ui.Column().Style(s.Width(s.Fill), s.Gap(8)).Children(func() {
+						for _, root := range roots {
+							root := root
+							a.folderRow(root, rootPackCount(packs, root))
+						}
+					})
+				})
+			})
+			ui.Row().Style(s.Gap(8), s.Justify(s.End), s.Align(s.Center)).Children(func() {
+				ui.Button("Refresh").OnClick(func() { a.Library.RefreshAll() })
+				ui.Button("Close").OnClick(func() { a.foldersOpen.Set(false) })
+				kit.WithIcon(ui.PrimaryButton(""), kit.IconFolderPlus, "Add folder…").OnClick(a.addFolder)
+			})
+		})
+	})
+}
+
+func (a *App) folderRow(root string, packCount int) {
+	missing := rootMissing(root)
+	ui.Row().Style(
+		s.Width(s.Fill), s.Padding(10, 12), s.Gap(12), s.Align(s.Center),
+		s.Background(s.Palette.Surface), s.BorderWidth(1), s.BorderColor(s.Palette.Border), s.Radius(8),
+	).Children(func() {
+		ui.Icon(kit.IconFolder).Style(s.Width(18), s.Height(18), s.Shrink(0), s.TextColor(s.Palette.TextMuted))
+		ui.Column().Style(s.Grow(1), s.Width(0), s.MinWidth(0), s.Gap(2)).Children(func() {
+			ui.Text(root).Style(s.SingleLine(true)).TooltipTruncated()
+			ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
+				if missing {
+					ui.Text("Missing").Style(kit.Size(kit.Caption), s.TextColor(s.Palette.Danger))
+				}
+				ui.Text(folderPackCountLabel(packCount)).Style(kit.Size(kit.Caption), kit.Muted)
+			})
+		})
+		ui.Row().Style(s.Gap(8), s.Shrink(0), s.Align(s.Center)).Children(func() {
+			open := ui.Button("Open folder").Label("Open folder: " + root)
+			open.OnClick(func() { a.openPath(root) })
+			open.Disabled(func() bool { return missing })
+			ui.Button("Remove from list").Label("Remove from list: " + root).OnClick(func() {
 				if err := a.Library.RemoveRoot(root); err != nil {
 					a.showError(err)
 				}
 			})
-		}
+		})
 	})
+}
+
+func rootPackCount(packs []library.PackInfo, root string) int {
+	n := 0
+	for _, p := range packs {
+		if p.Root == root {
+			n++
+		}
+	}
+	return n
+}
+
+func folderPackCountLabel(n int) string {
+	switch n {
+	case 0:
+		return "No packs found"
+	case 1:
+		return "1 pack"
+	default:
+		return fmt.Sprintf("%d packs", n)
+	}
+}
+
+func rootMissing(root string) bool {
+	_, err := os.Stat(root)
+	return err != nil
 }
 
 // problemBanner shows what went wrong, on every screen, with the room around it
